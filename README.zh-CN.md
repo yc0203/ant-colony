@@ -61,14 +61,11 @@
 ## 界面预览
 
 <p align="center">
-  <img src="assets/preview-overview.png" alt="Ant Colony 总览界面 — 目标卡、可收起工作流分组、活跃/休眠成员与三引擎槽位" width="820" />
+  <a href="assets/demo.mp4" title="点击查看/下载 42 秒完整有声高清 MP4 视频">
+    <img src="assets/demo-preview.webp" alt="Ant Colony v1.3 宣传演示 — 三引擎协同、实时看板、蜂巢拓扑与休眠唤醒" width="840" />
+  </a>
 </p>
-<p align="center"><sub><b>总览 Overview</b>：项目目标卡、可一键收起/展开的自由主题工作流分组、金色常亮蚁后 vs 置灰休眠工蚁，以及对齐的三引擎并发槽位条（Codex N/3、Antigravity N/∞、DSH N/∞）。</sub></p>
-
-<p align="center">
-  <img src="assets/preview-nest.png" alt="Ant Colony 蚁巢界面 — 常亮金色蚁后、动态六边形巢室与点对点定向交接箭头" width="820" />
-</p>
-<p align="center"><sub><b>蚁巢 Nest</b>：常亮金色蚁后、按需生成的六边形巢室（无空置 <code>#main</code> 红框）、蚂蚁点对点 <code>@</code> 弯曲定向箭头（支持同巢室内交接），以及无残影时间轴回放。</sub></p>
+<p align="center"><sub><b>42 秒动态宣传演示</b> — 页面内自动循环播放全彩动态预览，点击画面即可打开或下载完整有声 H.264 高清视频（<a href="assets/demo.mp4"><code>assets/demo.mp4</code></a>，3.8 MB）。</sub></p>
 
 ---
 
@@ -88,7 +85,7 @@
 1. 检查本机 Node.js 版本是否 >= 22.16（需要内置 node:sqlite）。
 2. 通过 `agy plugin install https://github.com/yc0203/ant-colony` 安装（若未安装 agy CLI，则直接 `git clone https://github.com/yc0203/ant-colony ~/.gemini/config/plugins/ant-colony`）。
 3. 检查本机 PATH 中是否已安装官方 `codex` CLI 和 `dsh` CLI（严禁读取任何 auth/凭据文件；若缺失，请告诉我降级运行效果，或指导我如何配置 CODEX_INSTALL_DIR / CODEX_HOME / DSH_INSTALL_DIR）。
-4. 运行 `node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs`，确认全部 5 项测试通过且 stderr 为 0 字节。
+4. 运行 `node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs`，确认全部 6 项测试通过且 stderr 为 0 字节。
 5. 完成后提醒我重启/重载 Antigravity 窗口，以激活 `ant_colony` MCP 服务和右侧「Ant Colony」面板。
 ```
 
@@ -108,7 +105,7 @@ git clone https://github.com/yc0203/ant-colony ~/.gemini/config/plugins/ant-colo
 node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs
 ```
 
-预期输出：**5/5 全部通过、退出码 0、0-byte stderr**。安装或更新后请重启或重载 Antigravity 窗口以激活最新 MCP 服务。
+预期输出：**6/6 全部通过、退出码 0、0-byte stderr**。安装或更新后请重启或重载 Antigravity 窗口以激活最新 MCP 服务。
 
 ---
 
@@ -165,7 +162,7 @@ ant-colony/
 ├── plugin.json                  # 插件清单（v1.3.0）与推荐提示词
 ├── mcp_config.json              # 零依赖 stdio MCP 服务配置
 ├── SECURITY.md                  # 安全境界与零凭据红线说明
-├── assets/                      # Logo、深浅色自适应 SVG 与实机界面预览图
+├── assets/                      # Logo、深浅色自适应架构 SVG 与演示视频资源
 ├── server/                      # mcp-server.mjs, store.mjs, runners.mjs, quota.mjs, routing.mjs
 ├── sidecars/colony-board/       # Sidecar HTTP/SDK 服务与单页实时看板
 ├── skills/ant-colony/SKILL.md   # 协调者编排技能与 10 条核心铁律
@@ -183,6 +180,7 @@ ant-colony/
 - **休眠工蚁复用与原地升权**：`colony_spawn` 主动提示热缓存复用候选；`colony_send` 支持传入 `sandbox` / `effort`（在 `codex exec resume` 时通过 `-c sandbox_mode=...` 无损保留 `session_id`）。
 - **视觉与交互全面打磨**：Hive 蚂蚁点对点 `@` 定向曲线箭头（原生支持同巢室交接）、常亮金色蚁后、三引擎统一并发槽位条（`N/3`、`N/∞`）与无残影飞行光点。
 - **5 项 P0 缺陷清零与 Mock CLI 测试**：启动自动回收僵尸 CLI 工蚁、防原生挂起 `colony_wait`、严格 `sandbox`/`cwd` 边界校验、`nextCursor`/`hasMore` 安全游标分页、`uiMtime` 前端自动刷新、DSH JS 直调与 `SECURITY.md`。
+- **活跃心跳看门狗防超时**：`timeoutSec`（`15..3600s`，默认 `300s` 空闲看门狗）在 CLI 连上并持续流式输出时每次事件自动续期最高至 30–60 分钟；流式首见 `session_id` 即刻持久化以支持断点恢复；`colony_wait` 默认 `120s` 避开 MCP RPC 超时。
 
 ### v1.2.0
 - 接入 `window.sidecar.conversationId` 实现严格按对话隔离，升级 Swarm 风格总览分组、`taskTitle` 净化器、完工置灰/唤醒复彩语义与按需 `#main` 巢室。

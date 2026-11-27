@@ -528,12 +528,34 @@ export function parseDshJsonlOutput(stdout, stderr) {
   return { sessionId, finalText, totalTokens, quotaExceeded, errorMessage };
 }
 
-function spawnCliWithStdin(bin, args, { cwd, stdinText, timeoutMs = 300000, onChild = null }) {
+export function spawnCliWithStdin(
+  bin,
+  args,
+  {
+    cwd,
+    stdinText,
+    timeoutMs = 300000,
+    idleTimeoutMs = null,
+    maxTimeoutMs = null,
+    onChild = null,
+    onActivity = null
+  } = {}
+) {
   return new Promise((resolve, reject) => {
     const isJsEntry = /\.(m?js|cjs)$/i.test(bin);
     const isWinCmd = !isJsEntry && process.platform === "win32" && /\.(cmd|bat)$/i.test(bin);
     const spawnCmd = isJsEntry ? process.execPath : isWinCmd ? "cmd.exe" : bin;
     const spawnArgs = isJsEntry ? [bin, ...args] : isWinCmd ? ["/d", "/s", "/c", bin, ...args] : args;
+
+    const baseTimeoutMs = Math.max(100, Number(timeoutMs) || 300000);
+    const effectiveIdleMs =
+      idleTimeoutMs !== null && idleTimeoutMs !== undefined
+        ? Math.max(100, Number(idleTimeoutMs))
+        : baseTimeoutMs;
+    const effectiveMaxMs =
+      maxTimeoutMs !== null && maxTimeoutMs !== undefined
+        ? Math.max(effectiveIdleMs, Number(maxTimeoutMs))
+        : Math.max(baseTimeoutMs * 3, baseTimeoutMs >= 15000 ? 1800000 : baseTimeoutMs * 3);
 
     const child = spawn(spawnCmd, spawnArgs, {
       cwd: cwd && fs.existsSync(cwd) ? cwd : process.cwd(),
@@ -547,35 +569,80 @@ function spawnCliWithStdin(bin, args, { cwd, stdinText, timeoutMs = 300000, onCh
     let stdout = "";
     let stderr = "";
     let settled = false;
+    let connected = false;
+    let idleTimer = null;
+    let hardTimer = null;
 
-    const timer = setTimeout(() => {
+    function clearTimers() {
+      if (idleTimer) {
+        clearTimeout(idleTimer);
+        idleTimer = null;
+      }
+      if (hardTimer) {
+        clearTimeout(hardTimer);
+        hardTimer = null;
+      }
+    }
+
+    function armIdleTimer() {
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        clearTimers();
+        killChildProcess(child);
+        const sec = Math.round(effectiveIdleMs / 1000);
+        reject(
+          new Error(
+            connected
+              ? `CLI idle timed out after ${sec}s without output`
+              : `CLI timed out after ${sec}s (no output received)`
+          )
+        );
+      }, effectiveIdleMs);
+      idleTimer.unref?.();
+    }
+
+    armIdleTimer();
+    hardTimer = setTimeout(() => {
       if (settled) return;
       settled = true;
+      clearTimers();
       killChildProcess(child);
-      reject(new Error(`CLI timed out after ${Math.round(timeoutMs / 1000)}s`));
-    }, timeoutMs);
-    timer.unref?.();
+      reject(new Error(`CLI exceeded max active runtime (${Math.round(effectiveMaxMs / 1000)}s)`));
+    }, effectiveMaxMs);
+    hardTimer.unref?.();
+
+    const handleStreamData = (streamName, chunk) => {
+      if (streamName === "stdout") stdout += chunk;
+      else stderr += chunk;
+      if (chunk && chunk.length > 0) {
+        connected = true;
+        armIdleTimer();
+        if (typeof onActivity === "function") {
+          try {
+            onActivity(chunk, streamName);
+          } catch {}
+        }
+      }
+    };
 
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
-    child.stdout.on("data", (chunk) => {
-      stdout += chunk;
-    });
-    child.stderr.on("data", (chunk) => {
-      stderr += chunk;
-    });
+    child.stdout.on("data", (chunk) => handleStreamData("stdout", chunk));
+    child.stderr.on("data", (chunk) => handleStreamData("stderr", chunk));
 
     child.on("error", (err) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      clearTimers();
       reject(err);
     });
 
     child.on("close", (code, signal) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      clearTimers();
       resolve({ code: code ?? (signal ? 1 : 0), signal: signal || "", stdout, stderr });
     });
 
@@ -711,6 +778,8 @@ export class ColonyRunner extends EventEmitter {
     name,
     prompt,
     timeoutSec = 300,
+    idleTimeoutMs = null,
+    maxTimeoutMs = null,
     resume = false,
     recipient = "coordinator",
     kind = "reply",
@@ -728,6 +797,7 @@ export class ColonyRunner extends EventEmitter {
     const runToken = ++this._runSeq;
     const startedAt = Date.now();
     let acquiredCodex = false;
+    let liveSessionId = "";
 
     try {
       if (ant.engine === "codex") {
@@ -750,10 +820,19 @@ export class ColonyRunner extends EventEmitter {
 
       this.store.updateAntState(colonyId, name, { state: "working", lastError: "" });
       this.store.updateTaskForAssignee?.(colonyId, name, { status: "working", taskId });
-      const timeoutMs = Math.max(15, Math.min(900, Number(timeoutSec) || 300)) * 1000;
+      const boundedSec = Math.max(15, Math.min(3600, Number(timeoutSec) || 300));
+      const resolvedIdleMs =
+        idleTimeoutMs !== null && idleTimeoutMs !== undefined
+          ? Math.max(100, Number(idleTimeoutMs))
+          : boundedSec * 1000;
+      const resolvedMaxMs =
+        maxTimeoutMs !== null && maxTimeoutMs !== undefined
+          ? Math.max(resolvedIdleMs, Number(maxTimeoutMs))
+          : Math.min(3600 * 1000, Math.max(resolvedIdleMs * 3, 1800 * 1000));
 
       let resultText = "";
       let nextSessionId = fresh.session_id || "";
+      liveSessionId = nextSessionId;
       let totalTokens = 0;
 
       if (fresh.engine === "codex") {
@@ -786,11 +865,41 @@ export class ColonyRunner extends EventEmitter {
           args.push("-");
         }
 
+        let jsonlCarry = "";
+        const handleCodexActivity = (chunk, streamName) => {
+          if (streamName !== "stdout" || liveSessionId) return;
+          jsonlCarry += chunk;
+          const lines = jsonlCarry.split(/\r?\n/);
+          jsonlCarry = lines.pop() ?? "";
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed.startsWith("{")) continue;
+            try {
+              const ev = JSON.parse(trimmed);
+              const found =
+                ev.type === "thread.started" && typeof ev.thread_id === "string"
+                  ? ev.thread_id
+                  : ev.session_id
+                    ? String(ev.session_id)
+                    : "";
+              if (found) {
+                liveSessionId = found;
+                nextSessionId = found;
+                this.store.updateAntState(colonyId, name, { sessionId: found });
+                break;
+              }
+            } catch {}
+          }
+        };
+
         const res = await spawnCliWithStdin(bin, args, {
           cwd: fresh.cwd || process.cwd(),
           stdinText: prompt,
-          timeoutMs,
-          onChild: (child) => this.runningProcs.set(key, { child, engine: "codex", runToken })
+          timeoutMs: resolvedIdleMs,
+          idleTimeoutMs: resolvedIdleMs,
+          maxTimeoutMs: resolvedMaxMs,
+          onChild: (child) => this.runningProcs.set(key, { child, engine: "codex", runToken }),
+          onActivity: handleCodexActivity
         });
         this._clearRunningProc(key, runToken);
 
@@ -834,7 +943,9 @@ export class ColonyRunner extends EventEmitter {
         const res = await spawnCliWithStdin(bin, args, {
           cwd: fresh.cwd || process.cwd(),
           stdinText: "",
-          timeoutMs,
+          timeoutMs: resolvedIdleMs,
+          idleTimeoutMs: resolvedIdleMs,
+          maxTimeoutMs: resolvedMaxMs,
           onChild: (child) => this.runningProcs.set(key, { child, engine: "dsh", runToken })
         });
         this._clearRunningProc(key, runToken);
@@ -931,7 +1042,8 @@ export class ColonyRunner extends EventEmitter {
       this.store.updateAntState(colonyId, name, {
         state: "error",
         lastDurationMs: elapsed,
-        lastError: errMsg
+        lastError: errMsg,
+        ...(liveSessionId && !currentOnErr.session_id ? { sessionId: liveSessionId } : {})
       });
       this.store.updateTaskForAssignee?.(colonyId, name, { status: "error", taskId });
       const msg = this.store.postMessage({
@@ -965,7 +1077,7 @@ export class ColonyRunner extends EventEmitter {
     });
   }
 
-  waitForCompletion(colonyId, { targetAnt = "", timeoutSec = 180 } = {}) {
+  waitForCompletion(colonyId, { targetAnt = "", timeoutSec = 120 } = {}) {
     const isTargetDone = () => {
       const ants = this.store.listAnts(colonyId);
       if (targetAnt) {
@@ -984,7 +1096,7 @@ export class ColonyRunner extends EventEmitter {
     }
 
     return new Promise((resolve) => {
-      const ms = Math.max(5, Math.min(600, Number(timeoutSec) || 180)) * 1000;
+      const ms = Math.max(5, Math.min(600, Number(timeoutSec) || 120)) * 1000;
       const onFinish = (ev) => {
         if (ev.colonyId !== colonyId) return;
         if (targetAnt && ev.name !== targetAnt) return;

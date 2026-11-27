@@ -51,7 +51,8 @@ const {
   parseDshJsonlOutput,
   resolveCodexBin,
   resolveDshBin,
-  resolveNativeCodexExe
+  resolveNativeCodexExe,
+  spawnCliWithStdin
 } = await import(pathToFileURL(path.join(PLUGIN_ROOT, "server", "runners.mjs")).href);
 const {
   getStatePayload,
@@ -1551,6 +1552,101 @@ test("5. Sidecar v1.3 (strict missingConversationId refusal, 3-engine engineSlot
         r();
       });
     });
+    cleanupTempDir(tmpDir);
+  }
+});
+
+test("6. Activity-aware CLI watchdog: idle timeout, live heartbeat auto-extension, hard ceiling & early session_id preservation", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ant-colony-watchdog-"));
+  const dbPath = path.join(tmpDir, "colony.db");
+  const prevCodexInstall = process.env.CODEX_INSTALL_DIR;
+
+  try {
+    // 6a. Silent hung process rejects cleanly as unconnected timeout
+    await assert.rejects(
+      spawnCliWithStdin(process.execPath, ["-e", "setTimeout(()=>{}, 5000)"], {
+        cwd: tmpDir,
+        stdinText: "",
+        timeoutMs: 220,
+        maxTimeoutMs: 1200
+      }),
+      /timed out.*no output received/i
+    );
+
+    // 6b. Connected streaming process auto-extends idle timer past base timeoutMs and completes
+    const streamScript =
+      "let n=0; const iv=setInterval(()=>{ console.log('tick-'+(++n)); if(n>=6){ clearInterval(iv); process.exit(0); } }, 85);";
+    const streamRes = await spawnCliWithStdin(process.execPath, ["-e", streamScript], {
+      cwd: tmpDir,
+      stdinText: "",
+      timeoutMs: 240,
+      maxTimeoutMs: 1800
+    });
+    assert.equal(streamRes.code, 0);
+    assert.match(streamRes.stdout, /tick-6/);
+
+    // 6c. Infinite chattering stream is still capped by hard maxTimeoutMs ceiling
+    await assert.rejects(
+      spawnCliWithStdin(process.execPath, ["-e", "setInterval(()=>console.log('alive'), 50)"], {
+        cwd: tmpDir,
+        stdinText: "",
+        timeoutMs: 220,
+        maxTimeoutMs: 450
+      }),
+      /exceeded max active runtime/i
+    );
+
+    // 6d. ColonyRunner persists streamed session_id early so even a stalled/timed-out ant remains resumable
+    const mockCodexRoot = path.join(tmpDir, "mock-codex-watchdog");
+    const mockCodexJs = path.join(mockCodexRoot, "bin", "codex.js");
+    fs.mkdirSync(path.dirname(mockCodexJs), { recursive: true });
+    fs.writeFileSync(
+      mockCodexJs,
+      `#!/usr/bin/env node
+process.stdin.resume();
+process.stdin.on("end", () => {
+  process.stdout.write(JSON.stringify({ type: "thread.started", thread_id: "thr-early-live-999" }) + "\\n");
+  setTimeout(() => {}, 5000);
+});
+`,
+      "utf8"
+    );
+    process.env.CODEX_INSTALL_DIR = mockCodexRoot;
+
+    const store = new ColonyStore(dbPath);
+    try {
+      store.createColony({ id: "col-wd", conversationId: "conv-wd", title: "Watchdog Test", cwd: tmpDir });
+      store.upsertAnt({
+        colonyId: "col-wd",
+        name: "coder-wd",
+        role: "coder-sol",
+        engine: "codex",
+        model: "gpt-6.2-sol",
+        effort: "medium",
+        sandbox: "workspace-write",
+        cwd: tmpDir,
+        channel: "code",
+        state: "idle"
+      });
+      const runner = new ColonyRunner(store);
+      const runRes = await runner.runAntTurn({
+        colonyId: "col-wd",
+        name: "coder-wd",
+        prompt: "stream thread.started then stall",
+        idleTimeoutMs: 250,
+        maxTimeoutMs: 1000
+      });
+      assert.equal(runRes.ok, false);
+      assert.match(runRes.error, /idle timed out.*without output/i);
+      const antAfter = store.getAnt("col-wd", "coder-wd");
+      assert.equal(antAfter.state, "error");
+      assert.equal(antAfter.session_id, "thr-early-live-999");
+    } finally {
+      store.close();
+    }
+  } finally {
+    if (prevCodexInstall === undefined) delete process.env.CODEX_INSTALL_DIR;
+    else process.env.CODEX_INSTALL_DIR = prevCodexInstall;
     cleanupTempDir(tmpDir);
   }
 });

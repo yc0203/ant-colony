@@ -61,14 +61,11 @@ Every Antigravity conversation owns **one accumulating colony** strictly bound t
 ## Live Preview
 
 <p align="center">
-  <img src="assets/preview-overview.png" alt="Ant Colony Overview — Top Goal, Collapsible Workflow Groups, Members & 3-Engine Quota Slots" width="820" />
+  <a href="assets/demo.mp4" title="Watch full 42s HD video with audio (MP4)">
+    <img src="assets/demo-preview.webp" alt="Ant Colony v1.3 Demo — 3-Engine Collaboration, Vector Overview, Hex Nest & Dormant Wakeup" width="840" />
+  </a>
 </p>
-<p align="center"><sub><b>Overview</b>: Project goal card, collapsible free-theme workflow groups, always-lit gold Queen vs dormant gray workers, and unified 3-engine concurrency slot strips (Codex N/3, Antigravity N/∞, DSH N/∞).</sub></p>
-
-<p align="center">
-  <img src="assets/preview-nest.png" alt="Ant Colony Nest — Always-Lit Gold Queen, Dynamic Hex Chambers & Point-to-Point Handoff Arrows" width="820" />
-</p>
-<p align="center"><sub><b>Ant Nest</b>: Always-lit gold Queen, on-demand hex chambers (no empty <code>#main</code> hex), point-to-point ant-to-ant <code>@</code> handoff arrows (including same-chamber handoffs), and timeline playback.</sub></p>
+<p align="center"><sub><b>42s Live Demo Preview</b> — Auto-playing animated WebP preview; click to open or download the full H.264 HD video with audio (<a href="assets/demo.mp4"><code>assets/demo.mp4</code></a>, 3.8 MB).</sub></p>
 
 ---
 
@@ -88,7 +85,7 @@ Please install and configure the Ant Colony plugin from https://github.com/yc020
 1. Verify my Node.js version is >= 22.16 (needed for built-in node:sqlite).
 2. Install the plugin via `agy plugin install https://github.com/yc0203/ant-colony` (or `git clone https://github.com/yc0203/ant-colony ~/.gemini/config/plugins/ant-colony`).
 3. Detect whether official `codex` CLI and `dsh` CLI are available on my PATH (do NOT read any auth/credential files; if either is missing, explain how it gracefully degrades or how to set CODEX_INSTALL_DIR / CODEX_HOME / DSH_INSTALL_DIR).
-4. Run `node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs` and confirm all 5 tests pass with 0-byte stderr.
+4. Run `node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs` and confirm all 6 tests pass with 0-byte stderr.
 5. Remind me to reload Antigravity so the `ant_colony` MCP server and `Ant Colony` sidecar activate.
 ```
 
@@ -108,7 +105,7 @@ git clone https://github.com/yc0203/ant-colony ~/.gemini/config/plugins/ant-colo
 node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs
 ```
 
-Expected output: **5/5 tests pass, exit code 0, 0-byte stderr**. Restart or reload Antigravity after installing.
+Expected output: **6/6 tests pass, exit code 0, 0-byte stderr**. Restart or reload Antigravity after installing.
 
 ---
 
@@ -165,7 +162,7 @@ ant-colony/
 ├── plugin.json                  # Plugin manifest (v1.3.0) & starter prompts
 ├── mcp_config.json              # Zero-dependency stdio MCP config
 ├── SECURITY.md                  # Security & zero-credential policy
-├── assets/                      # Logo, adaptive dark/light SVGs & live UI previews
+├── assets/                      # Logo, adaptive dark/light SVGs & demo video assets
 ├── server/                      # mcp-server.mjs, store.mjs, runners.mjs, quota.mjs, routing.mjs
 ├── sidecars/colony-board/       # Sidecar HTTP/SDK server & single-file UI
 ├── skills/ant-colony/SKILL.md   # Orchestration skill & 10 golden rules
@@ -183,6 +180,7 @@ ant-colony/
 - **Dormant Ant Reuse & In-Place Promotion**: `colony_spawn` detects warm-cache `reuseCandidates`; `colony_send` adds optional `sandbox` and `effort` upgrades (via `-c sandbox_mode=...` on `codex exec resume`).
 - **Hive & Quota UI Overhaul**: Point-to-point ant-to-ant `@` directed curved arrows (including same-chamber handoffs), always-lit gold Queen, unified 3-engine concurrency slot strips (`N/3`, `N/∞`), and self-fading beam dots.
 - **5 P0 Fixes & Mock-CLI Suite**: Startup orphaned CLI recovery, hang-proof `colony_wait`, strict `sandbox`/`cwd` boundary validation, `nextCursor`/`hasMore` incremental paging, `uiMtime` auto-reload, DSH JS direct launch (>6000-char guard), portable env resolution, and `SECURITY.md`.
+- **Activity-Aware CLI Heartbeat Watchdog**: `timeoutSec` (15..3600s, default 300s idle) automatically renews on every live CLI output event up to 30–60 min while streaming, persists Codex `session_id` immediately on `thread.started` for safe resume, and defaults `colony_wait` to 120s.
 
 ### v1.2.0
 - Strict per-conversation Sidecar isolation via `window.sidecar.conversationId`, Swarm-style grouped Overview, clean one-line sanitized `taskTitle`, gray-when-done / vivid-when-active worker states, and on-demand `#main` hex chamber rules.

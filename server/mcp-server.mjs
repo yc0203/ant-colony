@@ -323,7 +323,12 @@ const TOOLS = [
           description: "Explicit board seqs (e.g. ['#1', '#2']) injected into this ant's isolated prompt."
         },
         wait: { type: "boolean", description: "Wait for completion before returning (default false for parallel launch)." },
-        timeoutSec: { type: "integer", minimum: 15, maximum: 900 }
+        timeoutSec: {
+          type: "integer",
+          minimum: 15,
+          maximum: 3600,
+          description: "Idle timeout in seconds (default 300). Once CLI output confirms live connection, active runs auto-renew on every output event up to max(3x, 1800s) and at most 3600s."
+        }
       },
       required: ["name", "role", "engine", "model", "brief"]
     }
@@ -352,7 +357,12 @@ const TOOLS = [
         groupDesc: { type: "string", description: "Optional 1-line workflow task group description." },
         contextRefs: { type: "array", items: { type: "string" } },
         wait: { type: "boolean", description: "Wait for reply (default false)." },
-        timeoutSec: { type: "integer", minimum: 15, maximum: 900 }
+        timeoutSec: {
+          type: "integer",
+          minimum: 15,
+          maximum: 3600,
+          description: "Idle timeout in seconds (default 300). Once CLI output confirms live connection, active runs auto-renew on every output event up to max(3x, 1800s) and at most 3600s."
+        }
       },
       required: ["to", "message"]
     }
@@ -433,7 +443,12 @@ const TOOLS = [
         conversationId: { type: "string", description: "Optional Conversation ID for strict per-conversation scoping." },
         targetAnt: { type: "string", description: "Optional specific ant name to wait for; omit to wake when any running ant finishes." },
         since: { type: "integer", minimum: 0, description: "Last board seq you read." },
-        timeoutSec: { type: "integer", minimum: 5, maximum: 600 }
+        timeoutSec: {
+          type: "integer",
+          minimum: 5,
+          maximum: 600,
+          description: "Wait slice in seconds (default 120, safely under 180s MCP RPC limits). Re-call if timedOut=true while CLI ants are still working."
+        }
       }
     }
   },
@@ -1288,7 +1303,7 @@ async function handleToolCall(name, args = {}) {
       const col = requireColony(args.colonyId, args.conversationId);
       const waitRes = await runner.waitForCompletion(col.id, {
         targetAnt: args.targetAnt || "",
-        timeoutSec: args.timeoutSec || 180
+        timeoutSec: args.timeoutSec || 120
       });
       const newMessages = store.readBoard(col.id, { since: args.since || 0, limit: 20 });
       return {
