@@ -1,124 +1,98 @@
 <div align="center">
 
-<img src="assets/logo.svg" alt="Ant Colony Logo" width="96" height="96" />
+[简体中文](README.zh-CN.md) · **English**
+
+<img src="assets/logo.svg" alt="Ant Colony logo" width="84" />
 
 # Ant Colony
 
-**A Biomimetic, Multi-Model Agent Orchestrator Plugin for Google Antigravity**
+**Google Antigravity plugin — Orchestrate 3 AI engines · Reuse dormant ants · Maximize Prompt Cache · Balance live quotas**
 
-[English](README.md) · [简体中文](README.zh-CN.md)
+Zero third-party dependencies · Official CLIs & RPC only · Built-in Sidecar dashboard
 
-[![Version](https://img.shields.io/badge/version-v1.3.0-f59e0b?style=for-the-badge)](plugin.json)
-[![Antigravity](https://img.shields.io/badge/Antigravity-Plugin-8b5cf6?style=for-the-badge)](https://antigravity.google/docs/plugins)
-[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D22.16-10b981?style=for-the-badge&logo=node.js&logoColor=white)](https://nodejs.org)
-[![Zero Dependencies](https://img.shields.io/badge/dependencies-zero-3b82f6?style=for-the-badge)](server/mcp-server.mjs)
-[![Official CLI Only](https://img.shields.io/badge/official%20CLI-zero%20proxy-22c55e?style=for-the-badge)](#security--privacy-redlines)
-[![License: MIT](https://img.shields.io/badge/License-MIT-ef4444?style=for-the-badge)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
+[![Version v1.3.0](https://img.shields.io/badge/Version-v1.3.0-f59e0b.svg)](plugin.json)
+[![Node.js 22.16+ or 24+](https://img.shields.io/badge/Node.js-22.16%2B_(22.x)_or_24%2B-38bdf8.svg)](plugin.json)
+[![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-3b82f6.svg)](server/mcp-server.mjs)
+[![Official CLIs Only](https://img.shields.io/badge/Channel-Official%20CLI%20Only-22c55e.svg)](SECURITY.md)
+[![Security Policy](https://img.shields.io/badge/Security-Policy-818cf8.svg)](SECURITY.md)
 
-*Coordinate **DeepSeek Flash**, **Antigravity Native Gemini 4 (Carbon / Neon / Hydrogen)**, and **OpenAI Codex CLI (`gpt-6.2-sol` / `gpt-6.1-terra`)** in one quota-aware, cache-preserving, real-time visual colony.*
+[Why Ant Colony](#why-ant-colony) · [Live Preview](#live-preview) · [How to Install](#how-to-install) · [How to Use](#how-to-use) · [Changelog](#changelog) · [Security](SECURITY.md)
 
 </div>
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/architecture-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/architecture-light.svg" />
+    <img alt="Ant Colony architecture" src="assets/architecture-dark.svg" width="860" />
+  </picture>
+</p>
+
+<p align="center">
+  <img alt="Single-model bottleneck vs Ant Colony multi-model collaboration" src="assets/demo-comparison.svg" width="860" />
+</p>
+
 ---
 
-## Why "Ant Colony"? (Biomimetic Design & Core Advantages)
+## Why Ant Colony?
 
-In nature, a single ant has limited capacity, yet a colony accomplishes massive engineering feats through **clear caste specialization**, **lightweight pheromone trails**, **dormant resting & reactivation**, and **dynamic foraging**. **Ant Colony** maps this exact biological intelligence onto multi-model AI software engineering:
+In nature, an ant colony solves engineering problems far beyond any single ant through **strict caste division**, **lightweight pheromone trails**, **dormant resting & reactivation**, and **dynamic quota-aware foraging**. **Ant Colony** brings this exact biomimetic architecture to **Google Antigravity**, coordinating **DeepSeek Flash**, **Antigravity Native Gemini 4 (Carbon / Neon / Hydrogen)**, and **OpenAI Codex CLI (`gpt-6.2-sol` / `gpt-6.1-terra`)** in one isolated, non-blocking workspace.
 
-| Biological Mechanism | Ant Colony Architecture | Practical Engineering Benefit |
-| :--- | :--- | :--- |
-| **Always-On Queen** | **Antigravity Coordinator** (always-lit gold node in your main chat) | Focuses strictly on goal decomposition, quota-aware scheduling, and integration — never drowns in noisy sub-task execution logs. |
-| **Specialized Castes** | **DeepSeek Flash** (Prompt Refiner) · **Gemini 4 Carbon** (Architect) · **Gemini 4 Neon + Codex `gpt-6.2-sol`** (Parallel Builders) · **Gemini 4 Hydrogen** (Verifier) | Uses the right model for the right job — no burning expensive reasoning quotas on simple prompt rewriting or boilerplate edits (costly `gpt-6.2-astra` is never used by default). |
-| **Pheromone Board** | **Isolated SQLite Shared Board** (`#seq` + `contextRefs`) | Worker ants never inherit bloated chat history; they only receive crisp numbered references (`#2`, `#3`), cutting hallucination and token waste. |
-| **Dormant Workers & Warm Memory** | **Zero-Cost Dormant Reuse** (`done` → `colony_send` wakeup) | Completed ants go dormant (0 idle tokens, grayed out) while keeping their warm context (`codex exec resume` / native session). Similar or follow-up tasks wake the same ant in full color to **maximize Prompt Cache hits** — even promoting a `read-only` auditor to `workspace-write` in place. |
-| **Dynamic Foraging** | **Live 3-Engine Quota Routing** | Monitors Antigravity (Gemini/Claude pools), Codex (5h/7d windows), and DSH metered status in real time (300s silent cache) so whichever pool has higher remaining quota automatically carries more parallel slices. |
+It **never auto-starts** in normal conversations — simply type `/ant-colony` when you want multi-model horsepower:
 
-### Key Highlights (v1.3)
+### 1. Specialize every model & cut wasted quota
+Stage 1 runs **DeepSeek Flash** (read-only `--json` metered) solely to sharpen messy user prompts into crisp engineering specs. Stage 2 defaults to **Gemini 4 Carbon** for architecture planning and conflict-free file splitting — never defaulting to expensive `gpt-6.2-astra`.
 
-- **1 Conversation = 1 Accumulating Colony**: Triggered **only** when you explicitly invoke `/ant-colony` (never auto-starts in regular chats). Every conversation is strictly isolated; subsequent `/ant-colony` rounds in the same chat automatically reactivate (`done` → `active`) and append collapsible workflow groups onto the same board.
-- **True Dual-Engine Parallelism**: Runs up to 3–4 concurrent Codex CLI workers (with `--worktree` Git isolation for parallel edits) alongside Antigravity native subagents simultaneously without blocking native callbacks.
-- **Swarm-Grade Visual Sidecar UI (`Ant Colony`)**:
-  - **Overview**: Top goal & progress card, collapsible free-theme workflow task groups (concise 1-line tasks + worker pills), active/dormant member strip, and unified 3-engine quota & concurrency slot strips (Codex `N/3`, Antigravity `N / ∞`, DSH `N / ∞`).
-  - **Ant Nest (Hive + Mentions Graph)**: On-demand hex chambers (no empty `#main` chamber unless workers are assigned to `main`), **point-to-point ant-to-ant `@` curved handoff arrows** (including same-chamber handoffs), always-lit gold Queen, gray-when-done / bright-when-active workers, and timeline playback.
-  - **Bulletin Board & Members**: Channel-colored messages (`#main` red, `#plan` orange, `#code` blue, `#verify` green), safe incremental paging (`nextCursor`/`hasMore`), and full token/duration telemetry.
-- **Zero External Dependencies & Official CLI Only**: Built strictly on Node.js built-ins (`node:sqlite`, `node:http`, `node:child_process`). Zero reverse proxies, zero credential file reads.
+### 2. Run dual engines in true parallel & weight by live quotas
+`server/quota.mjs` monitors **Antigravity** (Gemini / Claude pools), **Codex CLI** (5h / 7d windows), and **DSH** metered status in real time (300s singleflight cache, zero console popups). Whichever pool has more remaining quota automatically takes more parallel slices — scaling up to 3–4 concurrent Codex CLI workers (with `--worktree` Git isolation) alongside Antigravity native subagents.
+
+### 3. Wake dormant ants for warm Prompt Cache hits
+Completed ants enter a zero-token `done` dormant state (grayed out in the UI) while retaining their private memory (`codex exec resume` `session_id` / native subagent conversation). For follow-up fixes or repeated tasks, the coordinator wakes the same dormant ant via `colony_send` — preserving warm Prompt Cache prefixes and even promoting a `read-only` auditor to `workspace-write` in place.
+
+### 4. Accumulate cleanly per chat, isolated across chats
+Every Antigravity conversation owns **one accumulating colony** strictly bound to `window.sidecar.conversationId`. Switching chats gives a 100% clean slate; invoking `/ant-colony` again in the same chat reactivates the colony (`done` → `active`) and appends collapsible workflow groups on the same board.
+
+> [!TIP]
+> Antigravity evolves fast — click **Star** at the top right to follow new releases and compatibility updates!
 
 ---
 
 ## Live Preview
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <p align="center"><b>Overview — Goal, Workflow Groups, Members & 3-Engine Quotas</b></p>
-      <img src="assets/preview-overview.png" alt="Ant Colony Overview — Goal, Collapsible Workflow Groups, Active/Dormant Members & 3-Engine Quota Slots" />
-    </td>
-    <td width="50%" valign="top">
-      <p align="center"><b>Ant Nest — Always-Lit Gold Queen & Point-to-Point Handoff Arrows</b></p>
-      <img src="assets/preview-nest.png" alt="Ant Colony Nest — Always-Lit Gold Queen, Dynamic Hex Chambers & Point-to-Point Handoff Arrows" />
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <img src="assets/preview-overview.png" alt="Ant Colony Overview — Top Goal, Collapsible Workflow Groups, Members & 3-Engine Quota Slots" width="820" />
+</p>
+<p align="center"><sub><b>Overview</b>: Project goal card, collapsible free-theme workflow groups, always-lit gold Queen vs dormant gray workers, and unified 3-engine concurrency slot strips (Codex N/3, Antigravity N/∞, DSH N/∞).</sub></p>
+
+<p align="center">
+  <img src="assets/preview-nest.png" alt="Ant Colony Nest — Always-Lit Gold Queen, Dynamic Hex Chambers & Point-to-Point Handoff Arrows" width="820" />
+</p>
+<p align="center"><sub><b>Ant Nest</b>: Always-lit gold Queen, on-demand hex chambers (no empty <code>#main</code> hex), point-to-point ant-to-ant <code>@</code> handoff arrows (including same-chamber handoffs), and timeline playback.</sub></p>
 
 ---
 
-## Architecture Overview
+## How to Install
 
-```mermaid
-flowchart TD
-    User["User invokes /ant-colony"] --> Queen["Always-Lit Gold Queen (Antigravity Coordinator)"]
-    Queen -->|"Stage 0: colony_models (300s cache) + colony_init(conversationId)"| Quota["server/quota.mjs (LS RPC / codex app-server / DSH --json)"]
-    Queen -->|"Fast Reuse Path: colony_send wakes dormant ant (warm Prompt Cache)"| Hub["Quota-Aware & Cache-First Scheduler"]
-    Queen -->|"Stage 1: colony_refine_prompt (read-only)"| DSH["DSH CLI · deepseek-flash (Prompt Refiner)"]
-    DSH -->|"Post #seq_spec + real tokens"| DB[("Isolated SQLite Board · 1 Chat = 1 Colony")]
-    DB -->|"Selective contextRefs"| Arch["Stage 2: Architect · Native Gemini 4 Carbon"]
-    Arch -->|"Post #seq_plan (non-overlapping split)"| DB
-    DB --> Hub
+**Prerequisites**:
+- **Google Antigravity** (App, IDE, or `agy` CLI)
+- **Node.js 22.16+ (22.x) or 24+** (uses built-in `node:sqlite`; zero `npm install` needed)
+- **Optional CLIs**: Official `@openai/codex` CLI and/or `@deepseek-ai/dsh` CLI (`headless` profile). Missing either gracefully degrades to Antigravity's native pools without errors.
 
-    subgraph Parallel["Stage 3: True Dual-Engine Parallel Execution (Codex N/3 · Native/DSH ∞)"]
-        Neon["Antigravity Native · Gemini 4 Neon"]
-        Hydro["Antigravity Native · Gemini 4 Hydrogen"]
-        Sol["Codex CLI · gpt-6.2-sol (resume / --worktree)"]
-        Terra["Codex CLI · gpt-6.1-terra (Vision / UI)"]
-    end
+### Option 1: Let Antigravity install & configure it (Recommended)
 
-    Hub -->|"colony_send (can promote sandbox/effort) / colony_spawn"| Sol & Terra
-    Hub -->|"Native parallel subagents"| Neon & Hydro
-    Neon & Hydro & Sol & Terra -->|"done (dormant, warm memory)"| DB
-    DB --> Verify["Stage 4: Independent Read-Only Verifier (Gemini 4 Hydrogen / Codex Sol High)"]
-    Verify -->|"Pass → deliver | Issues → colony_send back to author"| Deliver["Final Delivery (Queen stays lit for next round)"]
-    DB -.->|"Per-conversation window.sidecar.conversationId"| UI["Sidecar Auxiliary Pane: Ant Colony"]
-```
-
----
-
-## Prerequisites
-
-| Requirement | Details | Required? |
-| :--- | :--- | :---: |
-| **Google Antigravity** | Antigravity App, IDE, or `agy` CLI | **Required** |
-| **Node.js** | **v22.16+ / v24+** (uses built-in `node:sqlite`; zero `npm install` needed) | **Required** |
-| **OpenAI Codex CLI** | Official `@openai/codex` CLI signed into your OpenAI account | Optional *(gracefully degrades to Antigravity native pools if absent)* |
-| **DeepSeek Harness CLI** | Official `@deepseek-ai/dsh` CLI (`headless` profile) signed into your DeepSeek account | Optional *(falls back to Coordinator structuring if absent)* |
-
----
-
-## Installation & Configuration
-
-### Option 1: Let Your Antigravity Agent Install & Configure Everything (Recommended)
-
-Copy and paste the prompt below directly into **Antigravity**:
+Send this prompt directly to **Antigravity**:
 
 ```text
 Please install and configure the Ant Colony plugin from https://github.com/yc0203/ant-colony into my global Antigravity plugins directory (~/.gemini/config/plugins/ant-colony):
 1. Verify my Node.js version is >= 22.16 (needed for built-in node:sqlite).
 2. Install the plugin via `agy plugin install https://github.com/yc0203/ant-colony` (or `git clone https://github.com/yc0203/ant-colony ~/.gemini/config/plugins/ant-colony`).
-3. Detect whether official `codex` CLI and `dsh` CLI are available on my PATH (do NOT read any auth/credential files; if either is missing, tell me how it will gracefully degrade or how to set CODEX_INSTALL_DIR / CODEX_HOME / DSH_INSTALL_DIR).
+3. Detect whether official `codex` CLI and `dsh` CLI are available on my PATH (do NOT read any auth/credential files; if either is missing, explain how it gracefully degrades or how to set CODEX_INSTALL_DIR / CODEX_HOME / DSH_INSTALL_DIR).
 4. Run `node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs` and confirm all 5 tests pass with 0-byte stderr.
 5. Remind me to reload Antigravity so the `ant_colony` MCP server and `Ant Colony` sidecar activate.
 ```
 
-### Option 2: One-Line CLI Install
+### Option 2: One-line terminal install
 
 ```bash
 # Install directly via Antigravity CLI
@@ -128,45 +102,35 @@ agy plugin install https://github.com/yc0203/ant-colony
 git clone https://github.com/yc0203/ant-colony ~/.gemini/config/plugins/ant-colony
 ```
 
-### Option 3: Verify Installation Locally
+### Option 3: Verify locally
 
 ```bash
 node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs
 ```
 
-Expected output: **5/5 tests pass, exit code 0, 0-byte stderr**. Then **reload / restart Antigravity** so the `ant_colony` MCP server and **Ant Colony Board** sidecar start automatically.
-
-### Optional Environment Variables
-
-Ant Colony automatically resolves standard `PATH` and `~/.codex`. Override only if your CLIs live in custom folders:
-
-| Variable | Purpose | Default Resolution |
-| :--- | :--- | :--- |
-| `ANT_COLONY_DB_PATH` | Custom SQLite board database path | `~/.gemini/antigravity/plugin_data/ant-colony/colony.db` |
-| `CODEX_INSTALL_DIR` | Custom `@openai/codex` installation folder | `CODEX_INSTALL_DIR` → system `PATH` |
-| `CODEX_HOME` | Custom Codex home directory (read-only cache lookup) | `CODEX_HOME` → `~/.codex` |
-| `DSH_INSTALL_DIR` | Custom `@deepseek-ai/dsh` installation folder | `DSH_INSTALL_DIR` → system `PATH` |
+Expected output: **5/5 tests pass, exit code 0, 0-byte stderr**. Restart or reload Antigravity after installing.
 
 ---
 
 ## How to Use
 
-Ant Colony **never auto-starts** in regular chats. Invoke it explicitly with `/ant-colony`:
+Invoke `/ant-colony` in any Antigravity conversation whenever you want multi-model orchestration:
 
-### Example 1: Full Multi-Model Parallel Development
-> `/ant-colony` Add JWT refresh token rotation and automatic frontend session renewal. Refine the prompt with DeepSeek Flash, plan with Gemini 4 Carbon, implement in parallel based on live quotas, and cross-review before finishing.
+- **Full 4-stage parallel feature build**:
+  > `/ant-colony` Add JWT refresh token rotation and automatic frontend 401 session renewal. Refine with DeepSeek Flash, plan with Gemini 4 Carbon, implement in parallel by live quotas, and cross-review before finishing.
 
-### Example 2: Same-Chat Follow-Up with Warm Cache Ant Reuse (Read-Only → Write Promotion)
-> `/ant-colony` Wake up the backend auditor ant to directly fix the race condition it found, and have the API worker add unit tests for token replay protection.
+- **Same-chat follow-up with warm cache reuse (`read-only` → `workspace-write`)**:
+  > `/ant-colony` Wake up the backend auditor ant to directly fix the race condition it reported, and have the API worker add replay-protection unit tests.
 
-*(Ant Colony automatically reactivates the same conversation's colony `done` → `active`, appends a new collapsible workflow group, and wakes dormant ants via `colony_send` with preserved `session_id` + in-place `sandbox: "workspace-write"` promotion.)*
-
-### Example 3: Cross-Model Read-Only Code Review
-> `/ant-colony` Run a read-only cross-model review on uncommitted changes (Gemini 4 Hydrogen for architecture/edge cases, Codex `gpt-6.2-sol high` for concurrency/security).
+- **Fast cross-model Code Review**:
+  > `/ant-colony` Run a read-only cross-model review on uncommitted changes (`Gemini 4 Hydrogen` for architecture/edge cases, `Codex gpt-6.2-sol high` for concurrency/security).
 
 ---
 
-## Model Routing & 12 MCP Tools
+## Reference & Configuration
+
+<details>
+<summary><b>Model Routing Matrix & 12 MCP Tools (click to expand)</b></summary>
 
 | Role | Default Engine & Model | Effort | Default Sandbox | Responsibility |
 | :--- | :--- | :---: | :---: | :--- |
@@ -178,21 +142,69 @@ Ant Colony **never auto-starts** in regular chats. Invoke it explicitly with `/a
 | `vision-ui` | Codex · `gpt-6.1-terra` | `medium` | `read-only` | Screenshot inspection & UI layout diagnostics |
 | `verifier` | Native · `gemini-4-hydrogen-high` | `high` | `read-only` | Independent read-only code review & regression verification |
 
-*\*MCP `colony_spawn` enforces `sandbox: "read-only"` by default; pass `sandbox: "workspace-write"` explicitly for authorized code authors.*
+*\*`colony_spawn` enforces `sandbox: "read-only"` by default; pass `sandbox: "workspace-write"` explicitly for authorized code authors.*
 
-**Bundled 12 MCP Tools (`ant-colony_ant_colony`)**: `colony_models` · `colony_init` · `colony_refine_prompt` · `colony_plan` · `colony_spawn` · `colony_send` · `colony_post` · `colony_board` · `colony_status` · `colony_wait` · `colony_switch_model` · `colony_kill`
+**12 MCP Tools (`ant-colony_ant_colony`)**: `colony_models` · `colony_init` · `colony_refine_prompt` · `colony_plan` · `colony_spawn` · `colony_send` · `colony_post` · `colony_board` · `colony_status` · `colony_wait` · `colony_switch_model` · `colony_kill`
+
+</details>
+
+<details>
+<summary><b>Optional Environment Variables, Directory Layout & Notes (click to expand)</b></summary>
+
+Ant Colony automatically discovers official CLIs via standard `PATH` and `~/.codex`. Override only when CLIs live in custom paths:
+
+| Variable | Purpose | Default Resolution |
+| :--- | :--- | :--- |
+| `ANT_COLONY_DB_PATH` | Custom SQLite board database path | `~/.gemini/antigravity/plugin_data/ant-colony/colony.db` |
+| `CODEX_INSTALL_DIR` | Custom `@openai/codex` installation folder | `CODEX_INSTALL_DIR` → system `PATH` |
+| `CODEX_HOME` | Custom Codex home directory (read-only cache lookup) | `CODEX_HOME` → `~/.codex` |
+| `DSH_INSTALL_DIR` | Custom `@deepseek-ai/dsh` installation folder | `DSH_INSTALL_DIR` → system `PATH` |
+
+```text
+ant-colony/
+├── plugin.json                  # Plugin manifest (v1.3.0) & starter prompts
+├── mcp_config.json              # Zero-dependency stdio MCP config
+├── SECURITY.md                  # Security & zero-credential policy
+├── assets/                      # Logo, adaptive dark/light SVGs & live UI previews
+├── server/                      # mcp-server.mjs, store.mjs, runners.mjs, quota.mjs, routing.mjs
+├── sidecars/colony-board/       # Sidecar HTTP/SDK server & single-file UI
+├── skills/ant-colony/SKILL.md   # Orchestration skill & 10 golden rules
+└── tests/smoke.test.mjs         # End-to-end, mock CLI & security test suite
+```
+
+</details>
 
 ---
 
-## Security & Privacy Redlines
+## Changelog
 
-- **100% Official Interfaces Only**: Talks solely to local Antigravity Language Server RPC, official `codex` CLI, and official `dsh` CLI. Zero third-party reverse proxies.
-- **Zero Credential Reading**: Strictly never reads, parses, or prints `auth.json`, `.credentials.yaml`, or API keys.
-- **Strict Sandboxing & Boundary Checks**: Validates `sandbox` enum (`read-only | workspace-write`), verifies `cwd` stays inside the workspace root via `fs.realpathSync`, and whitelists all UI state/channel/engine classes.
-- **Startup Zombie Recovery**: Automatically cleans up orphaned `working`/`queued` CLI ants left by unexpected restarts.
+### v1.3.0
+- **1 Conversation = 1 Accumulating Colony**: Reuses and reactivates the active conversation's single colony (`done` → `active`) with collapsible workflow task groups instead of fragmenting panels.
+- **Dormant Ant Reuse & In-Place Promotion**: `colony_spawn` detects warm-cache `reuseCandidates`; `colony_send` adds optional `sandbox` and `effort` upgrades (via `-c sandbox_mode=...` on `codex exec resume`).
+- **Hive & Quota UI Overhaul**: Point-to-point ant-to-ant `@` directed curved arrows (including same-chamber handoffs), always-lit gold Queen, unified 3-engine concurrency slot strips (`N/3`, `N/∞`), and self-fading beam dots.
+- **5 P0 Fixes & Mock-CLI Suite**: Startup orphaned CLI recovery, hang-proof `colony_wait`, strict `sandbox`/`cwd` boundary validation, `nextCursor`/`hasMore` incremental paging, `uiMtime` auto-reload, DSH JS direct launch (>6000-char guard), portable env resolution, and `SECURITY.md`.
+
+### v1.2.0
+- Strict per-conversation Sidecar isolation via `window.sidecar.conversationId`, Swarm-style grouped Overview, clean one-line sanitized `taskTitle`, gray-when-done / vivid-when-active worker states, and on-demand `#main` hex chamber rules.
+
+### v1.1.x
+- Zero-popup 5-minute 3-engine quota monitoring (`rollout_cache` + Language Server RPC + DSH `--json` token metering), `Gemini 4 Carbon` default planner replacing costly `gpt-6.2-astra`, dynamic hex nest with timeline playback, and NTFS Junction `fs.realpathSync` fix.
 
 ---
 
-## License
+## Security & License
 
-Released under the [MIT License](LICENSE).
+- **Official channels only & zero credential access**: See [SECURITY.md](SECURITY.md) for sandbox enforcement, workspace boundary checks, and Sidecar CSRF protection.
+- Released under the [MIT License](LICENSE).
+
+---
+
+## Star History
+
+<a href="https://www.star-history.com/?repos=yc0203%2Fant-colony&type=date&legend=top-left">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/image?repos=yc0203/ant-colony&type=date&theme=dark&legend=top-left" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/image?repos=yc0203/ant-colony&type=date&legend=top-left" />
+    <img alt="Star History Chart" src="https://api.star-history.com/image?repos=yc0203/ant-colony&type=date&legend=top-left" />
+  </picture>
+</a>
