@@ -1,0 +1,1505 @@
+#!/usr/bin/env node
+// Ant Colony v1.3 MCP Stdio Server (Zero-dependency JSON-RPC 2.0 over newline-delimited stdio)
+import fs from "node:fs";
+import path from "node:path";
+import readline from "node:readline";
+import { ColonyStore, resolveColonyDbPath, sanitizeTaskTitle } from "./store.mjs";
+import {
+  DEFAULT_MAX_CODEX_CONCURRENCY,
+  HARD_MAX_CODEX_CONCURRENCY,
+  ROLE_ROUTING_TABLE,
+  buildArchitectInstruction,
+  buildPromptRefinerInstruction,
+  loadCodexModelCatalog
+} from "./routing.mjs";
+import {
+  ColonyRunner,
+  assertValidEffort,
+  assertValidSandbox,
+  composeIsolatedPrompt,
+  resolveCodexBin,
+  resolveDshBin
+} from "./runners.mjs";
+import { getQuotasWithAdvice } from "./quota.mjs";
+
+const SERVER_INFO = {
+  name: "ant-colony",
+  version: "1.3.0"
+};
+
+const OPEN_BOARD_LINK = "[Open Ant Colony Board](sidecar://ant-colony/colony-board/)";
+
+const DEFAULT_TASK_GROUPS = Object.freeze({
+  plan: Object.freeze({
+    groupId: "plan",
+    groupTitle: "需求润色与方案规划",
+    groupDesc: "重构原始需求并拆分无冲突任务边界"
+  }),
+  code: Object.freeze({
+    groupId: "code",
+    groupTitle: "并行研发与执行",
+    groupDesc: "按引擎额度与特长并行落地子任务"
+  }),
+  verify: Object.freeze({
+    groupId: "verify",
+    groupTitle: "质量核验与交付",
+    groupDesc: "交叉核验改动质量并收口验收"
+  }),
+  main: Object.freeze({
+    groupId: "main",
+    groupTitle: "总控协作",
+    groupDesc: "全局协调与跨频道同步"
+  })
+});
+
+const store = new ColonyStore(resolveColonyDbPath());
+// P0-1: Recover any orphaned CLI ants left in working/queued after a prior MCP server restart
+store.recoverOrphanedCliAnts();
+const runner = new ColonyRunner(store);
+
+function normalizeConversationId(val) {
+  return typeof val === "string" ? val.trim() : "";
+}
+
+function normalizeRealPath(dirPath) {
+  const resolved = path.resolve(String(dirPath));
+  try {
+    return fs.realpathSync(resolved);
+  } catch {
+    return resolved;
+  }
+}
+
+function validateDirectoryPath(rawPath, { rootDir = "", label = "cwd" } = {}) {
+  const trimmed = typeof rawPath === "string" ? rawPath.trim() : "";
+  if (!trimmed) {
+    throw new Error(`Invalid ${label}: directory path must be a non-empty string.`);
+  }
+  const baseForRelative = rootDir ? path.resolve(rootDir) : process.cwd();
+  const resolved = path.resolve(baseForRelative, trimmed);
+  let stat;
+  try {
+    stat = fs.statSync(resolved);
+  } catch {
+    throw new Error(`Invalid ${label} '${rawPath}': directory does not exist.`);
+  }
+  if (!stat.isDirectory()) {
+    throw new Error(`Invalid ${label} '${rawPath}': path is not a directory.`);
+  }
+  if (rootDir) {
+    const realRoot = normalizeRealPath(rootDir);
+    const realTarget = normalizeRealPath(resolved);
+    const cmpRoot = process.platform === "win32" ? realRoot.toLowerCase() : realRoot;
+    const cmpTarget = process.platform === "win32" ? realTarget.toLowerCase() : realTarget;
+    const rel = path.relative(cmpRoot, cmpTarget);
+    if (rel.startsWith("..") || path.isAbsolute(rel)) {
+      throw new Error(
+        `Invalid ${label} '${rawPath}': path escapes outside colony workspace root '${rootDir}'.`
+      );
+    }
+  }
+  return resolved;
+}
+
+function resolveOptionalColony(colonyId, conversationId) {
+  const cleanColonyId = typeof colonyId === "string" ? colonyId.trim() : "";
+  const cleanConvId = normalizeConversationId(conversationId);
+
+  if (cleanColonyId) {
+    const col = store.getColony(cleanColonyId);
+    if (!col) return null;
+    if (cleanConvId && col.conversation_id && col.conversation_id !== cleanConvId) {
+      throw new Error(
+        `Cross-conversation isolation error: colony '${col.id}' belongs to conversation '${col.conversation_id}', not '${cleanConvId}'.`
+      );
+    }
+    return col;
+  }
+
+  if (cleanConvId) {
+    return store.getColonyByConversation(cleanConvId);
+  }
+
+  return store.getColony(null);
+}
+
+function requireColony(colonyId, conversationId) {
+  const cleanColonyId = typeof colonyId === "string" ? colonyId.trim() : "";
+  const cleanConvId = normalizeConversationId(conversationId);
+  const col = resolveOptionalColony(cleanColonyId, cleanConvId);
+  if (!col) {
+    if (cleanColonyId) {
+      throw new Error(`Colony '${cleanColonyId}' not found. Call colony_init first.`);
+    }
+    if (cleanConvId) {
+      throw new Error(
+        `No active colony found for conversation '${cleanConvId}'. Call colony_init with conversationId first.`
+      );
+    }
+    throw new Error("No active colony found. Call colony_init first.");
+  }
+  return col;
+}
+
+function ensureColonyActive(col) {
+  if (!col) return col;
+  if (col.status !== "active") {
+    store.updateColonyStatus(col.id, "active");
+    return store.getColony(col.id) || { ...col, status: "active" };
+  }
+  return col;
+}
+
+function inferDefaultGroupKey(channel = "", role = "") {
+  const ch = String(channel || "").trim().toLowerCase();
+  if (ch && DEFAULT_TASK_GROUPS[ch]) return ch;
+  const r = String(role || "").trim().toLowerCase();
+  if (r === "prompt-refiner" || r === "architect") return "plan";
+  if (r === "verifier" || r === "reviewer" || r === "qa") return "verify";
+  if (r === "coder-sol" || r === "coder-neon" || r === "deep-solver" || r === "vision-ui") return "code";
+  return "main";
+}
+
+function resolveTaskGroup({ channel = "", role = "", groupId = "", groupTitle = "", groupDesc = "" } = {}) {
+  const cleanId = typeof groupId === "string" ? groupId.trim() : "";
+  const cleanTitle = typeof groupTitle === "string" ? groupTitle.trim() : "";
+  const cleanDesc = typeof groupDesc === "string" ? groupDesc.trim() : "";
+  const presetKey =
+    (cleanId && DEFAULT_TASK_GROUPS[cleanId.toLowerCase()] ? cleanId.toLowerCase() : "") ||
+    inferDefaultGroupKey(channel, role);
+  const preset = DEFAULT_TASK_GROUPS[presetKey] || DEFAULT_TASK_GROUPS.main;
+  const matchesPreset = !cleanId || cleanId.toLowerCase() === preset.groupId;
+  return {
+    groupId: cleanId || preset.groupId,
+    groupTitle: cleanTitle || (matchesPreset ? preset.groupTitle : cleanId),
+    groupDesc: cleanDesc || (matchesPreset ? preset.groupDesc : "")
+  };
+}
+
+function deriveTaskTitle(taskTitle, brief, fallback) {
+  const safeFallback = sanitizeTaskTitle(String(fallback || "Subtask"), "Subtask") || "Subtask";
+  if (typeof taskTitle === "string" && taskTitle.trim()) {
+    const cleaned = sanitizeTaskTitle(taskTitle, "");
+    if (cleaned) return cleaned;
+  }
+  if (typeof brief === "string" && brief.trim()) {
+    const cleaned = sanitizeTaskTitle(brief, "");
+    if (cleaned) return cleaned;
+  }
+  return safeFallback;
+}
+
+const TOOLS = [
+  {
+    name: "colony_models",
+    description:
+      "List available models across Antigravity native roles (default Architect: Gemini 4 Carbon), Codex CLI (gpt-6.2-sol), and DSH (locked to deepseek-flash prompt refiner), plus live 3-engine quotas, quota-aware routing advice, task progress, and Codex concurrency slots.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        colonyId: { type: "string", description: "Optional colony ID; defaults to latest active colony." },
+        conversationId: {
+          type: "string",
+          description: "Optional Antigravity Conversation ID for strict per-conversation colony scoping."
+        },
+        refresh: { type: "boolean", description: "Force refresh live quotas ignoring 5-minute TTL cache." }
+      }
+    }
+  },
+  {
+    name: "colony_init",
+    description:
+      "Initialize or update an Ant Colony session with a title, goal, workspace cwd, Conversation ID binding (strict per-conversation isolation), and Codex concurrency cap (1..4, default 3).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        colonyId: { type: "string" },
+        conversationId: {
+          type: "string",
+          description: "Current Antigravity Conversation ID to bind this colony strictly to the conversation."
+        },
+        title: { type: "string", description: "Short colony title for the board UI." },
+        goal: { type: "string", description: "High-level project goal." },
+        cwd: { type: "string", description: "Workspace root directory path." },
+        maxCodexConcurrency: {
+          type: "integer",
+          minimum: 1,
+          maximum: 4,
+          description: "Max simultaneous Codex CLI workers (default 3, hard cap 4)."
+        }
+      },
+      required: ["title"]
+    }
+  },
+  {
+    name: "colony_refine_prompt",
+    description:
+      "Stage 1 (DeepSeek Flash ONLY): Rewrite raw user prompt into a crisp, agent-ready task specification via official DSH headless CLI (read-only, zero edits, --json token metering), and post to the shared board.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        colonyId: { type: "string" },
+        conversationId: { type: "string", description: "Optional Conversation ID for strict per-conversation scoping." },
+        rawPrompt: { type: "string", description: "Original raw prompt from the user." },
+        projectHint: { type: "string", description: "Optional brief workspace/tech stack hint." },
+        taskTitle: { type: "string", description: "Optional concise 1-line task title for progress tracking." },
+        groupId: { type: "string", description: "Optional workflow task group ID (defaults to 'plan')." },
+        groupTitle: { type: "string", description: "Optional workflow task group title." },
+        groupDesc: { type: "string", description: "Optional 1-line workflow task group description." },
+        timeoutSec: { type: "integer", minimum: 15, maximum: 180 }
+      },
+      required: ["rawPrompt"]
+    }
+  },
+  {
+    name: "colony_plan",
+    description:
+      "Stage 2 (Architect): Default uses Antigravity native Gemini 4 Carbon (gemini-4-carbon-high, read-only) to produce a non-overlapping architecture plan and quota-aware model assignments. If engine='codex' is requested, defaults to gpt-6.2-sol (high) with wait=false to prevent 180s MCP timeouts.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        colonyId: { type: "string" },
+        conversationId: { type: "string", description: "Optional Conversation ID for strict per-conversation scoping." },
+        engine: {
+          type: "string",
+          enum: ["native", "codex"],
+          description: "Architect engine (default 'native' using gemini-4-carbon-high)."
+        },
+        spec: { type: "string", description: "Refined specification text (or leave empty and pass contextRefs)." },
+        contextRefs: {
+          type: "array",
+          items: { type: "string" },
+          description: "Board message seq references (e.g. ['#1']) to inject selectively."
+        },
+        model: {
+          type: "string",
+          description: "Architect model (default 'gemini-4-carbon-high' for native, 'gpt-6.2-sol' for codex)."
+        },
+        effort: { type: "string", description: "Reasoning effort (default 'high')." },
+        taskTitle: { type: "string", description: "Concise 1-line task title for progress tracking (no role prompts)." },
+        groupId: { type: "string", description: "Optional workflow task group ID (defaults to 'plan')." },
+        groupTitle: { type: "string", description: "Optional workflow task group title." },
+        groupDesc: { type: "string", description: "Optional 1-line workflow task group description." },
+        cwd: { type: "string" },
+        wait: {
+          type: "boolean",
+          description: "When engine='codex', wait synchronously for the plan (default false to avoid 180s MCP timeout)."
+        },
+        timeoutSec: { type: "integer", minimum: 30, maximum: 600 }
+      }
+    }
+  },
+  {
+    name: "colony_spawn",
+    description:
+      "Spawn a specialized worker ant with a specific engine/model/sandbox and isolated context. Rejects duplicate spawns while an ant with the same name is working/queued, restricts DSH to role 'prompt-refiner', auto-reactivates dormant colonies, and tracks categorized subtask progress.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        colonyId: { type: "string" },
+        conversationId: { type: "string", description: "Optional Conversation ID for strict per-conversation scoping." },
+        name: { type: "string", description: "Unique short lowercase ant name (e.g. 'backend-sol', 'reviewer-hydrogen')." },
+        role: { type: "string", description: "Role title (e.g. 'coder-sol', 'coder-neon', 'deep-solver', 'verifier', 'vision-ui', 'prompt-refiner')." },
+        engine: {
+          type: "string",
+          enum: ["codex", "dsh", "native"],
+          description: "'codex' for official Codex CLI, 'dsh' (strictly role='prompt-refiner' + model='deepseek-flash'), 'native' to register a Gemini 4 Neon/Carbon/Hydrogen ant on the shared board."
+        },
+        model: { type: "string", description: "Model slug/name (e.g. 'gpt-6.2-sol', 'gemini-4-neon-high', 'gemini-4-hydrogen-high', 'gpt-6.1-terra')." },
+        effort: { type: "string", description: "Codex reasoning effort: low | medium | high | xhigh | max | ultra." },
+        sandbox: { type: "string", enum: ["read-only", "workspace-write"], description: "Sandbox mode (default 'read-only')." },
+        worktree: { type: "boolean", description: "Use isolated Git worktree for parallel Codex coding." },
+        cwd: { type: "string", description: "Working directory for this ant." },
+        channel: { type: "string", description: "Board channel (default 'main', e.g. 'plan', 'code', 'verify')." },
+        taskId: { type: "string", description: "Optional explicit task ID (defaults to 'task-<name>')." },
+        taskTitle: { type: "string", description: "Concise 1-line human-readable subtask summary shown in Overview (no raw role prompts)." },
+        groupId: { type: "string", description: "Optional workflow task group ID (defaults by channel/stage: plan | code | verify | main)." },
+        groupTitle: { type: "string", description: "Optional workflow task group title." },
+        groupDesc: { type: "string", description: "Optional 1-line workflow task group description." },
+        brief: { type: "string", description: "Self-contained assignment for this ant." },
+        contextRefs: {
+          type: "array",
+          items: { type: "string" },
+          description: "Explicit board seqs (e.g. ['#1', '#2']) injected into this ant's isolated prompt."
+        },
+        wait: { type: "boolean", description: "Wait for completion before returning (default false for parallel launch)." },
+        timeoutSec: { type: "integer", minimum: 15, maximum: 900 }
+      },
+      required: ["name", "role", "engine", "model", "brief"]
+    }
+  },
+  {
+    name: "colony_send",
+    description:
+      "Send a follow-up task or message to an existing done/waiting/idle/error ant (auto-resumes Codex session_id for multi-turn memory), auto-reactivates dormant ('done') colonies back to 'active', and transitions the ant back to queued/working.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        colonyId: { type: "string" },
+        conversationId: { type: "string", description: "Optional Conversation ID for strict per-conversation scoping." },
+        to: { type: "string", description: "Target ant name." },
+        message: { type: "string", description: "Follow-up instruction or debate prompt." },
+        sandbox: {
+          type: "string",
+          enum: ["read-only", "workspace-write"],
+          description: "Optional sandbox update on wakeup (e.g. promote a read-only auditor to 'workspace-write' while keeping its warm session)."
+        },
+        effort: { type: "string", description: "Optional reasoning effort update on wakeup (e.g. low | medium | high | xhigh)." },
+        taskId: { type: "string", description: "Optional task ID to create/update for this follow-up." },
+        taskTitle: { type: "string", description: "Optional concise 1-line subtask title for this follow-up." },
+        groupId: { type: "string", description: "Optional workflow task group ID for this follow-up." },
+        groupTitle: { type: "string", description: "Optional workflow task group title." },
+        groupDesc: { type: "string", description: "Optional 1-line workflow task group description." },
+        contextRefs: { type: "array", items: { type: "string" } },
+        wait: { type: "boolean", description: "Wait for reply (default false)." },
+        timeoutSec: { type: "integer", minimum: 15, maximum: 900 }
+      },
+      required: ["to", "message"]
+    }
+  },
+  {
+    name: "colony_post",
+    description:
+      "Post a coordinator decision, [done] summary, or native Gemini 4 Neon/Carbon/Hydrogen worker result onto the shared colony board (automatically syncs linked task status when markAntState is provided).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        colonyId: { type: "string" },
+        conversationId: { type: "string", description: "Optional Conversation ID for strict per-conversation scoping." },
+        sender: { type: "string", description: "Sender name (e.g. 'coordinator' or a registered native ant name)." },
+        senderModel: { type: "string", description: "Optional model badge (e.g. 'gemini-4-neon-high')." },
+        recipient: { type: "string", description: "Target name or 'all'." },
+        channel: { type: "string" },
+        kind: { type: "string", enum: ["post", "plan", "done", "decision", "review"] },
+        content: { type: "string" },
+        refs: { type: "array", items: { type: "string" } },
+        markAntState: { type: "string", enum: ["working", "waiting", "done", "error"] },
+        durationMs: {
+          type: "integer",
+          minimum: 0,
+          description: "Optional execution latency in ms (auto-computed for native ants transitioning working -> done/error when omitted)."
+        },
+        totalTokens: {
+          type: "integer",
+          minimum: 0,
+          description: "Optional token consumption for this turn."
+        },
+        sessionId: {
+          type: "string",
+          description: "Optional session/conversation ID to persist on the ant."
+        }
+      },
+      required: ["sender", "content"]
+    }
+  },
+  {
+    name: "colony_board",
+    description:
+      "Read messages from the shared Ant Colony board. Use compact=true to read concise summaries first and save context tokens, then fetch specific seqs in full.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        colonyId: { type: "string" },
+        conversationId: { type: "string", description: "Optional Conversation ID for strict per-conversation scoping." },
+        since: { type: "integer", minimum: 0 },
+        seqs: { type: "array", items: { type: "integer" } },
+        channel: { type: "string" },
+        limit: { type: "integer", minimum: 1, maximum: 100 },
+        compact: { type: "boolean", description: "When true, return short summaries instead of full content." }
+      }
+    }
+  },
+  {
+    name: "colony_status",
+    description:
+      "Inspect colony metadata, every ant's live state/model/turns/tokens/latency, subtask progress (N/M), tasks list, live 3-engine quotas, quota-aware routing advice, and Codex concurrency slots.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        colonyId: { type: "string" },
+        conversationId: { type: "string", description: "Optional Conversation ID for strict per-conversation scoping." },
+        refresh: { type: "boolean", description: "Force refresh live quotas synchronously." }
+      }
+    }
+  },
+  {
+    name: "colony_wait",
+    description:
+      "Sleep efficiently without polling until any running ant (or a specific targetAnt) finishes, returning updated roster, subtask progress, and new board messages.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        colonyId: { type: "string" },
+        conversationId: { type: "string", description: "Optional Conversation ID for strict per-conversation scoping." },
+        targetAnt: { type: "string", description: "Optional specific ant name to wait for; omit to wake when any running ant finishes." },
+        since: { type: "integer", minimum: 0, description: "Last board seq you read." },
+        timeoutSec: { type: "integer", minimum: 5, maximum: 600 }
+      }
+    }
+  },
+  {
+    name: "colony_switch_model",
+    description: "Switch an idle/waiting/done ant's model or reasoning effort mid-colony (e.g. escalate gpt-6.2-sol medium -> high or switch native model).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        colonyId: { type: "string" },
+        conversationId: { type: "string", description: "Optional Conversation ID for strict per-conversation scoping." },
+        name: { type: "string" },
+        model: { type: "string" },
+        effort: { type: "string" },
+        reason: { type: "string" }
+      },
+      required: ["name", "model"]
+    }
+  },
+  {
+    name: "colony_kill",
+    description: "Permanently stop and mark an ant as killed (terminates its running CLI process or removes it from the Codex queue).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        colonyId: { type: "string" },
+        conversationId: { type: "string", description: "Optional Conversation ID for strict per-conversation scoping." },
+        name: { type: "string" }
+      },
+      required: ["name"]
+    }
+  }
+];
+
+async function handleToolCall(name, args = {}) {
+  switch (name) {
+    case "colony_models": {
+      const col = resolveOptionalColony(args.colonyId, args.conversationId);
+      const { quotas, quotaRoutingAdvice } = await getQuotasWithAdvice(store, {
+        colonyId: col?.id || null,
+        blocking: true,
+        force: Boolean(args.refresh),
+        timeoutMs: 4000
+      });
+      return {
+        ok: true,
+        serverVersion: SERVER_INFO.version,
+        colonyId: col?.id || null,
+        conversationId: col?.conversation_id || normalizeConversationId(args.conversationId),
+        binaries: { codex: resolveCodexBin(), dsh: resolveDshBin() },
+        codexConcurrency: col
+          ? runner.getSlotStats(col.id)
+          : { activeCodex: runner.activeCodex, queuedCodex: runner.codexQueue.length, maxCodexConcurrency: DEFAULT_MAX_CODEX_CONCURRENCY },
+        hardMaxCodexConcurrency: HARD_MAX_CODEX_CONCURRENCY,
+        roleRouting: ROLE_ROUTING_TABLE,
+        codexModels: loadCodexModelCatalog(),
+        dshModels: [
+          {
+            id: "deepseek-flash",
+            roleRestriction: "prompt-refiner ONLY (read-only prompt structuring)",
+            contextWindow: 1048576
+          }
+        ],
+        nativeAntigravityModels: [
+          "gemini-4-carbon-high (Default Architect)",
+          "gemini-4-neon-high / medium (Primary Executor)",
+          "gemini-4-hydrogen-high / xhigh (Default Deep Solver / Verifier)",
+          "claude-opus-5.5 / claude-sonnet-5.5 (High-quota native fallback pool)"
+        ],
+        quotas,
+        quotaRoutingAdvice,
+        progress: col ? store.getProgress(col.id) : null,
+        tasks: col ? store.listTasks(col.id) : []
+      };
+    }
+
+    case "colony_init": {
+      const conversationId =
+        normalizeConversationId(args.conversationId) ||
+        normalizeConversationId(process.env.ANTIGRAVITY_CONVERSATION_ID);
+      const explicitColonyId = typeof args.colonyId === "string" ? args.colonyId.trim() : "";
+      const hasExplicitCwd = typeof args.cwd === "string" && args.cwd.trim() !== "";
+      const validatedCwd = hasExplicitCwd ? validateDirectoryPath(args.cwd) : "";
+
+      let col = null;
+      let reusedColony = false;
+
+      if (explicitColonyId) {
+        const existingCol = store.getColony(explicitColonyId);
+        if (existingCol && conversationId && existingCol.conversation_id && existingCol.conversation_id !== conversationId) {
+          throw new Error(
+            `Cross-conversation isolation error: colony '${existingCol.id}' belongs to conversation '${existingCol.conversation_id}', not '${conversationId}'.`
+          );
+        }
+        reusedColony = Boolean(existingCol);
+        col = store.createColony({
+          id: explicitColonyId,
+          title: args.title,
+          goal: args.goal || "",
+          cwd: validatedCwd || existingCol?.cwd || process.cwd(),
+          maxCodexConcurrency: args.maxCodexConcurrency ?? existingCol?.max_codex_concurrency ?? DEFAULT_MAX_CODEX_CONCURRENCY,
+          conversationId
+        });
+      } else if (conversationId) {
+        // v1.3: 1-Conversation = 1-Accumulating-Colony
+        const existing = store.getColonyByConversation(conversationId);
+        if (existing) {
+          reusedColony = true;
+          col = store.updateColony(existing.id, {
+            title: args.title,
+            goal: args.goal,
+            cwd: validatedCwd || undefined,
+            maxCodexConcurrency: args.maxCodexConcurrency,
+            status: "active"
+          });
+        } else {
+          reusedColony = false;
+          const slug = conversationId.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 12);
+          let generatedId = "conv-" + (slug || Date.now().toString(36));
+          const collision = store.getColony(generatedId);
+          if (collision && collision.conversation_id && collision.conversation_id !== conversationId) {
+            generatedId = `${generatedId}-${Math.random().toString(36).slice(2, 6)}`;
+          }
+          col = store.createColony({
+            id: generatedId,
+            title: args.title,
+            goal: args.goal || "",
+            cwd: validatedCwd || process.cwd(),
+            maxCodexConcurrency: args.maxCodexConcurrency ?? DEFAULT_MAX_CODEX_CONCURRENCY,
+            conversationId
+          });
+        }
+      } else {
+        col = store.createColony({
+          id: "",
+          title: args.title,
+          goal: args.goal || "",
+          cwd: validatedCwd || process.cwd(),
+          maxCodexConcurrency: args.maxCodexConcurrency ?? DEFAULT_MAX_CODEX_CONCURRENCY,
+          conversationId: ""
+        });
+      }
+
+      const announcement = reusedColony
+        ? `[colony_init] 复用并唤醒同会话蚁群「${col.title}」进入新一轮协作。\n目标：${col.goal || "(延续既有目标)"}\n工作区：${col.cwd}\nCodex 并发上限：${col.max_codex_concurrency}`
+        : `[colony_init] 蚁群「${col.title}」已启动。\n目标：${col.goal || "(待润色)"}\n工作区：${col.cwd}\nCodex 并发上限：${col.max_codex_concurrency}`;
+
+      const msg = store.postMessage({
+        colonyId: col.id,
+        channel: "main",
+        sender: "coordinator",
+        senderEngine: "native",
+        senderModel: "Antigravity Coordinator",
+        recipient: "all",
+        kind: "decision",
+        content: announcement
+      });
+      return {
+        ok: true,
+        serverVersion: SERVER_INFO.version,
+        colony: col,
+        reusedColony,
+        conversationId: col.conversation_id || conversationId,
+        openBoard: OPEN_BOARD_LINK,
+        seq: msg.seq,
+        dbPath: store.dbPath
+      };
+    }
+
+    case "colony_refine_prompt": {
+      let col = requireColony(args.colonyId, args.conversationId);
+      const antName = "prompt-refiner";
+      const existing = store.getAnt(col.id, antName);
+      if (existing && (existing.state === "working" || existing.state === "queued")) {
+        throw new Error(`Ant '${antName}' is currently ${existing.state}; wait for it to finish before re-running.`);
+      }
+      col = ensureColonyActive(col);
+      store.upsertAnt({
+        colonyId: col.id,
+        name: antName,
+        role: "prompt-refiner",
+        engine: "dsh",
+        model: "deepseek-flash",
+        effort: "",
+        sandbox: "read-only",
+        cwd: col.cwd || process.cwd(),
+        channel: "plan",
+        state: "idle"
+      });
+      const taskId = "task-prompt-refiner";
+      const taskGroup = resolveTaskGroup({
+        channel: "plan",
+        role: "prompt-refiner",
+        groupId: args.groupId,
+        groupTitle: args.groupTitle,
+        groupDesc: args.groupDesc
+      });
+      store.upsertTask({
+        colonyId: col.id,
+        taskId,
+        title: deriveTaskTitle(args.taskTitle, "", "润色需求并生成结构化任务书"),
+        assignee: antName,
+        status: "working",
+        groupId: taskGroup.groupId,
+        groupTitle: taskGroup.groupTitle,
+        groupDesc: taskGroup.groupDesc
+      });
+      const prompt = buildPromptRefinerInstruction(args.rawPrompt, args.projectHint || col.cwd);
+      const res = await runner.runAntTurn({
+        colonyId: col.id,
+        name: antName,
+        prompt,
+        timeoutSec: args.timeoutSec || 90,
+        resume: false,
+        recipient: "architect",
+        kind: "plan",
+        taskId
+      });
+      return {
+        ok: res.ok,
+        colonyId: col.id,
+        colonyStatus: store.getColony(col.id)?.status || col.status,
+        ant: antName,
+        engine: "dsh",
+        model: "deepseek-flash",
+        seq: res.seq,
+        durationMs: res.durationMs,
+        totalTokens: res.totalTokens || 0,
+        refinedSpec: res.content || "",
+        progress: store.getProgress(col.id),
+        error: res.error || undefined
+      };
+    }
+
+    case "colony_plan": {
+      let col = requireColony(args.colonyId, args.conversationId);
+      const antName = "architect";
+      const engine = args.engine || "native";
+      if (engine !== "native" && engine !== "codex") {
+        throw new Error(`Unsupported architect engine '${engine}'. Use 'native' (default: gemini-4-carbon-high) or 'codex' (gpt-6.2-sol).`);
+      }
+
+      const existing = store.getAnt(col.id, antName);
+      if (existing && (existing.state === "working" || existing.state === "queued")) {
+        throw new Error(`Ant '${antName}' is currently ${existing.state}; wait for it to finish before re-running colony_plan.`);
+      }
+
+      const model =
+        args.model ||
+        (engine === "codex" ? "gpt-6.2-sol" : "gemini-4-carbon-high");
+      const effort =
+        engine === "codex"
+          ? assertValidEffort(args.effort || "high")
+          : String(args.effort || "high");
+      const rawCwd = args.cwd || col.cwd || process.cwd();
+      const cwd = validateDirectoryPath(rawCwd, { rootDir: col.cwd || "" });
+      const refMsgs = store.getMessagesBySeqs(col.id, args.contextRefs || []);
+      const specText =
+        args.spec ||
+        refMsgs.map((m) => m.content).join("\n\n") ||
+        col.goal;
+      if (!specText) throw new Error("Provide 'spec' or 'contextRefs' pointing to the refined prompt.");
+
+      col = ensureColonyActive(col);
+
+      const { quotas, quotaRoutingAdvice } = await getQuotasWithAdvice(store, {
+        colonyId: col.id,
+        blocking: false
+      });
+
+      const taskId = "task-architect";
+      const taskTitle = deriveTaskTitle(args.taskTitle, "", `阶段 2：架构方案规划 (${model})`);
+      const taskGroup = resolveTaskGroup({
+        channel: "plan",
+        role: "architect",
+        groupId: args.groupId,
+        groupTitle: args.groupTitle,
+        groupDesc: args.groupDesc
+      });
+
+      if (engine === "native") {
+        store.upsertAnt({
+          colonyId: col.id,
+          name: antName,
+          role: "architect",
+          engine: "native",
+          model,
+          effort,
+          sandbox: "read-only",
+          cwd,
+          channel: "plan",
+          state: "working"
+        });
+        const task = store.upsertTask({
+          colonyId: col.id,
+          taskId,
+          title: taskTitle,
+          assignee: antName,
+          status: "working",
+          groupId: taskGroup.groupId,
+          groupTitle: taskGroup.groupTitle,
+          groupDesc: taskGroup.groupDesc
+        });
+        const prompt = buildArchitectInstruction(specText, quotaRoutingAdvice?.summary || "");
+        const briefPost = store.postMessage({
+          colonyId: col.id,
+          channel: "plan",
+          sender: "coordinator",
+          senderEngine: "native",
+          senderModel: "Coordinator",
+          recipient: antName,
+          kind: "brief",
+          content: `@${antName} [native:${model}] ${taskTitle}`,
+          refs: args.contextRefs || []
+        });
+        return {
+          ok: true,
+          colonyId: col.id,
+          colonyStatus: store.getColony(col.id)?.status || col.status,
+          ant: antName,
+          engine: "native",
+          model,
+          effort,
+          briefSeq: briefPost.seq,
+          task,
+          progress: store.getProgress(col.id),
+          quotas,
+          quotaRoutingAdvice,
+          architectPrompt: prompt,
+          status: "registered_native",
+          note: "Architect registered on native Antigravity (gemini-4-carbon-high). Execute planning natively or via subagent and post the plan via colony_post with markAntState='done'."
+        };
+      }
+
+      // Codex architect path: default model gpt-6.2-sol, default wait=false to prevent 180s MCP timeout
+      store.upsertAnt({
+        colonyId: col.id,
+        name: antName,
+        role: "architect",
+        engine: "codex",
+        model,
+        effort,
+        sandbox: "read-only",
+        cwd,
+        channel: "plan",
+        state: "idle"
+      });
+      const task = store.upsertTask({
+        colonyId: col.id,
+        taskId,
+        title: taskTitle,
+        assignee: antName,
+        status: "queued",
+        groupId: taskGroup.groupId,
+        groupTitle: taskGroup.groupTitle,
+        groupDesc: taskGroup.groupDesc
+      });
+
+      const prompt = buildArchitectInstruction(specText, quotaRoutingAdvice?.summary || "");
+      const waitSync = args.wait === true;
+      const runPromise = runner.runAntTurn({
+        colonyId: col.id,
+        name: antName,
+        prompt,
+        timeoutSec: args.timeoutSec || 300,
+        resume: false,
+        recipient: "coordinator",
+        kind: "plan",
+        refs: args.contextRefs || [],
+        taskId
+      });
+
+      if (waitSync) {
+        const res = await runPromise;
+        return {
+          ok: res.ok,
+          colonyId: col.id,
+          colonyStatus: store.getColony(col.id)?.status || col.status,
+          ant: antName,
+          engine: "codex",
+          model,
+          effort,
+          seq: res.seq,
+          sessionId: res.sessionId,
+          durationMs: res.durationMs,
+          totalTokens: res.totalTokens || 0,
+          plan: res.content || "",
+          progress: store.getProgress(col.id),
+          error: res.error || undefined
+        };
+      }
+      runPromise.catch(() => {});
+      return {
+        ok: true,
+        colonyId: col.id,
+        colonyStatus: store.getColony(col.id)?.status || col.status,
+        ant: antName,
+        engine: "codex",
+        model,
+        effort,
+        task,
+        progress: store.getProgress(col.id),
+        status: "dispatched",
+        slots: runner.getSlotStats(col.id)
+      };
+    }
+
+    case "colony_spawn": {
+      let col = requireColony(args.colonyId, args.conversationId);
+      const antName = String(args.name || "").trim().toLowerCase();
+      if (!/^[a-z0-9][a-z0-9_-]{0,31}$/.test(antName)) {
+        throw new Error("Ant name must be lowercase alphanumeric/hyphen/underscore (1-32 chars).");
+      }
+
+      // v1.1 stability guard: reject duplicate spawn while same-name ant is working or queued
+      const existing = store.getAnt(col.id, antName);
+      if (existing && (existing.state === "working" || existing.state === "queued")) {
+        throw new Error(
+          `Ant '${antName}' is already ${existing.state}; cannot spawn duplicate while busy (use colony_wait or colony_kill first).`
+        );
+      }
+
+      // v1.1 guardrail: DSH is strictly restricted to role 'prompt-refiner' + model 'deepseek-flash'
+      if (args.engine === "dsh") {
+        if (args.model && args.model !== "deepseek-flash") {
+          throw new Error(
+            "DSH engine in Ant Colony is strictly limited to 'deepseek-flash' and role 'prompt-refiner'."
+          );
+        }
+        if (args.role !== "prompt-refiner") {
+          throw new Error(
+            "DSH engine in Ant Colony is strictly restricted to role 'prompt-refiner' (deepseek-flash read-only)."
+          );
+        }
+      }
+
+      const rawCwd = args.cwd || col.cwd || process.cwd();
+      const cwd = validateDirectoryPath(rawCwd, { rootDir: col.cwd || "" });
+      const channel = args.channel || "main";
+      const validatedSandbox = assertValidSandbox(args.sandbox, "read-only");
+      if (args.engine === "dsh" && args.sandbox !== undefined && validatedSandbox !== "read-only") {
+        throw new Error("DSH engine in Ant Colony is strictly restricted to 'read-only' sandbox.");
+      }
+      const sandbox = args.engine === "dsh" ? "read-only" : validatedSandbox;
+      const model = args.engine === "dsh" ? "deepseek-flash" : args.model;
+      const effort = args.engine === "codex" ? assertValidEffort(args.effort || "") : String(args.effort || "");
+      const taskId = String(args.taskId || `task-${antName}`).trim();
+      const taskTitle = deriveTaskTitle(args.taskTitle, args.brief, antName);
+      const taskGroup = resolveTaskGroup({
+        channel: args.channel || "",
+        role: args.role,
+        groupId: args.groupId,
+        groupTitle: args.groupTitle,
+        groupDesc: args.groupDesc
+      });
+
+      // v1.3: Find dormant ants matching same engine or role to encourage warm-cache reuse via colony_send
+      const dormantStates = new Set(["done", "waiting", "idle"]);
+      const reuseCandidates = store
+        .listAnts(col.id)
+        .filter(
+          (a) =>
+            a.name !== antName &&
+            dormantStates.has(a.state) &&
+            (a.engine === args.engine || a.role === args.role)
+        )
+        .map((a) => ({
+          name: a.name,
+          role: a.role,
+          engine: a.engine,
+          model: a.model,
+          state: a.state,
+          hasSession: Boolean(a.session_id)
+        }));
+      const reuseMeta =
+        reuseCandidates.length > 0
+          ? {
+              reuseCandidates,
+              reuseHint: `同蚁群已有 ${reuseCandidates.length} 只可复用的休眠工蚁（${reuseCandidates
+                .map((c) => `${c.name}[${c.role}/${c.engine}${c.hasSession ? "/warm-cache" : ""}]`)
+                .join(", ")}）。后续相似或返工任务请优先用 colony_send 唤醒以保留上下文缓存（只读工蚁可通过 colony_send 传 sandbox='workspace-write' 原地升权）。`
+            }
+          : {};
+
+      col = ensureColonyActive(col);
+
+      store.upsertAnt({
+        colonyId: col.id,
+        name: antName,
+        role: args.role,
+        engine: args.engine,
+        model,
+        effort,
+        sandbox,
+        cwd,
+        worktree: Boolean(args.worktree),
+        channel,
+        state: args.engine === "native" ? "working" : "idle"
+      });
+
+      const task = store.upsertTask({
+        colonyId: col.id,
+        taskId,
+        title: taskTitle,
+        assignee: antName,
+        status: args.engine === "native" ? "working" : "queued",
+        groupId: taskGroup.groupId,
+        groupTitle: taskGroup.groupTitle,
+        groupDesc: taskGroup.groupDesc
+      });
+
+      const briefPost = store.postMessage({
+        colonyId: col.id,
+        channel,
+        sender: "coordinator",
+        senderEngine: "native",
+        senderModel: "Coordinator",
+        recipient: antName,
+        kind: "brief",
+        content: `@${antName} [${args.engine}:${model}${effort ? `/${effort}` : ""}] ${args.brief}`,
+        refs: args.contextRefs || []
+      });
+
+      if (args.engine === "native") {
+        return {
+          ok: true,
+          colonyId: col.id,
+          colonyStatus: store.getColony(col.id)?.status || col.status,
+          ant: store.getAnt(col.id, antName),
+          task,
+          progress: store.getProgress(col.id),
+          briefSeq: briefPost.seq,
+          ...reuseMeta,
+          note: "Native Antigravity ant registered on board. Run it via native subagent / swarm and log its result with colony_post (markAntState='done')."
+        };
+      }
+
+      const refMsgs = store.getMessagesBySeqs(col.id, args.contextRefs || []);
+      const isolatedPrompt = composeIsolatedPrompt(args.brief, refMsgs);
+      const runPromise = runner.runAntTurn({
+        colonyId: col.id,
+        name: antName,
+        prompt: isolatedPrompt,
+        timeoutSec: args.timeoutSec || 300,
+        resume: false,
+        recipient: "coordinator",
+        kind: "reply",
+        refs: args.contextRefs || [],
+        taskId
+      });
+
+      if (args.wait === true) {
+        const res = await runPromise;
+        return {
+          ok: res.ok,
+          colonyId: col.id,
+          colonyStatus: store.getColony(col.id)?.status || col.status,
+          ant: store.getAnt(col.id, antName),
+          task: store.getTask(col.id, taskId),
+          progress: store.getProgress(col.id),
+          briefSeq: briefPost.seq,
+          replySeq: res.seq,
+          durationMs: res.durationMs,
+          totalTokens: res.totalTokens || 0,
+          content: res.content || "",
+          ...reuseMeta,
+          error: res.error || undefined
+        };
+      }
+
+      runPromise.catch(() => {});
+      return {
+        ok: true,
+        colonyId: col.id,
+        colonyStatus: store.getColony(col.id)?.status || col.status,
+        ant: store.getAnt(col.id, antName),
+        task: store.getTask(col.id, taskId),
+        progress: store.getProgress(col.id),
+        briefSeq: briefPost.seq,
+        status: "dispatched",
+        ...reuseMeta,
+        slots: runner.getSlotStats(col.id)
+      };
+    }
+
+    case "colony_send": {
+      let col = requireColony(args.colonyId, args.conversationId);
+      const ant = store.getAnt(col.id, args.to);
+      if (!ant) throw new Error(`Ant '${args.to}' not found.`);
+      if (ant.state === "killed") {
+        throw new Error(`Ant '${ant.name}' has been killed and cannot receive messages.`);
+      }
+      if (ant.state === "working" || ant.state === "queued") {
+        throw new Error(`Ant '${ant.name}' is currently ${ant.state}; wait for it to finish before sending a follow-up.`);
+      }
+
+      // v1.3: Optional sandbox & effort update on wakeup (preserving warm session_id)
+      const antPatch = {};
+      if (args.sandbox !== undefined) {
+        const validatedSandbox = assertValidSandbox(args.sandbox);
+        if (ant.engine === "dsh" && validatedSandbox !== "read-only") {
+          throw new Error("DSH engine in Ant Colony is strictly restricted to 'read-only' sandbox.");
+        }
+        antPatch.sandbox = validatedSandbox;
+      }
+      if (args.effort !== undefined) {
+        antPatch.effort =
+          ant.engine === "codex" ? assertValidEffort(args.effort) : String(args.effort || "");
+      }
+
+      col = ensureColonyActive(col);
+
+      let taskId = "";
+      const hasGroupOverride = Boolean(args.groupId || args.groupTitle || args.groupDesc);
+      if (args.taskId || args.taskTitle || hasGroupOverride) {
+        taskId = String(args.taskId || `task-${ant.name}`).trim();
+        const existingTask = store.getTask(col.id, taskId);
+        const taskGroup = resolveTaskGroup({
+          channel: ant.channel,
+          role: ant.role,
+          groupId: args.groupId || existingTask?.group_id || "",
+          groupTitle: args.groupTitle || existingTask?.group_title || "",
+          groupDesc: args.groupDesc || existingTask?.group_desc || ""
+        });
+        const nextTitle = args.taskTitle
+          ? deriveTaskTitle(args.taskTitle, args.message, ant.name)
+          : existingTask?.title || deriveTaskTitle("", args.message, ant.name);
+        store.upsertTask({
+          colonyId: col.id,
+          taskId,
+          title: nextTitle,
+          assignee: ant.name,
+          status: ant.engine === "native" ? "working" : "queued",
+          groupId: taskGroup.groupId,
+          groupTitle: taskGroup.groupTitle,
+          groupDesc: taskGroup.groupDesc
+        });
+      } else {
+        const updatedTask = store.updateTaskForAssignee(col.id, ant.name, {
+          status: ant.engine === "native" ? "working" : "queued"
+        });
+        taskId = updatedTask?.task_id || "";
+      }
+
+      const post = store.postMessage({
+        colonyId: col.id,
+        channel: ant.channel || "main",
+        sender: "coordinator",
+        senderEngine: "native",
+        senderModel: "Coordinator",
+        recipient: ant.name,
+        kind: "handoff",
+        content: `@${ant.name} ${args.message}`,
+        refs: args.contextRefs || []
+      });
+
+      if (ant.engine === "native") {
+        store.updateAntState(col.id, ant.name, { ...antPatch, state: "working", lastError: "" });
+        return {
+          ok: true,
+          colonyId: col.id,
+          colonyStatus: store.getColony(col.id)?.status || col.status,
+          ant: store.getAnt(col.id, ant.name),
+          seq: post.seq,
+          progress: store.getProgress(col.id),
+          note: "Logged handoff for native ant and switched state back to working."
+        };
+      }
+
+      if (Object.keys(antPatch).length > 0) {
+        store.updateAntState(col.id, ant.name, antPatch);
+      }
+
+      const refMsgs = store.getMessagesBySeqs(col.id, args.contextRefs || []);
+      const isolatedPrompt = composeIsolatedPrompt(args.message, refMsgs);
+      const runPromise = runner.runAntTurn({
+        colonyId: col.id,
+        name: ant.name,
+        prompt: isolatedPrompt,
+        timeoutSec: args.timeoutSec || 300,
+        resume: Boolean(ant.session_id),
+        recipient: "coordinator",
+        kind: "reply",
+        refs: args.contextRefs || [],
+        taskId
+      });
+
+      if (args.wait === true) {
+        const res = await runPromise;
+        return {
+          ok: res.ok,
+          colonyId: col.id,
+          colonyStatus: store.getColony(col.id)?.status || col.status,
+          ant: store.getAnt(col.id, ant.name),
+          handoffSeq: post.seq,
+          replySeq: res.seq,
+          resumedSession: Boolean(ant.session_id),
+          durationMs: res.durationMs,
+          totalTokens: res.totalTokens || 0,
+          progress: store.getProgress(col.id),
+          content: res.content || "",
+          error: res.error || undefined
+        };
+      }
+
+      runPromise.catch(() => {});
+      return {
+        ok: true,
+        colonyId: col.id,
+        colonyStatus: store.getColony(col.id)?.status || col.status,
+        ant: store.getAnt(col.id, ant.name),
+        handoffSeq: post.seq,
+        resumedSession: Boolean(ant.session_id),
+        progress: store.getProgress(col.id),
+        status: "dispatched",
+        slots: runner.getSlotStats(col.id)
+      };
+    }
+
+    case "colony_post": {
+      const col = requireColony(args.colonyId, args.conversationId);
+      const existingAnt = store.getAnt(col.id, args.sender);
+      const hasExplicitDuration =
+        args.durationMs !== undefined && args.durationMs !== null && Number.isFinite(Number(args.durationMs));
+      let effectiveDurationMs = hasExplicitDuration ? Math.max(0, Math.round(Number(args.durationMs))) : 0;
+      if (
+        !hasExplicitDuration &&
+        existingAnt &&
+        existingAnt.engine === "native" &&
+        existingAnt.state === "working" &&
+        (args.markAntState === "done" || args.markAntState === "error") &&
+        Number(existingAnt.updated_at) > 0
+      ) {
+        effectiveDurationMs = Math.max(0, Date.now() - Number(existingAnt.updated_at));
+      }
+      const effectiveTotalTokens =
+        args.totalTokens !== undefined && args.totalTokens !== null && Number.isFinite(Number(args.totalTokens))
+          ? Math.max(0, Math.round(Number(args.totalTokens)))
+          : 0;
+      const cleanSessionId = typeof args.sessionId === "string" ? args.sessionId.trim() : "";
+
+      const msg = store.postMessage({
+        colonyId: col.id,
+        channel: args.channel || existingAnt?.channel || "main",
+        sender: args.sender,
+        senderEngine: existingAnt?.engine || "native",
+        senderModel: args.senderModel || existingAnt?.model || "",
+        recipient: args.recipient || "all",
+        kind: args.kind || "post",
+        content: args.content,
+        refs: args.refs || [],
+        durationMs: effectiveDurationMs,
+        totalTokens: effectiveTotalTokens
+      });
+      if (
+        existingAnt &&
+        (args.markAntState || hasExplicitDuration || effectiveDurationMs > 0 || effectiveTotalTokens > 0 || cleanSessionId)
+      ) {
+        const antPatch = {};
+        if (args.markAntState) {
+          antPatch.state = args.markAntState;
+          antPatch.incrementTurn = args.markAntState === "waiting" || args.markAntState === "done";
+        }
+        if (hasExplicitDuration || effectiveDurationMs > 0) {
+          antPatch.lastDurationMs = effectiveDurationMs;
+        }
+        if (effectiveTotalTokens > 0) {
+          antPatch.addTokens = effectiveTotalTokens;
+        }
+        if (cleanSessionId) {
+          antPatch.sessionId = cleanSessionId;
+        }
+        store.updateAntState(col.id, args.sender, antPatch);
+        if (args.markAntState === "done") {
+          store.updateTaskForAssignee(col.id, args.sender, { status: "done", resultSeq: msg.seq });
+          runner.notifyAntFinished(col.id, args.sender, true, { seq: msg.seq });
+        } else if (args.markAntState === "working") {
+          store.updateTaskForAssignee(col.id, args.sender, { status: "working" });
+        } else if (args.markAntState === "error") {
+          store.updateTaskForAssignee(col.id, args.sender, { status: "error" });
+          runner.notifyAntFinished(col.id, args.sender, false, { seq: msg.seq });
+        }
+      }
+      if (args.kind === "done" && args.sender === "coordinator") {
+        store.updateColonyStatus(col.id, "done");
+      }
+      return {
+        ok: true,
+        colonyId: col.id,
+        seq: msg.seq,
+        durationMs: effectiveDurationMs,
+        totalTokens: effectiveTotalTokens,
+        progress: store.getProgress(col.id)
+      };
+    }
+
+    case "colony_board": {
+      const col = requireColony(args.colonyId, args.conversationId);
+      const rows =
+        Array.isArray(args.seqs) && args.seqs.length > 0
+          ? store.getMessagesBySeqs(col.id, args.seqs)
+          : store.readBoard(col.id, {
+              since: args.since || 0,
+              channel: args.channel || "",
+              limit: args.limit || 30
+            });
+      const compact = Boolean(args.compact);
+      return {
+        ok: true,
+        colonyId: col.id,
+        head: store.getLatestSeq(col.id),
+        messages: rows.map((r) => ({
+          seq: r.seq,
+          channel: r.channel,
+          sender: r.sender,
+          engine: r.sender_engine,
+          model: r.sender_model,
+          recipient: r.recipient,
+          kind: r.kind,
+          refs: JSON.parse(r.refs_json || "[]"),
+          durationMs: r.duration_ms,
+          totalTokens: Number(r.total_tokens || 0),
+          summary: r.summary,
+          ...(compact ? {} : { content: r.content })
+        }))
+      };
+    }
+
+    case "colony_status": {
+      const col = requireColony(args.colonyId, args.conversationId);
+      const { quotas, quotaRoutingAdvice } = await getQuotasWithAdvice(store, {
+        colonyId: col.id,
+        blocking: Boolean(args.refresh),
+        force: Boolean(args.refresh),
+        timeoutMs: 4000
+      });
+      return {
+        ok: true,
+        serverVersion: SERVER_INFO.version,
+        colony: col,
+        head: store.getLatestSeq(col.id),
+        slots: runner.getSlotStats(col.id),
+        progress: store.getProgress(col.id),
+        tasks: store.listTasks(col.id),
+        ants: store.listAnts(col.id),
+        quotas,
+        quotaRoutingAdvice
+      };
+    }
+
+    case "colony_wait": {
+      const col = requireColony(args.colonyId, args.conversationId);
+      const waitRes = await runner.waitForCompletion(col.id, {
+        targetAnt: args.targetAnt || "",
+        timeoutSec: args.timeoutSec || 180
+      });
+      const newMessages = store.readBoard(col.id, { since: args.since || 0, limit: 20 });
+      return {
+        ok: true,
+        colonyId: col.id,
+        wait: waitRes,
+        head: store.getLatestSeq(col.id),
+        slots: runner.getSlotStats(col.id),
+        progress: store.getProgress(col.id),
+        ants: store.listAnts(col.id).map((a) => ({
+          name: a.name,
+          role: a.role,
+          engine: a.engine,
+          model: a.model,
+          effort: a.effort,
+          state: a.state,
+          turns: a.turns,
+          totalTokens: Number(a.total_tokens || 0),
+          lastDurationMs: a.last_duration_ms,
+          lastError: a.last_error
+        })),
+        newMessages: newMessages.map((r) => ({
+          seq: r.seq,
+          sender: r.sender,
+          model: r.sender_model,
+          kind: r.kind,
+          durationMs: r.duration_ms,
+          totalTokens: Number(r.total_tokens || 0),
+          content: r.content
+        }))
+      };
+    }
+
+    case "colony_switch_model": {
+      const col = requireColony(args.colonyId, args.conversationId);
+      const ant = store.getAnt(col.id, args.name);
+      if (!ant) throw new Error(`Ant '${args.name}' not found.`);
+      if (ant.state === "killed") {
+        throw new Error(`Ant '${args.name}' has been killed.`);
+      }
+      if (ant.state === "working" || ant.state === "queued") {
+        throw new Error(`Ant '${args.name}' is currently ${ant.state}; wait for it to finish before switching model.`);
+      }
+      if (ant.engine === "dsh" && args.model !== "deepseek-flash") {
+        throw new Error("DSH ant is strictly locked to 'deepseek-flash'.");
+      }
+      const nextEffort =
+        args.effort !== undefined
+          ? ant.engine === "codex"
+            ? assertValidEffort(args.effort)
+            : String(args.effort || "")
+          : ant.effort;
+      const updated = store.updateAntState(col.id, args.name, {
+        model: args.model,
+        effort: nextEffort
+      });
+      const msg = store.postMessage({
+        colonyId: col.id,
+        channel: ant.channel || "main",
+        sender: "coordinator",
+        senderEngine: "native",
+        senderModel: "Coordinator",
+        recipient: ant.name,
+        kind: "decision",
+        content: `[model_switch] @${ant.name}: ${ant.model}${ant.effort ? `(${ant.effort})` : ""} → ${updated.model}${updated.effort ? `(${updated.effort})` : ""}${args.reason ? ` | 原因：${args.reason}` : ""}`
+      });
+      return { ok: true, ant: updated, seq: msg.seq };
+    }
+
+    case "colony_kill": {
+      const col = requireColony(args.colonyId, args.conversationId);
+      const ant = store.getAnt(col.id, args.name);
+      if (!ant) throw new Error(`Ant '${args.name}' not found.`);
+      const updated = store.updateAntState(col.id, args.name, { state: "killed" });
+      const terminated = runner.cancelAnt(col.id, args.name);
+      store.updateTaskForAssignee(col.id, args.name, { status: "blocked", onlyActive: true });
+      const msg = store.postMessage({
+        colonyId: col.id,
+        channel: ant.channel || "main",
+        sender: "coordinator",
+        senderEngine: "native",
+        senderModel: "Coordinator",
+        recipient: "all",
+        kind: "decision",
+        content: `[killed] 已终止工蚁 @${ant.name}${terminated ? "（已中止运行中进程或摘除排队）" : ""}`
+      });
+      return {
+        ok: true,
+        ant: updated,
+        terminatedProcess: terminated,
+        progress: store.getProgress(col.id),
+        seq: msg.seq
+      };
+    }
+
+    default:
+      throw new Error(`Unknown tool: ${name}`);
+  }
+}
+
+// --- Zero-stderr JSON-RPC 2.0 stdio transport ---
+function sendJson(obj) {
+  try {
+    process.stdout.write(JSON.stringify(obj) + "\n");
+  } catch {}
+}
+
+async function handleRequest(req) {
+  const { id, method, params } = req || {};
+  if (!method) return;
+  try {
+    if (method === "initialize") {
+      sendJson({
+        jsonrpc: "2.0",
+        id,
+        result: {
+          protocolVersion: params?.protocolVersion || "2024-11-05",
+          capabilities: { tools: {} },
+          serverInfo: SERVER_INFO
+        }
+      });
+      return;
+    }
+    if (method === "notifications/initialized" || method === "notifications/cancelled") {
+      return;
+    }
+    if (method === "ping") {
+      sendJson({ jsonrpc: "2.0", id, result: {} });
+      return;
+    }
+    if (method === "tools/list") {
+      sendJson({ jsonrpc: "2.0", id, result: { tools: TOOLS } });
+      return;
+    }
+    if (method === "tools/call") {
+      const toolName = params?.name;
+      const toolArgs = params?.arguments || {};
+      const data = await handleToolCall(toolName, toolArgs);
+      sendJson({
+        jsonrpc: "2.0",
+        id,
+        result: {
+          content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
+          isError: data?.ok === false
+        }
+      });
+      return;
+    }
+    if (id !== undefined) {
+      sendJson({
+        jsonrpc: "2.0",
+        id,
+        error: { code: -32601, message: `Method not found: ${method}` }
+      });
+    }
+  } catch (err) {
+    if (id !== undefined) {
+      sendJson({
+        jsonrpc: "2.0",
+        id,
+        result: {
+          content: [{ type: "text", text: JSON.stringify({ ok: false, error: err?.message || String(err) }) }],
+          isError: true
+        }
+      });
+    }
+  }
+}
+
+let _shuttingDown = false;
+function shutdownCleanly(exitCode = 0) {
+  if (_shuttingDown) return;
+  _shuttingDown = true;
+  try {
+    runner.shutdownAll();
+  } catch {}
+  try {
+    store.close();
+  } catch {}
+  process.exit(exitCode);
+}
+
+function main() {
+  process.stdout.on("error", (err) => {
+    if (err && (err.code === "EPIPE" || err.code === "ERR_STREAM_DESTROYED")) return;
+  });
+  const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+  rl.on("line", (line) => {
+    const trimmed = line.trim();
+    if (!trimmed) return;
+    try {
+      const msg = JSON.parse(trimmed);
+      void handleRequest(msg);
+    } catch {
+      // ignore malformed input lines
+    }
+  });
+  rl.on("close", () => shutdownCleanly(0));
+  for (const sig of ["SIGINT", "SIGTERM"]) {
+    process.on(sig, () => shutdownCleanly(0));
+  }
+  process.on("exit", () => {
+    if (!_shuttingDown) {
+      try {
+        runner.shutdownAll();
+      } catch {}
+      try {
+        store.close();
+      } catch {}
+    }
+  });
+}
+
+main();

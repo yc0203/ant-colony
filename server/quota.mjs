@@ -1,0 +1,702 @@
+// Ant Colony v1.1.1 Silent 3-Engine Quota Collector (Singleflight + 5m TTL + SQLite quota_cache)
+// STRICT POLICY: NEVER reads auth.json, .credentials.yaml, or any raw credentials/tokens.
+// 1. Antigravity: Official local LS RPC GetCascadeModelConfigData (x-codeium-csrf-token from host env)
+// 2. Codex CLI: Background auto-refresh reads read-only state_5.sqlite rollout JSONL (0 processes, 0 popups);
+//               Manual force refresh or missing/stale (>30m) rollout spawns native codex.exe app-server silently
+// 3. DSH (DeepSeek Flash): Honest metered usage stats (status + real tokens/calls, NEVER fake %)
+import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import readline from "node:readline";
+import { computeQuotaAwareRouting, resolveCodexHome } from "./routing.mjs";
+import { resolveCodexBin, resolveDshBin, resolveNativeCodexExe } from "./runners.mjs";
+
+// Suppress ExperimentalWarning on Node 22 before loading node:sqlite
+const origEmitWarning = process.emitWarning.bind(process);
+process.emitWarning = (warning, ...args) => {
+  const msg = typeof warning === "string" ? warning : warning?.message || "";
+  if (/SQLite is an experimental feature/i.test(msg)) return;
+  return origEmitWarning(warning, ...args);
+};
+
+const { DatabaseSync } = await import("node:sqlite");
+
+export const QUOTA_TTL_MS = 300_000;
+const ROLLOUT_FRESH_MS = 30 * 60_000;
+const DSH_QUOTA_ERROR_TTL_MS = 15 * 60_000;
+const ROLLOUT_TAIL_BYTES = 256 * 1024;
+
+let _memoryCache = {
+  antigravity: null,
+  codex: null,
+  updatedAt: 0
+};
+let _inFlightRefresh = null;
+
+function toIsoTimestamp(raw) {
+  if (raw === undefined || raw === null || raw === "") return null;
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    if (/^\d+$/.test(trimmed)) {
+      const n = Number(trimmed);
+      return Number.isFinite(n) ? new Date(n < 1e12 ? n * 1000 : n).toISOString() : null;
+    }
+    const parsed = Date.parse(trimmed);
+    return Number.isFinite(parsed) ? new Date(parsed).toISOString() : trimmed;
+  }
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  return new Date(num < 1e12 ? num * 1000 : num).toISOString();
+}
+
+function clampPct(val) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return null;
+  return Math.max(0, Math.min(100, Math.round(n)));
+}
+
+function killProcSafe(child, { needsTreeKill = false } = {}) {
+  if (!child) return;
+  if (!needsTreeKill) {
+    try {
+      if (child.exitCode === null && !child.killed) {
+        child.kill();
+      }
+      return;
+    } catch {}
+  }
+  if (process.platform === "win32" && Number.isInteger(child.pid) && child.pid > 0) {
+    try {
+      const res = spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
+        windowsHide: true,
+        stdio: "ignore",
+        timeout: 3000
+      });
+      if (!res.error && res.status === 0) return;
+    } catch {}
+  }
+  try {
+    child.kill("SIGTERM");
+  } catch {}
+}
+
+function emptyAntigravityQuota(source = "unavailable") {
+  return {
+    available: false,
+    source,
+    stale: source !== "live",
+    updatedAt: null,
+    gemini: {
+      mode: "percent",
+      remainingPct: null,
+      resetAt: null,
+      status: "unavailable"
+    },
+    claude: {
+      mode: "percent",
+      remainingPct: null,
+      resetAt: null,
+      status: "unavailable"
+    }
+  };
+}
+
+function emptyCodexQuota(source = "unavailable") {
+  return {
+    mode: "percent",
+    available: false,
+    source,
+    stale: source !== "live",
+    planType: null,
+    ordinaryUsageAllowed: null,
+    primaryRemainingPct: null,
+    secondaryRemainingPct: null,
+    effectiveRemainingPct: null,
+    primaryResetAt: null,
+    secondaryResetAt: null,
+    resetCredits: null,
+    asOf: null,
+    updatedAt: null,
+    status: "unavailable"
+  };
+}
+
+export async function fetchAntigravityQuota({ timeoutMs = 4000, env = process.env } = {}) {
+  const lsAddr = typeof env?.ANTIGRAVITY_LS_ADDRESS === "string" ? env.ANTIGRAVITY_LS_ADDRESS.trim() : "";
+  const csrfToken = typeof env?.ANTIGRAVITY_CSRF_TOKEN === "string" ? env.ANTIGRAVITY_CSRF_TOKEN.trim() : "";
+  if (!lsAddr || !csrfToken) {
+    return null;
+  }
+
+  const baseUrl = /^https?:\/\//i.test(lsAddr) ? lsAddr.replace(/\/+$/, "") : `http://${lsAddr}`;
+  const url = `${baseUrl}/exa.language_server_pb.LanguageServerService/GetCascadeModelConfigData`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), Math.max(1000, Number(timeoutMs) || 4000));
+  timer.unref?.();
+
+  try {
+    const resp = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-codeium-csrf-token": csrfToken
+      },
+      body: "{}",
+      signal: controller.signal
+    });
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    const configs = Array.isArray(data?.clientModelConfigs) ? data.clientModelConfigs : [];
+
+    let geminiMinFrac = null;
+    let geminiResetAt = null;
+    let claudeMinFrac = null;
+    let claudeResetAt = null;
+
+    for (const cfg of configs) {
+      const qi = cfg?.quotaInfo;
+      if (!qi || typeof qi !== "object") continue;
+
+      let frac = null;
+      if (typeof qi.remainingFraction === "number" && Number.isFinite(qi.remainingFraction)) {
+        frac = qi.remainingFraction;
+      } else if (qi.resetTime) {
+        // Proto3 JSON omits 0.0 float values; presence of resetTime without remainingFraction indicates 0
+        frac = 0;
+      }
+      if (frac === null) continue;
+
+      const modelId = String(cfg?.modelOrAlias?.model || cfg?.model || "").toLowerCase();
+      const label = String(cfg?.label || "").toLowerCase();
+      const haystack = `${label} ${modelId}`;
+      const resetIso = toIsoTimestamp(qi.resetTime);
+
+      if (/gemini|orchestrator/.test(haystack)) {
+        if (geminiMinFrac === null || frac < geminiMinFrac) {
+          geminiMinFrac = frac;
+          if (resetIso) geminiResetAt = resetIso;
+        } else if (!geminiResetAt && resetIso) {
+          geminiResetAt = resetIso;
+        }
+      } else if (/claude|gpt-oss|gpt_oss|opus|sonnet/.test(haystack)) {
+        if (claudeMinFrac === null || frac < claudeMinFrac) {
+          claudeMinFrac = frac;
+          if (resetIso) claudeResetAt = resetIso;
+        } else if (!claudeResetAt && resetIso) {
+          claudeResetAt = resetIso;
+        }
+      }
+    }
+
+    const now = Date.now();
+    const geminiPct = geminiMinFrac !== null ? clampPct(geminiMinFrac * 100) : null;
+    const claudePct = claudeMinFrac !== null ? clampPct(claudeMinFrac * 100) : null;
+
+    return {
+      available: geminiPct !== null || claudePct !== null,
+      source: "live",
+      stale: false,
+      updatedAt: now,
+      gemini: {
+        mode: "percent",
+        remainingPct: geminiPct,
+        resetAt: geminiResetAt,
+        status: geminiPct === null ? "unavailable" : geminiPct === 0 ? "quota_exceeded" : "ok"
+      },
+      claude: {
+        mode: "percent",
+        remainingPct: claudePct,
+        resetAt: claudeResetAt,
+        status: claudePct === null ? "unavailable" : claudePct === 0 ? "quota_exceeded" : "ok"
+      }
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function normalizeCodexRateLimits(raw, { source = "live", stale = false, asOf = null } = {}) {
+  const ordinaryUsageAllowed =
+    raw?.ordinaryUsageAllowed !== undefined ? Boolean(raw.ordinaryUsageAllowed) : true;
+  const rl = raw?.rateLimits || raw?.rate_limits || raw || {};
+  const primary = rl?.primary || null;
+  const secondary = rl?.secondary || null;
+
+  const primaryUsed = primary?.usedPercent ?? primary?.used_percent;
+  const secondaryUsed = secondary?.usedPercent ?? secondary?.used_percent;
+
+  const primaryRemainingPct =
+    primaryUsed !== undefined && primaryUsed !== null && Number.isFinite(Number(primaryUsed))
+      ? clampPct(100 - Number(primaryUsed))
+      : null;
+  const secondaryRemainingPct =
+    secondaryUsed !== undefined && secondaryUsed !== null && Number.isFinite(Number(secondaryUsed))
+      ? clampPct(100 - Number(secondaryUsed))
+      : null;
+
+  let effectiveRemainingPct = null;
+  if (ordinaryUsageAllowed === false) {
+    effectiveRemainingPct = 0;
+  } else if (primaryRemainingPct !== null && secondaryRemainingPct !== null) {
+    effectiveRemainingPct = Math.min(primaryRemainingPct, secondaryRemainingPct);
+  } else if (primaryRemainingPct !== null) {
+    effectiveRemainingPct = primaryRemainingPct;
+  } else if (secondaryRemainingPct !== null) {
+    effectiveRemainingPct = secondaryRemainingPct;
+  }
+
+  const resetCreditsRaw = raw?.rateLimitResetCredits?.availableCount;
+  const resetCredits =
+    resetCreditsRaw !== undefined && resetCreditsRaw !== null && Number.isFinite(Number(resetCreditsRaw))
+      ? Number(resetCreditsRaw)
+      : null;
+
+  const now = Date.now();
+  return {
+    mode: "percent",
+    available: effectiveRemainingPct !== null,
+    source,
+    stale,
+    planType: rl?.planType || rl?.plan_type || null,
+    ordinaryUsageAllowed,
+    primaryRemainingPct,
+    secondaryRemainingPct,
+    effectiveRemainingPct,
+    primaryResetAt: toIsoTimestamp(primary?.resetsAt ?? primary?.resets_at),
+    secondaryResetAt: toIsoTimestamp(secondary?.resetsAt ?? secondary?.resets_at),
+    resetCredits,
+    asOf: asOf || new Date(now).toISOString(),
+    updatedAt: now,
+    status:
+      effectiveRemainingPct === null
+        ? "unavailable"
+        : effectiveRemainingPct === 0
+          ? "quota_exceeded"
+          : "ok"
+  };
+}
+
+function readTailText(filePath, maxBytes = ROLLOUT_TAIL_BYTES) {
+  let fd = null;
+  try {
+    const stat = fs.statSync(filePath);
+    const size = stat.size;
+    if (size <= 0) return "";
+    const readBytes = Math.min(size, maxBytes);
+    const offset = Math.max(0, size - readBytes);
+    const buf = Buffer.alloc(readBytes);
+    fd = fs.openSync(filePath, "r");
+    fs.readSync(fd, buf, 0, readBytes, offset);
+    return buf.toString("utf8");
+  } catch {
+    return "";
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {}
+    }
+  }
+}
+
+export function readCodexRolloutFallback(codexHome = resolveCodexHome()) {
+  const stateDbPath = path.join(codexHome, "state_5.sqlite");
+  if (!fs.existsSync(stateDbPath)) return null;
+
+  let db = null;
+  let rows = [];
+  try {
+    db = new DatabaseSync(stateDbPath, { readOnly: true });
+    rows = db
+      .prepare(
+        "SELECT rollout_path, updated_at FROM threads WHERE rollout_path IS NOT NULL AND rollout_path != '' ORDER BY updated_at DESC LIMIT 8"
+      )
+      .all();
+  } catch {
+    return null;
+  } finally {
+    try {
+      db?.close();
+    } catch {}
+  }
+
+  for (const row of rows) {
+    const rolloutPath = String(row?.rollout_path || "").trim();
+    if (!rolloutPath || !fs.existsSync(rolloutPath)) continue;
+    const tail = readTailText(rolloutPath, ROLLOUT_TAIL_BYTES);
+    if (!tail) continue;
+    const lines = tail.split(/\r?\n/);
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const trimmed = lines[i].trim();
+      if (!trimmed || !trimmed.startsWith("{")) continue;
+      try {
+        const obj = JSON.parse(trimmed);
+        const payload = obj?.payload;
+        if (payload && payload.type === "token_count" && payload.rate_limits) {
+          const asOf = toIsoTimestamp(obj.timestamp) || toIsoTimestamp(row.updated_at);
+          const normalized = normalizeCodexRateLimits(
+            { rate_limits: payload.rate_limits },
+            { source: "rollout_cache", stale: true, asOf }
+          );
+          if (normalized.available) return normalized;
+        }
+      } catch {
+        // ignore partial/malformed lines
+      }
+    }
+  }
+  return null;
+}
+
+export function fetchCodexQuotaLive({
+  timeoutMs = 5000,
+  codexBin = resolveNativeCodexExe() || resolveCodexBin(),
+  codexHome = resolveCodexHome()
+} = {}) {
+  return new Promise((resolve) => {
+    if (!codexBin) {
+      resolve(null);
+      return;
+    }
+
+    const isJsEntry = /\.(m?js|cjs)$/i.test(codexBin);
+    const isWinCmd = !isJsEntry && process.platform === "win32" && /\.(cmd|bat)$/i.test(codexBin);
+    if ((isJsEntry || isWinCmd || path.isAbsolute(codexBin)) && !fs.existsSync(codexBin)) {
+      resolve(null);
+      return;
+    }
+
+    const spawnCmd = isJsEntry ? process.execPath : isWinCmd ? "cmd.exe" : codexBin;
+    const spawnArgs = isJsEntry
+      ? [codexBin, "app-server"]
+      : isWinCmd
+        ? ["/d", "/s", "/c", codexBin, "app-server"]
+        : ["app-server"];
+
+    let child;
+    try {
+      child = spawn(spawnCmd, spawnArgs, {
+        env: {
+          ...process.env,
+          CODEX_HOME: codexHome,
+          FORCE_COLOR: "0",
+          NO_COLOR: "1"
+        },
+        windowsHide: true,
+        stdio: ["pipe", "pipe", "ignore"]
+      });
+    } catch {
+      resolve(null);
+      return;
+    }
+
+    let settled = false;
+    let rl = null;
+    const finish = (val) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        rl?.close();
+      } catch {}
+      try {
+        child.stdin?.end();
+      } catch {}
+      killProcSafe(child, { needsTreeKill: isJsEntry || isWinCmd });
+      resolve(val);
+    };
+
+    const timer = setTimeout(() => finish(null), Math.max(1000, Number(timeoutMs) || 5000));
+    timer.unref?.();
+
+    const sendRpc = (obj) => {
+      try {
+        child.stdin.write(JSON.stringify(obj) + "\n", "utf8");
+      } catch {
+        finish(null);
+      }
+    };
+
+    rl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
+    rl.on("line", (line) => {
+      const trimmed = line.trim();
+      if (!trimmed || !trimmed.startsWith("{")) return;
+      try {
+        const msg = JSON.parse(trimmed);
+        if (msg.id === 1) {
+          if (msg.error) {
+            finish(null);
+            return;
+          }
+          sendRpc({ jsonrpc: "2.0", method: "initialized", params: {} });
+          sendRpc({ jsonrpc: "2.0", id: 2, method: "account/rateLimits/read", params: {} });
+        } else if (msg.id === 2) {
+          if (msg.error || !msg.result) {
+            finish(null);
+            return;
+          }
+          finish(normalizeCodexRateLimits(msg.result, { source: "live", stale: false }));
+        }
+      } catch {
+        // ignore non-JSON output lines
+      }
+    });
+
+    child.on("error", () => finish(null));
+    child.on("close", () => finish(null));
+
+    sendRpc({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: {
+        clientInfo: {
+          name: "ant-colony",
+          version: "1.3.0"
+        }
+      }
+    });
+  });
+}
+
+function isRolloutSnapshotFresh(snapshot, maxAgeMs = ROLLOUT_FRESH_MS) {
+  if (!snapshot || !snapshot.available) return false;
+  const ts = snapshot.asOf ? Date.parse(snapshot.asOf) : NaN;
+  return Number.isFinite(ts) && Date.now() - ts <= maxAgeMs;
+}
+
+export async function fetchCodexQuota({
+  force = false,
+  timeoutMs = 5000,
+  codexBin = resolveNativeCodexExe() || resolveCodexBin(),
+  codexHome = resolveCodexHome(),
+  skipLive = process.env.ANT_COLONY_SKIP_LIVE_QUOTA === "1"
+} = {}) {
+  // Background auto-refresh (force === false): zero-process local rollout read first (0 child procs, 0 popups!)
+  if (!force) {
+    const rollout = readCodexRolloutFallback(codexHome);
+    if (rollout && rollout.available) {
+      if (isRolloutSnapshotFresh(rollout)) {
+        return { ...rollout, stale: false };
+      }
+      if (skipLive) return rollout;
+      const live = await fetchCodexQuotaLive({ timeoutMs, codexBin, codexHome });
+      if (live && live.available) return live;
+      return rollout;
+    }
+    if (!skipLive) {
+      const live = await fetchCodexQuotaLive({ timeoutMs, codexBin, codexHome });
+      if (live && live.available) return live;
+    }
+    return null;
+  }
+
+  // Manual/forced refresh (force === true): query native codex.exe app-server silently, fallback to rollout
+  if (!skipLive) {
+    const live = await fetchCodexQuotaLive({ timeoutMs, codexBin, codexHome });
+    if (live && live.available) return live;
+  }
+  const fallback = readCodexRolloutFallback(codexHome);
+  if (fallback && fallback.available) return fallback;
+  return null;
+}
+
+export function recordDshQuotaStatus(store, { status = "ok", lastError = "" } = {}) {
+  if (!store || typeof store.setQuotaCache !== "function") return;
+  try {
+    store.setQuotaCache("dsh", {
+      status: status === "quota_exceeded" ? "quota_exceeded" : "ok",
+      lastError: String(lastError || "").slice(0, 400),
+      updatedAt: Date.now()
+    });
+  } catch {
+    // non-fatal
+  }
+}
+
+export function buildDshQuotaSnapshot(store, colonyId = null) {
+  const now = Date.now();
+  const usage =
+    store && typeof store.getEngineUsageStats === "function"
+      ? store.getEngineUsageStats("dsh", colonyId)
+      : { colonyCalls: 0, colonyTokens: 0, totalCalls: 0, totalTokens: 0, lastError: "", lastUpdatedAt: 0 };
+
+  const cached = store && typeof store.getQuotaCache === "function" ? store.getQuotaCache("dsh") : null;
+  const cachedStatus = cached?.payload?.status || "";
+  const cachedFresh = cached && now - cached.updatedAt < DSH_QUOTA_ERROR_TTL_MS;
+
+  const dshBin = resolveDshBin();
+  const binExists = Boolean(dshBin && (dshBin === "dsh" || fs.existsSync(dshBin)));
+
+  let status = binExists ? "ok" : "unknown";
+  let lastError = usage.lastError || "";
+
+  if (cachedStatus === "quota_exceeded" && cachedFresh) {
+    status = "quota_exceeded";
+    lastError = cached?.payload?.lastError || lastError;
+  } else if (/ACCOUNT_QUOTA_EXCEEDED|\b429\b/i.test(lastError) && usage.lastUpdatedAt && now - usage.lastUpdatedAt < DSH_QUOTA_ERROR_TTL_MS) {
+    status = "quota_exceeded";
+  }
+
+  return {
+    mode: "metered",
+    available: status !== "unknown",
+    status,
+    colonyCalls: usage.colonyCalls,
+    colonyTokens: usage.colonyTokens,
+    totalCalls: usage.totalCalls,
+    totalTokens: usage.totalTokens,
+    lastError: lastError || null,
+    updatedAt: now,
+    note: "DSH CLI 未暴露钱包余额子命令（插件严守不读取凭据红线），当前展示按量状态与本群真实 Token 消耗"
+  };
+}
+
+function hydrateProviderFromStore(store, provider, memEntry) {
+  const now = Date.now();
+  const dbEntry = store && typeof store.getQuotaCache === "function" ? store.getQuotaCache(provider) : null;
+
+  let chosen = null;
+  let chosenAt = 0;
+
+  if (memEntry && Number(memEntry.updatedAt || 0) >= Number(dbEntry?.updatedAt || 0)) {
+    chosen = memEntry;
+    chosenAt = Number(memEntry.updatedAt || 0);
+  } else if (dbEntry && dbEntry.payload) {
+    chosen = {
+      ...dbEntry.payload,
+      source: dbEntry.payload.source === "live" && now - dbEntry.updatedAt > QUOTA_TTL_MS ? "cache" : dbEntry.payload.source || "cache",
+      updatedAt: dbEntry.updatedAt
+    };
+    chosenAt = dbEntry.updatedAt;
+  }
+
+  if (!chosen) return null;
+  return {
+    ...chosen,
+    stale: chosen.stale || now - chosenAt > QUOTA_TTL_MS
+  };
+}
+
+export function getCachedQuotas(store, { colonyId = null } = {}) {
+  const antigravity =
+    hydrateProviderFromStore(store, "antigravity", _memoryCache.antigravity) || emptyAntigravityQuota("unavailable");
+  const codex = hydrateProviderFromStore(store, "codex", _memoryCache.codex) || emptyCodexQuota("unavailable");
+  const dsh = buildDshQuotaSnapshot(store, colonyId);
+
+  const updatedAt = Math.max(
+    Number(antigravity.updatedAt || 0),
+    Number(codex.updatedAt || 0),
+    Number(_memoryCache.updatedAt || 0)
+  );
+
+  const effectiveUpdatedAt = updatedAt || null;
+
+  return {
+    updatedAt: effectiveUpdatedAt,
+    ttlMs: QUOTA_TTL_MS,
+    nextRefreshAt: effectiveUpdatedAt ? effectiveUpdatedAt + QUOTA_TTL_MS : null,
+    refreshing: Boolean(_inFlightRefresh),
+    antigravity,
+    codex,
+    dsh
+  };
+}
+
+function isCacheFresh(store) {
+  const now = Date.now();
+  if (_memoryCache.updatedAt && now - _memoryCache.updatedAt < QUOTA_TTL_MS) {
+    return true;
+  }
+  if (!store || typeof store.getAllQuotaCache !== "function") return false;
+  const all = store.getAllQuotaCache();
+  const agFresh = all.antigravity && now - all.antigravity.updatedAt < QUOTA_TTL_MS;
+  const cxFresh = all.codex && now - all.codex.updatedAt < QUOTA_TTL_MS;
+  // If both providers (or codex when LS env is absent) are fresh in SQLite, avoid redundant polling
+  const hasLsEnv = Boolean(process.env.ANTIGRAVITY_LS_ADDRESS && process.env.ANTIGRAVITY_CSRF_TOKEN);
+  return hasLsEnv ? Boolean(agFresh && cxFresh) : Boolean(cxFresh);
+}
+
+export async function refreshQuotas(
+  store,
+  { force = false, colonyId = null, timeoutMs = 5000 } = {}
+) {
+  if (!force && isCacheFresh(store)) {
+    return getCachedQuotas(store, { colonyId });
+  }
+
+  if (_inFlightRefresh) {
+    await _inFlightRefresh;
+    return getCachedQuotas(store, { colonyId });
+  }
+
+  const runPromise = (async () => {
+    const now = Date.now();
+    const skipLive = process.env.ANT_COLONY_SKIP_LIVE_QUOTA === "1";
+
+    const [agRes, codexRes] = await Promise.allSettled([
+      skipLive ? Promise.resolve(null) : fetchAntigravityQuota({ timeoutMs: Math.min(4000, timeoutMs) }),
+      fetchCodexQuota({ force, timeoutMs, skipLive })
+    ]);
+
+    const agData = agRes.status === "fulfilled" ? agRes.value : null;
+    const codexData = codexRes.status === "fulfilled" ? codexRes.value : null;
+
+    if (agData) {
+      _memoryCache.antigravity = agData;
+      try {
+        store?.setQuotaCache?.("antigravity", agData, agData.updatedAt || now);
+      } catch {}
+    }
+
+    if (codexData) {
+      _memoryCache.codex = codexData;
+      try {
+        store?.setQuotaCache?.("codex", codexData, codexData.updatedAt || now);
+      } catch {}
+    }
+
+    _memoryCache.updatedAt = Date.now();
+  })();
+
+  _inFlightRefresh = runPromise;
+  try {
+    await runPromise;
+  } finally {
+    if (_inFlightRefresh === runPromise) {
+      _inFlightRefresh = null;
+    }
+  }
+
+  return getCachedQuotas(store, { colonyId });
+}
+
+export function triggerQuotaRefresh(store, { force = false, colonyId = null, timeoutMs = 5000 } = {}) {
+  if (!force && (Boolean(_inFlightRefresh) || isCacheFresh(store))) {
+    return Boolean(_inFlightRefresh);
+  }
+  refreshQuotas(store, { force, colonyId, timeoutMs }).catch(() => {});
+  return true;
+}
+
+export async function getQuotasWithAdvice(
+  store,
+  { force = false, colonyId = null, blocking = false, timeoutMs = 5000 } = {}
+) {
+  let quotas;
+  if (blocking) {
+    quotas = await refreshQuotas(store, { force, colonyId, timeoutMs });
+  } else {
+    triggerQuotaRefresh(store, { force, colonyId, timeoutMs });
+    quotas = getCachedQuotas(store, { colonyId });
+  }
+  const quotaRoutingAdvice = computeQuotaAwareRouting(quotas);
+  return { quotas, quotaRoutingAdvice };
+}
+
+export function resetQuotaMemoryCache() {
+  _memoryCache = { antigravity: null, codex: null, updatedAt: 0 };
+}

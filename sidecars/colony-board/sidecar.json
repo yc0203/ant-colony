@@ -1,0 +1,21 @@
+{
+  "command": "node",
+  "args": ["server.mjs"],
+  "restart_policy": "always",
+  "display_name": "Ant Colony 蚁群看板",
+  "description": "多模型蚁群实时看板 v1.3：严格按对话隔离，展示任务工作流分组、三引擎实时额度与并发槽位、点对点蚁巢交接有向图、常亮金冠蚁后与按频道隔离的群聊公告板。",
+  "has_web_ui": true,
+  "agent_permissions": {
+    "allows_user_interactions": true
+  },
+  "ui_config": {
+    "display_name": "Ant Colony 蚁群看板",
+    "views": [
+      {
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "Ant Colony 蚁群看板"
+      }
+    ]
+  }
+}

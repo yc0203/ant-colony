@@ -1,0 +1,21 @@
+# Local SQLite databases & journals
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Logs & temp files
+*.log
+tmp/
+.tmp/
+
+# Dependencies (plugin is zero-dependency)
+node_modules/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
