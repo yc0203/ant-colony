@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Ant Colony 蚁群看板</title>
+  <title>Ant Colony</title>
   <script src="/preload.js"></script>
   <style>
     /* =========================================================================
@@ -3147,7 +3147,7 @@
             <path d="M6.5 8.5 L7.5 5.2 L9.5 7.4 L11.5 5.2 L12.5 8.5 Z" fill="#f5c443" stroke="#92400e" stroke-width="0.6"/>
           </svg>
         </span>
-        <h1 class="brand-title">Ant Colony 蚁群看板</h1>
+        <h1 class="brand-title">Ant Colony</h1>
       </div>
 
       <div id="colonySelectWrap" class="colony-select-wrap">
@@ -4431,7 +4431,7 @@
           } else {
             el.tabOverview.innerHTML = `
               <div class="empty-box" style="margin-bottom:10px;">
-                <b>Ant Colony 蚁群看板已就绪</b>
+                <b>Ant Colony 已就绪</b>
                 <p>当前尚无活跃蚁群记录。输入 <code>/ant-colony</code> 或调用 MCP 工具 <code>colony_init</code> 启动多模型蚁群后，此处将实时呈现目标进度、分类任务工作流与工蚁成员状态。</p>
               </div>
               ${renderQuotaPanelHtml(state, { collapsible: false })}
@@ -7113,6 +7113,15 @@
       window.addEventListener("focus", refreshOnBecomeVisible);
 
       // Boot
+      const bootParams = new URLSearchParams(window.location.search || "");
+      const bootTab = String(bootParams.get("tab") || "").toLowerCase();
+      const bootQuota = String(bootParams.get("quota") || "").toLowerCase();
+      const bootNestView = String(bootParams.get("nestView") || "").toLowerCase();
+      if (bootQuota === "open") ui.quotaOpen = true;
+      if (bootNestView === "hive" || bootNestView === "mentions") ui.nestViewMode = bootNestView;
+      if (["overview", "nest", "board", "members"].includes(bootTab)) {
+        switchTab(bootTab);
+      }
       syncAutoRefreshTimer();
       if (!isBoardHidden()) {
         void fetchState(true);

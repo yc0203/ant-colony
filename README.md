@@ -2,7 +2,7 @@
 
 <img src="assets/logo.svg" alt="Ant Colony Logo" width="96" height="96" />
 
-# Ant Colony (蚁群)
+# Ant Colony
 
 **A Biomimetic, Multi-Model Agent Orchestrator Plugin for Google Antigravity**
 
@@ -37,11 +37,28 @@ In nature, a single ant has limited capacity, yet a colony accomplishes massive 
 
 - **1 Conversation = 1 Accumulating Colony**: Triggered **only** when you explicitly invoke `/ant-colony` (never auto-starts in regular chats). Every conversation is strictly isolated; subsequent `/ant-colony` rounds in the same chat automatically reactivate (`done` → `active`) and append collapsible workflow groups onto the same board.
 - **True Dual-Engine Parallelism**: Runs up to 3–4 concurrent Codex CLI workers (with `--worktree` Git isolation for parallel edits) alongside Antigravity native subagents simultaneously without blocking native callbacks.
-- **Swarm-Grade Visual Sidecar UI (`Ant Colony Board`)**:
+- **Swarm-Grade Visual Sidecar UI (`Ant Colony`)**:
   - **Overview**: Top goal & progress card, collapsible free-theme workflow task groups (concise 1-line tasks + worker pills), active/dormant member strip, and unified 3-engine quota & concurrency slot strips (Codex `N/3`, Antigravity `N / ∞`, DSH `N / ∞`).
   - **Ant Nest (Hive + Mentions Graph)**: On-demand hex chambers (no empty `#main` chamber unless workers are assigned to `main`), **point-to-point ant-to-ant `@` curved handoff arrows** (including same-chamber handoffs), always-lit gold Queen, gray-when-done / bright-when-active workers, and timeline playback.
   - **Bulletin Board & Members**: Channel-colored messages (`#main` red, `#plan` orange, `#code` blue, `#verify` green), safe incremental paging (`nextCursor`/`hasMore`), and full token/duration telemetry.
 - **Zero External Dependencies & Official CLI Only**: Built strictly on Node.js built-ins (`node:sqlite`, `node:http`, `node:child_process`). Zero reverse proxies, zero credential file reads.
+
+---
+
+## Live Preview
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <p align="center"><b>Overview — Goal, Workflow Groups, Members & 3-Engine Quotas</b></p>
+      <img src="assets/preview-overview.png" alt="Ant Colony Overview — Goal, Collapsible Workflow Groups, Active/Dormant Members & 3-Engine Quota Slots" />
+    </td>
+    <td width="50%" valign="top">
+      <p align="center"><b>Ant Nest — Always-Lit Gold Queen & Point-to-Point Handoff Arrows</b></p>
+      <img src="assets/preview-nest.png" alt="Ant Colony Nest — Always-Lit Gold Queen, Dynamic Hex Chambers & Point-to-Point Handoff Arrows" />
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -70,7 +87,7 @@ flowchart TD
     Neon & Hydro & Sol & Terra -->|"done (dormant, warm memory)"| DB
     DB --> Verify["Stage 4: Independent Read-Only Verifier (Gemini 4 Hydrogen / Codex Sol High)"]
     Verify -->|"Pass → deliver | Issues → colony_send back to author"| Deliver["Final Delivery (Queen stays lit for next round)"]
-    DB -.->|"Per-conversation window.sidecar.conversationId"| UI["Sidecar Auxiliary Pane: Ant Colony Board"]
+    DB -.->|"Per-conversation window.sidecar.conversationId"| UI["Sidecar Auxiliary Pane: Ant Colony"]
 ```
 
 ---
@@ -98,7 +115,7 @@ Please install and configure the Ant Colony plugin from https://github.com/yc020
 2. Install the plugin via `agy plugin install https://github.com/yc0203/ant-colony` (or `git clone https://github.com/yc0203/ant-colony ~/.gemini/config/plugins/ant-colony`).
 3. Detect whether official `codex` CLI and `dsh` CLI are available on my PATH (do NOT read any auth/credential files; if either is missing, tell me how it will gracefully degrade or how to set CODEX_INSTALL_DIR / CODEX_HOME / DSH_INSTALL_DIR).
 4. Run `node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs` and confirm all 5 tests pass with 0-byte stderr.
-5. Remind me to reload Antigravity so the `ant_colony` MCP server and `Ant Colony Board` sidecar activate.
+5. Remind me to reload Antigravity so the `ant_colony` MCP server and `Ant Colony` sidecar activate.
 ```
 
 ### Option 2: One-Line CLI Install

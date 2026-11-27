@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="assets/logo.svg" alt="Ant Colony 蚁群 Logo" width="96" height="96" />
+<img src="assets/logo.svg" alt="Ant Colony Logo" width="96" height="96" />
 
-# Ant Colony（蚁群）
+# Ant Colony
 
 **面向 Google Antigravity 的仿生多模型协同编排插件**
 
@@ -21,7 +21,7 @@
 
 ---
 
-## 为什么叫「Ant Colony（蚁群）」？—— 仿生设计与核心优势
+## 为什么叫「Ant Colony」？—— 仿生设计与核心优势
 
 自然界中，单只蚂蚁的能力非常有限，但整个蚁群却能靠 **精准工种分工、极简信息素通信、休眠节能待命与动态觅食分流** 完成极其复杂的工程协作。**Ant Colony** 正是将这套仿生机制映射到多模型 AI 软件工程中：
 
@@ -37,11 +37,28 @@
 
 - **1 对话 = 1 座持续叠加蚁群（严格按对话隔离）**：**绝不自动启动**，仅在你显式输入 `/ant-colony` 时激活；新对话 100% 物理隔离为空态；同一对话内多轮追加 `/ant-colony` 自动唤醒同一座蚁群（`done` → `active`）并持续叠加可收起工作流任务组。
 - **双引擎无阻塞真并行**：Codex CLI 支持最多 3–4 路并发（同仓并行改码自动映射 `--worktree` 物理隔离）与 Antigravity 原生子代理同时推进，汇合时先收原生回调再事件驱动等待 CLI，绝不空转轮询。
-- **蜂群级实时侧边栏看板（Ant Colony 蚁群看板）**：
+- **蜂群级实时侧边栏看板（Ant Colony）**：
   - **总览 Overview**：顶部项目目标卡与总进度条 → **可一键收起/展开的自由主题工作流分组卡片**（极简单行任务摘要 + 成员小蚂蚁徽标 + 绿色组进度条）→ **活跃/休眠成员状态栏** → **三家引擎统一额度与并发槽位栏**（Codex `N/3` 槽灯、Antigravity `N / ∞ 无上限`、DSH `N / ∞ 无上限 · 润色专属`）。
   - **蚁巢 Nest（蜂巢图 + 关系图）**：按需动态筑巢（`#main` 仅在真有工蚁归属时才建红巢）、**蚂蚁点对点 `@` 弯曲定向箭头**（原生支持同巢室内交接如 `prompt-refiner → architect`）、金色常亮蚁后、完工变灰/唤醒复彩工蚁、无残影飞行光点与时间轴回放。
   - **公告板 Board & 工蚁 Members**：四色频道边框（`#main` 红 / `#plan` 橙 / `#code` 蓝 / `#verify` 浅绿）、安全游标增量刷新（`nextCursor`/`hasMore`）与完整耗时/Token 统计。
 - **零第三方依赖 · 纯官方渠道**：100% 基于 Node.js 原生内置模块（`node:sqlite` / `node:http`），无需 `npm install`，零反代、零触碰凭据文件。
+
+---
+
+## 界面预览
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <p align="center"><b>总览 Overview — 项目目标、可收起工作流组、活跃/休眠成员与三家实时额度</b></p>
+      <img src="assets/preview-overview.png" alt="Ant Colony 总览 — 目标卡、可收起工作流、成员状态与三引擎并发槽位" />
+    </td>
+    <td width="50%" valign="top">
+      <p align="center"><b>蚁巢 Nest — 常亮金色蚁后、动态六边形巢室与点对点工蚁交接箭头</b></p>
+      <img src="assets/preview-nest.png" alt="Ant Colony 蚁巢 — 常亮金色蚁后、按需巢室与点对点定向箭头" />
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -70,7 +87,7 @@ flowchart TD
     Neon & Hydro & Sol & Terra -->|"done (变灰休眠，保留记忆)"| DB
     DB --> Verify["阶段 4: 独立只读验收蚁 (Gemini 4 Hydrogen / Codex Sol High)"]
     Verify -->|"通过交付 / 有问题 colony_send 退回原工蚁修复"| Deliver["最终交付 (蚁后金色常亮，随时续跑)"]
-    DB -.->|"按 window.sidecar.conversationId 隔离拉取"| UI["Sidecar 实时看板: Ant Colony 蚁群看板"]
+    DB -.->|"按 window.sidecar.conversationId 隔离拉取"| UI["Sidecar 实时看板: Ant Colony"]
 ```
 
 ---
@@ -93,12 +110,12 @@ flowchart TD
 直接复制下面这段话发给 **Antigravity 对话框里的 Agent**，它会自动帮你下载、配置、检测环境并跑通测试：
 
 ```text
-请帮我从 https://github.com/yc0203/ant-colony 安装并配置 Ant Colony（蚁群）插件到全局插件目录（~/.gemini/config/plugins/ant-colony）：
+请帮我从 https://github.com/yc0203/ant-colony 安装并配置 Ant Colony 插件到全局插件目录（~/.gemini/config/plugins/ant-colony）：
 1. 检查本机 Node.js 版本是否 >= 22.16（需要内置 node:sqlite）。
 2. 通过 `agy plugin install https://github.com/yc0203/ant-colony` 安装（若未安装 agy CLI，则直接 `git clone https://github.com/yc0203/ant-colony ~/.gemini/config/plugins/ant-colony`）。
 3. 检查本机 PATH 中是否已安装官方 `codex` CLI 和 `dsh` CLI（严禁读取任何 auth/凭据文件；若缺失，请告诉我降级运行效果，或指导我如何配置 CODEX_INSTALL_DIR / CODEX_HOME / DSH_INSTALL_DIR）。
 4. 运行 `node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs`，确认全部 5 项测试通过且 stderr 为 0 字节。
-5. 完成后提醒我重启/重载 Antigravity 窗口，以激活 `ant_colony` MCP 服务和右侧「Ant Colony 蚁群看板」。
+5. 完成后提醒我重启/重载 Antigravity 窗口，以激活 `ant_colony` MCP 服务和右侧「Ant Colony」面板。
 ```
 
 ### 方式二：终端一行命令安装

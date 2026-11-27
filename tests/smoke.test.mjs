@@ -250,7 +250,7 @@ test("1. Static v1.3 manifest, portable binary resolution, routing defaults, sec
   const sidecarJson = JSON.parse(
     fs.readFileSync(path.join(PLUGIN_ROOT, "sidecars", "colony-board", "sidecar.json"), "utf8")
   );
-  assert.equal(sidecarJson.display_name, "Ant Colony 蚁群看板");
+  assert.equal(sidecarJson.display_name, "Ant Colony");
   assert.equal(sidecarJson.restart_policy, "always");
   assert.equal(sidecarJson.has_web_ui, true);
   assert.equal(sidecarJson.ui_config?.views?.[0]?.entrypoint, "SIDECAR_UI_ENTRYPOINT_AUX_PANE");
@@ -1461,7 +1461,7 @@ test("5. Sidecar v1.3 (strict missingConversationId refusal, 3-engine engineSlot
     assert.equal(htmlRes.status, 200);
     assert.ok(htmlRes.headers.get("content-security-policy"));
     assert.equal(htmlRes.headers.get("x-content-type-options"), "nosniff");
-    assert.match(await htmlRes.text(), /Ant Colony 蚁群看板/);
+    assert.match(await htmlRes.text(), /<title>Ant Colony<\/title>/);
 
     // GET /health => 1.3.0
     const healthRes = await fetch(`${baseUrl}/health`);
