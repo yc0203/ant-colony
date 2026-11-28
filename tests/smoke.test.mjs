@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
@@ -37,6 +38,7 @@ const { ROLE_ROUTING_TABLE, ROLE_SHORT_TAGS, computeQuotaAwareRouting } = await 
 const {
   QUOTA_TTL_MS,
   buildDshQuotaSnapshot,
+  fetchAntigravityQuota,
   fetchCodexQuota,
   getCachedQuotas,
   recordDshQuotaStatus,
@@ -457,6 +459,12 @@ test("1. Static v1.3 manifest, portable binary resolution, routing defaults, sec
   assert.match(html, /class="wf-group/, "index.html Overview must render grouped workflow cards");
   assert.match(html, /class="wf-task-row\b/, "index.html Overview must render concise workflow task rows");
   assert.match(html, /class="ov-members-grid"/, "index.html Overview must render active/dormant members strip");
+  assert.match(html, /\.slot-lamp\.native\.used/, "index.html must style Antigravity Codex-style highlight slot lamps");
+  assert.match(html, /\.slot-lamp\.dsh\.used/, "index.html must style DSH Codex-style highlight slot lamps");
+  assert.doesNotMatch(html, /id="refreshQuotaBtn"/, "refresh button must be moved out of top header into quota section");
+  assert.match(html, /data-refresh-quota/, "quota section must contain inline refresh button");
+  assert.match(html, /Gemini 5h/, "Antigravity card must display Gemini 5h row");
+  assert.match(html, /Gemini 周额度/, "Antigravity card must display Gemini weekly quota row");
   assert.match(html, /el\.tabOverview\.innerHTML\s*=\s*goalHtml\s*\+\s*workflowHtml\s*\+\s*membersStripHtml\s*\+\s*quotaHtml/, "index.html Overview must order Goal -> Workflow -> Members -> Quota");
 });
 
@@ -496,12 +504,24 @@ test("2. Store migration, Zombie CLI Recovery (P0-1), Quota safe degradation, ro
         created_at INTEGER NOT NULL
       );
     `);
+    rawDb.exec(`
+      INSERT INTO colonies (id, title, goal, cwd, status, created_at, updated_at)
+      VALUES ('col-old', 'Legacy Colony', '', '', 'done', 1000, 1000);
+      INSERT INTO messages (colony_id, channel, sender, content, created_at)
+      VALUES ('col-old', 'main', 'coordinator', 'legacy msg 1', 1001),
+             ('col-old', 'code', 'worker-a', 'legacy msg 2', 1002);
+    `);
     rawDb.close();
 
     const store = new ColonyStore(dbPath);
     try {
       const colCols = store.db.prepare("PRAGMA table_info(colonies)").all().map((c) => c.name);
       assert.ok(colCols.includes("conversation_id"), "Migration must add colonies.conversation_id");
+      const msgSchema = store.db.prepare("PRAGMA table_info(messages)").all();
+      assert.ok(msgSchema.find((c) => c.name === "colony_id")?.pk > 0, "messages PK must include colony_id");
+      assert.ok(msgSchema.find((c) => c.name === "seq")?.pk > 0, "messages PK must include seq");
+      assert.equal(store.getMessageBySeq("col-old", 1)?.content, "legacy msg 1");
+      assert.equal(store.getMessageBySeq("col-old", 2)?.content, "legacy msg 2");
       const taskCols = store.db.prepare("PRAGMA table_info(tasks)").all().map((c) => c.name);
       assert.ok(taskCols.includes("group_id"), "Migration must add tasks.group_id");
       assert.ok(taskCols.includes("group_title"), "Migration must add tasks.group_title");
@@ -510,6 +530,17 @@ test("2. Store migration, Zombie CLI Recovery (P0-1), Quota safe degradation, ro
       assert.ok(idxRows.some((i) => i.name === "idx_colonies_conv"), "Migration must create idx_colonies_conv");
 
       const col = store.createColony({ id: "mig-1", title: "Migration Test", goal: "Verify migration" });
+      // Per-colony seq must start cleanly at #1 even when col-old already had seq #1, #2
+      const freshMsg1 = store.postMessage({ colonyId: col.id, channel: "main", sender: "coordinator", content: "fresh msg 1" });
+      const freshMsg2 = store.postMessage({ colonyId: col.id, channel: "code", sender: "dsh-1", content: "fresh msg 2" });
+      assert.equal(freshMsg1.seq, 1, "New colony/conversation must start message seq at #1");
+      assert.equal(freshMsg2.seq, 2, "Second message in new colony must increment to #2");
+      const oldMsg3 = store.postMessage({ colonyId: "col-old", channel: "main", sender: "coordinator", content: "legacy msg 3" });
+      assert.equal(oldMsg3.seq, 3, "Existing colony keeps advancing from its own MAX(seq)");
+      assert.equal(store.getMessageBySeq("col-old", 1)?.content, "legacy msg 1");
+      assert.equal(store.getMessageBySeq(col.id, 1)?.content, "fresh msg 1");
+      const isolatedRefs = store.getMessagesBySeqs(col.id, ["#1"]);
+      assert.deepEqual(isolatedRefs.map((m) => m.content), ["fresh msg 1"]);
       store.upsertAnt({
         colonyId: col.id,
         name: "dsh-1",
@@ -690,6 +721,105 @@ test("2. Store migration, Zombie CLI Recovery (P0-1), Quota safe degradation, ro
       );
       assert.equal(advice.pools.dsh.mode, "metered");
       assert.equal(advice.pools.dsh.remainingPct, undefined);
+
+      // Dynamic Architect routing & weekly-window quota awareness
+      const adviceTightGemClaude = computeQuotaAwareRouting({
+        antigravity: {
+          available: true,
+          gemini: { remainingPct: 15, windowType: "5h", weeklyKnown: false },
+          claude: { remainingPct: 95, windowType: "5h", weeklyKnown: false }
+        },
+        codex: { effectiveRemainingPct: 80, secondaryRemainingPct: 90 },
+        dsh: { status: "ok" }
+      });
+      assert.equal(adviceTightGemClaude.preferredArchitect.engine, "native");
+      assert.equal(adviceTightGemClaude.preferredArchitect.model, "claude-opus-5.5");
+      assert.ok(
+        adviceTightGemClaude.recommendations.some((r) => /周额度/.test(r)),
+        "Must surface transparent weekly-quota visibility note when Antigravity only exposes 5h window"
+      );
+
+      const adviceTightGemCodex = computeQuotaAwareRouting({
+        antigravity: {
+          available: true,
+          gemini: { remainingPct: 15, windowType: "5h", weeklyKnown: false },
+          claude: { remainingPct: 40, windowType: "5h", weeklyKnown: false }
+        },
+        codex: { effectiveRemainingPct: 90, secondaryRemainingPct: 95 },
+        dsh: { status: "ok" }
+      });
+      assert.equal(adviceTightGemCodex.preferredArchitect.engine, "codex");
+      assert.equal(adviceTightGemCodex.preferredArchitect.model, "gpt-6.2-sol");
+
+      const adviceModerateGemLead = computeQuotaAwareRouting({
+        antigravity: {
+          available: true,
+          gemini: { remainingPct: 45, windowType: "5h", weeklyKnown: false },
+          claude: { remainingPct: 95, windowType: "5h", weeklyKnown: false }
+        },
+        codex: { effectiveRemainingPct: 50, secondaryRemainingPct: 70 },
+        dsh: { status: "ok" }
+      });
+      assert.equal(adviceModerateGemLead.preferredArchitect.model, "claude-opus-5.5");
+
+      // Weekly short-board clamping & 7d conservative horizon penalty
+      const adviceWeeklyCap = computeQuotaAwareRouting({
+        antigravity: {
+          available: true,
+          gemini: { remainingPct: 85, weeklyRemainingPct: 18, weeklyKnown: true, windowType: "5h" },
+          claude: { remainingPct: 90, weeklyKnown: true, windowType: "5h" }
+        },
+        codex: { effectiveRemainingPct: 70, secondaryRemainingPct: 85 },
+        dsh: { status: "ok" }
+      });
+      assert.equal(adviceWeeklyCap.pools.gemini.remainingPct, 18);
+      assert.equal(adviceWeeklyCap.pools.gemini.tier, "tight");
+      assert.equal(adviceWeeklyCap.preferredArchitect.model, "claude-opus-5.5");
+
+      const w5h = computeQuotaAwareRouting({
+        antigravity: { available: true, gemini: { remainingPct: 70, windowType: "5h", weeklyKnown: true }, claude: { remainingPct: 70, windowType: "5h", weeklyKnown: true } },
+        codex: { effectiveRemainingPct: 70, secondaryRemainingPct: 70 }
+      });
+      const w7d = computeQuotaAwareRouting({
+        antigravity: { available: true, gemini: { remainingPct: 70, windowType: "7d", weeklyKnown: true }, claude: { remainingPct: 70, windowType: "5h", weeklyKnown: true } },
+        codex: { effectiveRemainingPct: 70, secondaryRemainingPct: 70 }
+      });
+      assert.ok(w7d.pools.gemini.weight < w5h.pools.gemini.weight, "Multi-day 7d reset window must reduce weight conservatively");
+
+      // Mock Antigravity LS RPC: verify GPT-OSS is excluded from Claude pool and Gemini splits 5h vs >24h weekly window
+      const mockLsServer = http.createServer((req, res) => {
+        const in3h = new Date(Date.now() + 3 * 3_600_000).toISOString();
+        const in5d = new Date(Date.now() + 5 * 24 * 3_600_000).toISOString();
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({
+            clientModelConfigs: [
+              { label: "Gemini 4 Carbon", modelOrAlias: { model: "gemini-4-carbon-high" }, quotaInfo: { remainingFraction: 0.68, resetTime: in3h } },
+              { label: "Gemini 4 Neon", modelOrAlias: { model: "gemini-4-neon-high" }, quotaInfo: { remainingFraction: 0.15, resetTime: in5d } },
+              { label: "GPT-OSS 120B", modelOrAlias: { model: "gpt-oss-120b" }, quotaInfo: { remainingFraction: 1.0, resetTime: in3h } },
+              { label: "Claude Opus 5.5", modelOrAlias: { model: "claude-opus-5.5" }, quotaInfo: { remainingFraction: 0.42, resetTime: in3h } }
+            ]
+          })
+        );
+      });
+      await new Promise((r) => mockLsServer.listen(0, "127.0.0.1", r));
+      try {
+        const port = mockLsServer.address().port;
+        const agMock = await fetchAntigravityQuota({
+          timeoutMs: 3000,
+          env: { ANTIGRAVITY_LS_ADDRESS: `127.0.0.1:${port}`, ANTIGRAVITY_CSRF_TOKEN: "test-csrf" }
+        });
+        assert.equal(agMock.gemini.primaryRemainingPct, 68, "Gemini 5h row must show 5h window (68%)");
+        assert.equal(agMock.gemini.weeklyRemainingPct, 15, "Gemini weekly row must capture >24h window (15%)");
+        assert.equal(agMock.gemini.effectiveRemainingPct, 15, "Gemini effective quota must be min(5h, weekly)");
+        assert.equal(agMock.claude.primaryRemainingPct, 42, "Claude pool must reflect Claude Opus (42%), excluding GPT-OSS");
+        assert.ok(
+          agMock.claude.models.every((m) => !/gpt-oss/i.test(m.label)),
+          "GPT-OSS must not pollute Claude pool models"
+        );
+      } finally {
+        await new Promise((r) => mockLsServer.close(r));
+      }
     } finally {
       store.close();
     }
@@ -1054,6 +1184,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     assert.equal(planRes.isError, false);
     assert.equal(planRes.data.engine, "native");
     assert.equal(planRes.data.model, "gemini-4-carbon-high");
+    assert.equal(planRes.data.autoSelectedArchitect, true);
 
     // 4.4 P0-1: colony_wait without targetAnt does NOT hang while native architect is working!
     const tWait0 = Date.now();

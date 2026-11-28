@@ -172,16 +172,70 @@ function classifyPoolQuota(remainingPct) {
 /**
  * Compute quota-aware task allocation weights ("额度多的多承担").
  * Tiers: >=60% abundant (充裕), 25-59% moderate (适中), <25% tight (紧张).
+ * Accounts for weekly windows when known and applies conservative buffering when
+ * Antigravity LS RPC only exposes a single 5h window without independent weekly quota.
  */
 export function computeQuotaAwareRouting(quotas = null) {
-  const geminiPct = quotas?.antigravity?.gemini?.remainingPct ?? null;
-  const claudePct = quotas?.antigravity?.claude?.remainingPct ?? null;
-  const codexPct = quotas?.codex?.effectiveRemainingPct ?? null;
+  const gemRaw = quotas?.antigravity?.gemini || {};
+  const claRaw = quotas?.antigravity?.claude || {};
+  const cdxRaw = quotas?.codex || {};
+
+  const resolveAgEffective = (pool) => {
+    const primary = pool?.remainingPct;
+    const weekly = pool?.weeklyRemainingPct;
+    if (pool?.effectiveRemainingPct !== undefined && pool?.effectiveRemainingPct !== null) {
+      return pool.effectiveRemainingPct;
+    }
+    if (Number.isFinite(Number(primary)) && Number.isFinite(Number(weekly))) {
+      return Math.min(Number(primary), Number(weekly));
+    }
+    return primary ?? weekly ?? null;
+  };
+
+  const geminiPct = resolveAgEffective(gemRaw);
+  const claudePct = resolveAgEffective(claRaw);
+  const codexPct = cdxRaw?.effectiveRemainingPct ?? null;
+  const codex7dPct = cdxRaw?.secondaryRemainingPct ?? null;
   const dshStatus = quotas?.dsh?.status || "unknown";
 
-  const geminiInfo = classifyPoolQuota(geminiPct);
-  const claudeInfo = classifyPoolQuota(claudePct);
+  const geminiWindow = gemRaw?.windowType || "unknown";
+  const geminiWeeklyKnown = Boolean(gemRaw?.weeklyKnown || (gemRaw?.weeklyRemainingPct !== null && gemRaw?.weeklyRemainingPct !== undefined));
+  const claudeWindow = claRaw?.windowType || "unknown";
+  const claudeWeeklyKnown = Boolean(claRaw?.weeklyKnown || (claRaw?.weeklyRemainingPct !== null && claRaw?.weeklyRemainingPct !== undefined));
+
+  const geminiBase = classifyPoolQuota(geminiPct);
+  const claudeBase = classifyPoolQuota(claudePct);
   const codexInfo = classifyPoolQuota(codexPct);
+
+  const applyHorizonBuffer = (info, windowType, weeklyKnown) => {
+    let weight = info.weight;
+    if (info.remainingPct !== null && weight > 0) {
+      if (windowType === "7d") {
+        // Multi-day / weekly recovery window: throttle consumption conservatively
+        weight = Math.max(4, Math.round(weight * 0.8));
+      } else if (!weeklyKnown && Number.isFinite(Number(codex7dPct)) && Number(codex7dPct) >= 60) {
+        // Only 5h window visible on Antigravity while Codex 7d weekly quota is verified healthy:
+        // apply slight conservative factor to avoid burning unseen weekly quota
+        weight = Math.max(4, Math.round(weight * 0.88));
+      }
+    }
+    return {
+      ...info,
+      weight,
+      windowType,
+      weeklyKnown,
+      weeklyRemainingPct: null
+    };
+  };
+
+  const geminiInfo = {
+    ...applyHorizonBuffer(geminiBase, geminiWindow, geminiWeeklyKnown),
+    weeklyRemainingPct: gemRaw?.weeklyRemainingPct ?? null
+  };
+  const claudeInfo = {
+    ...applyHorizonBuffer(claudeBase, claudeWindow, claudeWeeklyKnown),
+    weeklyRemainingPct: claRaw?.weeklyRemainingPct ?? null
+  };
 
   // Share between primary execution pools (Gemini Native vs Codex Sol)
   const primaryTotalWeight = geminiInfo.weight + codexInfo.weight;
@@ -220,26 +274,58 @@ export function computeQuotaAwareRouting(quotas = null) {
 
   const preferredPool = candidates[0]?.pct !== null ? candidates[0].pool : "gemini";
 
-  let preferredArchitect = { engine: "native", model: "gemini-4-carbon-high" };
-  if (geminiInfo.tier === "tight") {
-    if (claudeInfo.tier === "abundant") {
-      preferredArchitect = { engine: "native", model: "claude-opus-5.5" };
-    } else if (codexInfo.tier === "abundant") {
-      preferredArchitect = { engine: "codex", model: "gpt-6.2-sol", effort: "high" };
+  // Dynamic quota-aware Architect selection (never hardcoded to Carbon when another pool is clearly healthier;
+  // never defaults to expensive gpt-6.2-astra)
+  let preferredArchitect = {
+    engine: "native",
+    model: "gemini-4-carbon-high",
+    effort: "high",
+    reason: "Gemini 池充裕或额度未同步，优先使用 Gemini 4 Carbon 规划"
+  };
+  const claudeLeadsGemini =
+    claudeInfo.tier === "abundant" &&
+    geminiInfo.remainingPct !== null &&
+    claudeInfo.remainingPct - geminiInfo.remainingPct >= 20;
+  const codexLeadsGemini =
+    codexInfo.tier === "abundant" &&
+    geminiInfo.remainingPct !== null &&
+    codexInfo.remainingPct - geminiInfo.remainingPct >= 20;
+  const shouldShiftArchitect =
+    geminiInfo.tier === "tight" ||
+    (geminiWindow === "7d" && geminiInfo.tier !== "abundant") ||
+    (geminiInfo.tier === "moderate" && (claudeLeadsGemini || codexLeadsGemini));
+
+  if (shouldShiftArchitect) {
+    const claudeUsable = claudeInfo.remainingPct !== null && claudeInfo.tier !== "tight";
+    const codexUsable = codexInfo.remainingPct !== null && codexInfo.tier !== "tight";
+    if (claudeUsable && (!codexUsable || claudeInfo.remainingPct >= codexInfo.remainingPct)) {
+      preferredArchitect = {
+        engine: "native",
+        model: "claude-opus-5.5",
+        effort: "high",
+        reason: `Gemini 池余量偏低 (${geminiInfo.remainingPct}%)，动态切换至高余量 Claude 池 (${claudeInfo.remainingPct}%) 做方案规划`
+      };
+    } else if (codexUsable) {
+      preferredArchitect = {
+        engine: "codex",
+        model: "gpt-6.2-sol",
+        effort: "high",
+        reason: `Gemini 池余量偏低 (${geminiInfo.remainingPct}%)，动态切换至 Codex gpt-6.2-sol (${codexInfo.remainingPct}%) 做方案规划`
+      };
     }
   }
 
   const recommendations = [];
   if (geminiInfo.tier === "abundant" && codexInfo.tier === "abundant") {
     recommendations.push(
-      `Gemini (${geminiInfo.remainingPct}%) 与 Codex (${codexInfo.remainingPct}%) 均充裕，按约 ${geminiSharePct}% / ${codexSharePct}% 并行分担主力任务（规划优先 Gemini 4 Carbon）。`
+      `Gemini (${geminiInfo.remainingPct}%) 与 Codex (${codexInfo.remainingPct}%) 均充裕，按约 ${geminiSharePct}% / ${codexSharePct}% 并行分担主力任务（当前推荐规划模型：${preferredArchitect.model}）。`
     );
   } else {
     if (geminiInfo.tier === "abundant") {
-      recommendations.push(`Antigravity Gemini 池充裕 (${geminiInfo.remainingPct}%)，优先承接架构规划 (Carbon) 与主力原生并行任务 (Neon/Hydrogen)。`);
+      recommendations.push(`Antigravity Gemini 池充裕 (${geminiInfo.remainingPct}%)，优先承接架构规划 (${preferredArchitect.model}) 与主力原生并行任务 (Neon/Hydrogen)。`);
     } else if (geminiInfo.tier === "tight") {
       recommendations.push(
-        `Antigravity Gemini 池紧张 (${geminiInfo.remainingPct}%)，建议减少 Gemini 并发，优先分流至 ${
+        `Antigravity Gemini 池紧张 (${geminiInfo.remainingPct}%)，方案规划与并发优先分流至 ${
           claudeInfo.tier === "abundant"
             ? `Claude 池 (${claudeInfo.remainingPct}%)`
             : codexInfo.tier !== "tight"
@@ -259,8 +345,14 @@ export function computeQuotaAwareRouting(quotas = null) {
     }
   }
 
+  if (quotas?.antigravity?.available && !geminiWeeklyKnown && !claudeWeeklyKnown) {
+    recommendations.push(
+      "注：Antigravity LS 接口当前仅返回单周期窗口（通常为 5h），未公开独立 7d 周额度；调度权重已自动适度保守并兼顾 Codex 实测 5h/7d 双窗口。"
+    );
+  }
+
   if (claudeInfo.tier === "abundant" && (geminiInfo.tier !== "abundant" || codexInfo.tier !== "abundant")) {
-    recommendations.push(`Antigravity Claude 池余量充裕 (${claudeInfo.remainingPct}%)，可作为原生高余量承接池分担复杂推理或编码。`);
+    recommendations.push(`Antigravity Claude 池余量充裕 (${claudeInfo.remainingPct}%)，可作为原生高余量承接池分担方案规划、复杂推理或编码。`);
   }
 
   if (dshStatus === "quota_exceeded") {
@@ -271,10 +363,10 @@ export function computeQuotaAwareRouting(quotas = null) {
 
   const summary =
     preferredPool === "gemini"
-      ? `优先 Antigravity Gemini 池 (${geminiInfo.remainingPct ?? "--"}%)，主力建议配比 Gemini ${geminiSharePct}% / Codex ${codexSharePct}%`
+      ? `优先 Antigravity Gemini 池 (${geminiInfo.remainingPct ?? "--"}%)，规划推荐 ${preferredArchitect.model}，主力配比 Gemini ${geminiSharePct}% / Codex ${codexSharePct}%`
       : preferredPool === "codex"
-        ? `优先 Codex 池 (${codexInfo.remainingPct ?? "--"}%)，主力建议配比 Codex ${codexSharePct}% / Gemini ${geminiSharePct}%`
-        : `优先 Antigravity Claude 池 (${claudeInfo.remainingPct ?? "--"}%)，分流低余量池压力`;
+        ? `优先 Codex 池 (${codexInfo.remainingPct ?? "--"}%)，规划推荐 ${preferredArchitect.model}，主力配比 Codex ${codexSharePct}% / Gemini ${geminiSharePct}%`
+        : `优先 Antigravity Claude 池 (${claudeInfo.remainingPct ?? "--"}%)，规划推荐 ${preferredArchitect.model}，分流低余量池压力`;
 
   return {
     strategy: "quota_weighted",

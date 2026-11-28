@@ -81,6 +81,15 @@ function killProcSafe(child, { needsTreeKill = false } = {}) {
   } catch {}
 }
 
+function inferAntigravityWindowType(resetIso, now = Date.now()) {
+  if (!resetIso) return "unknown";
+  const ts = Date.parse(resetIso);
+  if (!Number.isFinite(ts)) return "unknown";
+  const horizonHours = (ts - now) / 3_600_000;
+  if (horizonHours > 24) return "7d";
+  return "5h";
+}
+
 function emptyAntigravityQuota(source = "unavailable") {
   return {
     available: false,
@@ -90,13 +99,29 @@ function emptyAntigravityQuota(source = "unavailable") {
     gemini: {
       mode: "percent",
       remainingPct: null,
+      primaryRemainingPct: null,
+      primaryResetAt: null,
+      effectiveRemainingPct: null,
+      weeklyRemainingPct: null,
+      weeklyResetAt: null,
+      weeklyKnown: false,
+      windowType: "unknown",
       resetAt: null,
+      models: [],
       status: "unavailable"
     },
     claude: {
       mode: "percent",
       remainingPct: null,
+      primaryRemainingPct: null,
+      primaryResetAt: null,
+      effectiveRemainingPct: null,
+      weeklyRemainingPct: null,
+      weeklyResetAt: null,
+      weeklyKnown: false,
+      windowType: "unknown",
       resetAt: null,
+      models: [],
       status: "unavailable"
     }
   };
@@ -149,67 +174,180 @@ export async function fetchAntigravityQuota({ timeoutMs = 4000, env = process.en
     const data = await resp.json();
     const configs = Array.isArray(data?.clientModelConfigs) ? data.clientModelConfigs : [];
 
-    let geminiMinFrac = null;
-    let geminiResetAt = null;
-    let claudeMinFrac = null;
-    let claudeResetAt = null;
+    const now = Date.now();
+    const createBucket = () => ({
+      shortMinFrac: null,
+      shortResetAt: null,
+      weeklyMinFrac: null,
+      weeklyResetAt: null,
+      models: []
+    });
+    const geminiBucket = createBucket();
+    const claudeBucket = createBucket();
+
+    const toFraction = (rawVal, fallbackReset) => {
+      if (typeof rawVal === "number" && Number.isFinite(rawVal)) return rawVal;
+      if (typeof rawVal === "string" && rawVal.trim() !== "" && Number.isFinite(Number(rawVal))) {
+        return Number(rawVal);
+      }
+      if (fallbackReset) return 0;
+      return null;
+    };
+
+    const extractWeeklyInfo = (qi) => {
+      const weeklyObj =
+        qi?.weeklyQuotaInfo ||
+        qi?.weekly_quota_info ||
+        qi?.secondaryQuotaInfo ||
+        qi?.secondary_quota_info ||
+        qi?.weekly ||
+        qi?.secondary ||
+        null;
+      let rawFrac =
+        qi?.weeklyRemainingFraction ??
+        qi?.weekly_remaining_fraction ??
+        qi?.secondaryRemainingFraction ??
+        qi?.secondary_remaining_fraction ??
+        weeklyObj?.remainingFraction ??
+        weeklyObj?.remaining_fraction;
+      let rawReset =
+        qi?.weeklyResetTime ??
+        qi?.weekly_reset_time ??
+        qi?.secondaryResetTime ??
+        qi?.secondary_reset_time ??
+        weeklyObj?.resetTime ??
+        weeklyObj?.reset_time ??
+        weeklyObj?.resetsAt ??
+        weeklyObj?.resets_at;
+
+      if (rawFrac === undefined && rawReset === undefined) {
+        const winList = Array.isArray(qi?.windows) ? qi.windows : Array.isArray(qi?.quotas) ? qi.quotas : [];
+        const weeklyEntry = winList.find((w) => {
+          if (!w || typeof w !== "object") return false;
+          const secs = Number(w.windowSeconds ?? w.window_seconds ?? w.durationSeconds ?? w.duration_seconds ?? 0);
+          const kind = String(w.type || w.name || w.window || "").toLowerCase();
+          return secs > 86400 || /week|7d|secondary/.test(kind);
+        });
+        if (weeklyEntry) {
+          rawFrac = weeklyEntry.remainingFraction ?? weeklyEntry.remaining_fraction;
+          rawReset = weeklyEntry.resetTime ?? weeklyEntry.reset_time ?? weeklyEntry.resetsAt ?? weeklyEntry.resets_at;
+        }
+      }
+
+      const resetIso = toIsoTimestamp(rawReset);
+      return { frac: toFraction(rawFrac, resetIso), resetIso };
+    };
+
+    const recordIntoBucket = (bucket, { labelText, frac, resetIso, weekly }) => {
+      const winType = inferAntigravityWindowType(resetIso, now);
+      if (frac !== null) {
+        if (winType === "7d") {
+          if (bucket.weeklyMinFrac === null || frac < bucket.weeklyMinFrac) {
+            bucket.weeklyMinFrac = frac;
+            if (resetIso) bucket.weeklyResetAt = resetIso;
+          } else if (!bucket.weeklyResetAt && resetIso) {
+            bucket.weeklyResetAt = resetIso;
+          }
+        } else {
+          if (bucket.shortMinFrac === null || frac < bucket.shortMinFrac) {
+            bucket.shortMinFrac = frac;
+            if (resetIso) bucket.shortResetAt = resetIso;
+          } else if (!bucket.shortResetAt && resetIso) {
+            bucket.shortResetAt = resetIso;
+          }
+        }
+        if (bucket.models.length < 8) {
+          bucket.models.push({
+            label: labelText,
+            pct: clampPct(frac * 100),
+            resetAt: resetIso,
+            windowType: winType
+          });
+        }
+      }
+      if (weekly.frac !== null) {
+        if (bucket.weeklyMinFrac === null || weekly.frac < bucket.weeklyMinFrac) {
+          bucket.weeklyMinFrac = weekly.frac;
+          if (weekly.resetIso) bucket.weeklyResetAt = weekly.resetIso;
+        } else if (!bucket.weeklyResetAt && weekly.resetIso) {
+          bucket.weeklyResetAt = weekly.resetIso;
+        }
+      }
+    };
 
     for (const cfg of configs) {
-      const qi = cfg?.quotaInfo;
+      const qi = cfg?.quotaInfo || cfg?.quota_info;
       if (!qi || typeof qi !== "object") continue;
 
-      let frac = null;
-      if (typeof qi.remainingFraction === "number" && Number.isFinite(qi.remainingFraction)) {
-        frac = qi.remainingFraction;
-      } else if (qi.resetTime) {
-        // Proto3 JSON omits 0.0 float values; presence of resetTime without remainingFraction indicates 0
-        frac = 0;
-      }
-      if (frac === null) continue;
+      const rawReset = qi.resetTime ?? qi.reset_time;
+      const resetIso = toIsoTimestamp(rawReset);
+      const frac = toFraction(qi.remainingFraction ?? qi.remaining_fraction, resetIso);
+      const weekly = extractWeeklyInfo(qi);
+      if (frac === null && weekly.frac === null) continue;
 
+      const rawLabel = String(cfg?.label || cfg?.modelOrAlias?.model || cfg?.model || "").trim();
       const modelId = String(cfg?.modelOrAlias?.model || cfg?.model || "").toLowerCase();
-      const label = String(cfg?.label || "").toLowerCase();
+      const label = rawLabel.toLowerCase();
       const haystack = `${label} ${modelId}`;
-      const resetIso = toIsoTimestamp(qi.resetTime);
 
-      if (/gemini|orchestrator/.test(haystack)) {
-        if (geminiMinFrac === null || frac < geminiMinFrac) {
-          geminiMinFrac = frac;
-          if (resetIso) geminiResetAt = resetIso;
-        } else if (!geminiResetAt && resetIso) {
-          geminiResetAt = resetIso;
-        }
-      } else if (/claude|gpt-oss|gpt_oss|opus|sonnet/.test(haystack)) {
-        if (claudeMinFrac === null || frac < claudeMinFrac) {
-          claudeMinFrac = frac;
-          if (resetIso) claudeResetAt = resetIso;
-        } else if (!claudeResetAt && resetIso) {
-          claudeResetAt = resetIso;
-        }
+      // Exclude non-Claude models such as gpt-oss from Claude pool to keep Claude accuracy clean
+      if (/gemini|carbon|neon|hydrogen|orchestrator/.test(haystack)) {
+        recordIntoBucket(geminiBucket, { labelText: rawLabel || "Gemini", frac, resetIso, weekly });
+      } else if (/claude|opus|sonnet|haiku|anthropic/.test(haystack)) {
+        recordIntoBucket(claudeBucket, { labelText: rawLabel || "Claude", frac, resetIso, weekly });
       }
     }
 
-    const now = Date.now();
-    const geminiPct = geminiMinFrac !== null ? clampPct(geminiMinFrac * 100) : null;
-    const claudePct = claudeMinFrac !== null ? clampPct(claudeMinFrac * 100) : null;
+    const buildAgPool = (bucket) => {
+      const primaryRemainingPct = bucket.shortMinFrac !== null ? clampPct(bucket.shortMinFrac * 100) : null;
+      const weeklyRemainingPct = bucket.weeklyMinFrac !== null ? clampPct(bucket.weeklyMinFrac * 100) : null;
+      const effectiveRemainingPct =
+        primaryRemainingPct !== null && weeklyRemainingPct !== null
+          ? Math.min(primaryRemainingPct, weeklyRemainingPct)
+          : primaryRemainingPct ?? weeklyRemainingPct;
+      const windowType =
+        primaryRemainingPct !== null
+          ? "5h"
+          : weeklyRemainingPct !== null
+            ? "7d"
+            : "unknown";
+      const resetAt =
+        effectiveRemainingPct !== null &&
+        weeklyRemainingPct !== null &&
+        (primaryRemainingPct === null || weeklyRemainingPct < primaryRemainingPct)
+          ? bucket.weeklyResetAt || bucket.shortResetAt
+          : bucket.shortResetAt || bucket.weeklyResetAt;
+      return {
+        mode: "percent",
+        remainingPct: effectiveRemainingPct,
+        primaryRemainingPct,
+        primaryResetAt: bucket.shortResetAt,
+        effectiveRemainingPct,
+        weeklyRemainingPct,
+        weeklyResetAt: bucket.weeklyResetAt,
+        weeklyKnown: weeklyRemainingPct !== null,
+        windowType,
+        resetAt,
+        models: bucket.models,
+        status:
+          effectiveRemainingPct === null
+            ? "unavailable"
+            : effectiveRemainingPct === 0
+              ? "quota_exceeded"
+              : "ok"
+      };
+    };
+
+    const geminiPool = buildAgPool(geminiBucket);
+    const claudePool = buildAgPool(claudeBucket);
 
     return {
-      available: geminiPct !== null || claudePct !== null,
+      available: geminiPool.effectiveRemainingPct !== null || claudePool.effectiveRemainingPct !== null,
       source: "live",
       stale: false,
       updatedAt: now,
-      gemini: {
-        mode: "percent",
-        remainingPct: geminiPct,
-        resetAt: geminiResetAt,
-        status: geminiPct === null ? "unavailable" : geminiPct === 0 ? "quota_exceeded" : "ok"
-      },
-      claude: {
-        mode: "percent",
-        remainingPct: claudePct,
-        resetAt: claudeResetAt,
-        status: claudePct === null ? "unavailable" : claudePct === 0 ? "quota_exceeded" : "ok"
-      }
+      gemini: geminiPool,
+      claude: claudePool
     };
   } catch {
     return null;

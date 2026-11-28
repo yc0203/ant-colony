@@ -1251,19 +1251,32 @@
 
     /* Collapsible Compact Quota Card */
     .quota-card { padding: 0; overflow: hidden; }
+    .quota-card-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding-right: 10px;
+    }
     .quota-fold-head {
       all: unset;
       box-sizing: border-box;
-      width: 100%;
+      flex: 1;
+      min-width: 0;
       display: flex;
       align-items: center;
       gap: 8px;
       flex-wrap: wrap;
-      padding: 10px 14px;
+      padding: 10px 8px 10px 14px;
       cursor: pointer;
       transition: background-color 0.12s ease;
     }
     .quota-fold-head:hover { background: var(--ac-hover); }
+    .quota-refresh-btn {
+      flex: none;
+      height: 24px;
+      padding: 0 8px;
+      font-size: 11px;
+    }
     .quota-quick-chips {
       display: inline-flex;
       align-items: center;
@@ -1626,10 +1639,23 @@
       border-radius: 999px;
       background: var(--ac-secondary);
       border: 1px solid var(--ac-line);
+      transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
     }
-    .slot-lamp.used {
+    .slot-lamp.used,
+    .slot-lamp.codex.used {
       background: var(--eng-codex);
       border-color: var(--eng-codex);
+      box-shadow: 0 0 6px color-mix(in srgb, var(--eng-codex) 50%, transparent);
+    }
+    .slot-lamp.native.used {
+      background: var(--eng-native);
+      border-color: var(--eng-native);
+      box-shadow: 0 0 6px color-mix(in srgb, var(--eng-native) 55%, transparent);
+    }
+    .slot-lamp.dsh.used {
+      background: var(--eng-dsh);
+      border-color: var(--eng-dsh);
+      box-shadow: 0 0 6px color-mix(in srgb, var(--eng-dsh) 55%, transparent);
     }
     .slot-inf-pill {
       display: inline-flex;
@@ -3161,12 +3187,6 @@
           <span class="live-dot" aria-hidden="true"></span>
           <span id="autoRefreshLabel">Live</span>
         </button>
-        <button id="refreshQuotaBtn" class="ghost-btn" type="button" title="手动刷新三家模型实时额度">
-          <svg id="refreshQuotaIcon" class="spin-icon" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M13.5 8a5.5 5.5 0 1 1-1.35-3.6M13.5 2.5v2.8h-2.8"/>
-          </svg>
-          <span>刷额度</span>
-        </button>
       </div>
     </div>
 
@@ -3447,8 +3467,6 @@
         colonySelect: $("colonySelect"),
         autoRefreshBtn: $("autoRefreshBtn"),
         autoRefreshLabel: $("autoRefreshLabel"),
-        refreshQuotaBtn: $("refreshQuotaBtn"),
-        refreshQuotaIcon: $("refreshQuotaIcon"),
         errorBanner: $("errorBanner"),
         tabOverview: $("tab-overview"),
         tabNest: $("tab-nest"),
@@ -4200,29 +4218,61 @@
 
         const fillCls = (tier, pct) => (!Number.isFinite(pct) ? "unknown" : tier);
 
-        const gemPct = gem.remainingPct;
-        const claPct = cla.remainingPct;
+        const gemPct = gem.effectiveRemainingPct ?? gem.remainingPct;
+        const claPct = cla.effectiveRemainingPct ?? cla.remainingPct;
         const cdxEff = cdx.effectiveRemainingPct;
         const cdx5h = cdx.primaryRemainingPct;
         const cdx7d = cdx.secondaryRemainingPct;
+
+        const buildSlotLamps = (activeCount, totalCount, engineCls) => {
+          let html = "";
+          for (let i = 0; i < totalCount; i++) {
+            html += `<i class="slot-lamp ${engineCls}${i < activeCount ? " used" : ""}"></i>`;
+          }
+          return html;
+        };
 
         const maxSlots = Math.max(1, Math.min(4, Number(codexSlot.max || slots.maxCodexConcurrency || 3)));
         const activeCodexSlots = Math.max(0, Number(codexSlot.active ?? slots.activeCodex ?? 0));
         const queuedCodexSlots = Math.max(0, Number(codexSlot.queued ?? slots.queuedCodex ?? 0));
         const activeCodexNames = Array.isArray(codexSlot.activeAnts) ? codexSlot.activeAnts : slots.activeAnts || [];
-        let lampsHtml = "";
-        for (let i = 0; i < maxSlots; i++) {
-          lampsHtml += `<i class="slot-lamp${i < activeCodexSlots ? " used" : ""}"></i>`;
-        }
+        const lampsHtml = buildSlotLamps(activeCodexSlots, maxSlots, "codex");
 
         const activeNativeCount = Math.max(0, Number(nativeSlot.active || 0));
         const activeNativeNames = Array.isArray(nativeSlot.activeAnts) ? nativeSlot.activeAnts : [];
+        const nativeLampTotal = Math.max(4, activeNativeCount);
+        const nativeLampsHtml = buildSlotLamps(activeNativeCount, nativeLampTotal, "native");
+
         const activeDshCount = Math.max(0, Number(dshSlot.active || 0));
         const activeDshNames = Array.isArray(dshSlot.activeAnts) ? dshSlot.activeAnts : [];
+        const dshLampTotal = Math.max(3, activeDshCount);
+        const dshLampsHtml = buildSlotLamps(activeDshCount, dshLampTotal, "dsh");
 
         const nativeHighlight = abundantSet.has("gemini") || abundantSet.has("claude");
         const nativeTight = gem.tier === "tight" && cla.tier === "tight";
-        const agResetTxt = fmtCountdown(gem.resetAt) || fmtCountdown(cla.resetAt) || (ag.available ? "双池实时余量" : "待宿主 Sidecar 同步");
+        const gem5h = gem.primaryRemainingPct ?? (gem.windowType === "7d" ? null : gem.remainingPct ?? null);
+        const gem7d = gem.weeklyRemainingPct ?? (gem.windowType === "7d" ? gem.remainingPct ?? null : null);
+        const gem5hTier = !Number.isFinite(gem5h) ? "unknown" : gem5h >= 60 ? "abundant" : gem5h >= 25 ? "moderate" : "tight";
+        const gem7dTier = !Number.isFinite(gem7d) ? "unknown" : gem7d >= 60 ? "abundant" : gem7d >= 25 ? "moderate" : "tight";
+        const claWinTag = !Number.isFinite(claPct) ? "" : cla.weeklyKnown ? " (5h/周)" : cla.windowType === "7d" ? " (周窗)" : " (5h)";
+        const fmtModelTip = (models, fallback) =>
+          Array.isArray(models) && models.length
+            ? models.map((m) => `${m.label}: ${m.pct}%${m.windowType === "7d" ? " (周)" : " (5h)"}`).join(" · ")
+            : fallback;
+        const gem5hTip = fmtModelTip(
+          (gem.models || []).filter((m) => m.windowType !== "7d"),
+          fmtCountdown(gem.primaryResetAt) || "Gemini 5小时滚动窗口"
+        );
+        const gem7dTip = Number.isFinite(gem7d)
+          ? `${fmtCountdown(gem.weeklyResetAt) || "Gemini 周额度窗口"}${gem.models?.length ? " · " + fmtModelTip(gem.models.filter((m) => m.windowType === "7d"), "") : ""}`
+          : "Antigravity LS 接口仅在返回周字段或触发多日重置时提供周额度，未公开时按保守权重保护";
+        const claTip = fmtModelTip(cla.models, fmtCountdown(cla.resetAt) || "Claude 池实时余量（已排除 GPT-OSS）");
+        const agResetBase = fmtCountdown(gem.primaryResetAt || gem.resetAt) || fmtCountdown(cla.resetAt) || (ag.available ? "双池实时余量" : "待宿主 Sidecar 同步");
+        const agResetTxt = Number.isFinite(gem7d) && gem.weeklyResetAt
+          ? `${agResetBase} · 周窗 ${fmtCountdown(gem.weeklyResetAt)}`
+          : ag.available && !gem.weeklyKnown && !cla.weeklyKnown
+          ? `${agResetBase} · 周额度未公开`
+          : agResetBase;
         const agEffectivePct = Number.isFinite(gemPct) && Number.isFinite(claPct)
           ? Math.max(gemPct, claPct)
           : Number.isFinite(gemPct)
@@ -4243,25 +4293,36 @@
         const dshNoteText =
           dsh.note ||
           "DSH CLI 未暴露钱包余额子命令（严禁读取本地凭据），仅展示真实按量状态与本群 Token 消耗（仅用于提示词润色）。";
+        const refreshQuotaBtnHtml = `
+          <button type="button" class="ghost-btn quota-refresh-btn" data-refresh-quota title="手动刷新三家模型实时额度"${ui.quotaRefreshing ? " disabled" : ""}>
+            <svg class="spin-icon${ui.quotaRefreshing ? " spinning" : ""}" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M13.5 8a5.5 5.5 0 1 1-1.35-3.6M13.5 2.5v2.8h-2.8"/>
+            </svg>
+            <span>${ui.quotaRefreshing ? "刷新中" : "刷额度"}</span>
+          </button>`;
 
         const bodyInner = `
           <div class="quota-panel-head">
             <span class="card-sub" title="${esc(updatedTxt + nextTxt)}">${esc(updatedTxt)}</span>
           </div>
           <div class="quota-grid">
-            <!-- Engine 1: Antigravity (Gemini / Claude) Dual Pool + Unified Unlimited Slot Strip -->
-            <div class="q-tile${nativeHighlight ? " highlight" : nativeTight ? " tight" : ""}" title="Antigravity 原生双池（Gemini / Claude），原生子代理无并发上限">
+            <!-- Engine 1: Antigravity (Gemini 5h + Weekly + Claude) + Unified Highlight Slot Lamps -->
+            <div class="q-tile${nativeHighlight ? " highlight" : nativeTight ? " tight" : ""}" title="Antigravity 原生双池（Gemini 5h/周额度 + Claude 独立池），原生子代理无并发上限">
               <div class="q-top">
                 <span class="q-name"><i class="q-dot" style="background:var(--eng-native)"></i>Antigravity (Gemini / Claude)</span>
                 <span class="q-val">${Number.isFinite(agEffectivePct) ? `${agEffectivePct}%` : "—"}</span>
               </div>
               <div class="q-sub-windows">
-                <div class="q-win">
-                  <div class="q-win-row"><span>Gemini 池</span><b>${Number.isFinite(gemPct) ? `${gemPct}%` : "—"}</b></div>
-                  <div class="q-track"><div class="q-fill ${fillCls(gem.tier, gemPct)}" style="width:${Number.isFinite(gemPct) ? gemPct : 100}%"></div></div>
+                <div class="q-win" title="${esc(gem5hTip)}">
+                  <div class="q-win-row"><span>Gemini 5h</span><b>${Number.isFinite(gem5h) ? `${gem5h}%` : "—"}</b></div>
+                  <div class="q-track"><div class="q-fill ${fillCls(gem5hTier, gem5h)}" style="width:${Number.isFinite(gem5h) ? gem5h : 100}%"></div></div>
                 </div>
-                <div class="q-win">
-                  <div class="q-win-row"><span>Claude 池</span><b>${Number.isFinite(claPct) ? `${claPct}%` : "—"}</b></div>
+                <div class="q-win" title="${esc(gem7dTip)}">
+                  <div class="q-win-row"><span>Gemini 周额度</span><b>${Number.isFinite(gem7d) ? `${gem7d}%` : "未公开"}</b></div>
+                  <div class="q-track"><div class="q-fill ${fillCls(gem7dTier, gem7d)}" style="width:${Number.isFinite(gem7d) ? gem7d : 100}%"></div></div>
+                </div>
+                <div class="q-win" title="${esc(claTip)}">
+                  <div class="q-win-row"><span>Claude 池${esc(claWinTag)}</span><b>${Number.isFinite(claPct) ? `${claPct}%` : "—"}</b></div>
                   <div class="q-track"><div class="q-fill ${fillCls(cla.tier, claPct)}" style="width:${Number.isFinite(claPct) ? claPct : 100}%"></div></div>
                 </div>
               </div>
@@ -4271,11 +4332,9 @@
               </div>
               <div class="slot-strip">
                 <span>并发槽位</span>
-                <span class="slot-inf-pill native${activeNativeCount > 0 ? " active" : ""}" aria-label="Antigravity 并发槽位 活跃 ${activeNativeCount} / 无上限">
-                  <i class="slot-inf-dot" aria-hidden="true"></i>∞
-                </span>
-                <span class="num" style="color:var(--ac-fg);font-weight:600;">活跃 ${activeNativeCount} / ∞（无上限）</span>
-                <span class="slot-ants-tail" title="${activeNativeNames.length ? esc(activeNativeNames.map((n) => "@" + n).join(", ")) : "待命"}">${activeNativeNames.length ? esc(activeNativeNames.map((n) => "@" + n).join(", ")) : "待命"}</span>
+                <span class="slot-lamps" aria-label="Antigravity 并发槽位 活跃 ${activeNativeCount} / 无上限">${nativeLampsHtml}</span>
+                <span class="num" style="color:var(--ac-fg);font-weight:600;">${activeNativeCount}/∞</span>
+                <span class="slot-ants-tail" title="${activeNativeNames.length ? esc(activeNativeNames.map((n) => "@" + n).join(", ")) : "槽位空闲"}">${activeNativeNames.length ? esc(activeNativeNames.map((n) => "@" + n).join(", ")) : "槽位空闲"}</span>
               </div>
             </div>
 
@@ -4328,10 +4387,8 @@
               </div>
               <div class="slot-strip">
                 <span>并发槽位</span>
-                <span class="slot-inf-pill dsh${activeDshCount > 0 ? " active" : ""}" aria-label="DSH 并发槽位 活跃 ${activeDshCount} / 无上限">
-                  <i class="slot-inf-dot" aria-hidden="true"></i>∞
-                </span>
-                <span class="num" style="color:var(--ac-fg);font-weight:600;">活跃 ${activeDshCount} / ∞（无上限 · 润色专属）</span>
+                <span class="slot-lamps" aria-label="DSH 并发槽位 活跃 ${activeDshCount} / 无上限">${dshLampsHtml}</span>
+                <span class="num" style="color:var(--ac-fg);font-weight:600;">${activeDshCount}/∞</span>
                 <span class="slot-ants-tail" title="${activeDshNames.length ? esc(activeDshNames.map((n) => "@" + n).join(", ")) : "按需润色"}">${activeDshNames.length ? esc(activeDshNames.map((n) => "@" + n).join(", ")) : "按需润色"}</span>
               </div>
             </div>
@@ -4346,22 +4403,26 @@
           return `<section class="card">
             <div class="card-head" style="margin-bottom:8px;">
               <h2 class="card-title">三家模型额度与运力</h2>
+              ${refreshQuotaBtnHtml}
             </div>
             ${bodyInner}
           </section>`;
         }
 
         return `<section class="card quota-card${ui.quotaOpen ? " open" : ""}">
-          <button type="button" class="quota-fold-head" data-toggle-quota aria-expanded="${ui.quotaOpen}">
-            <h2 class="card-title">三家模型额度与运力</h2>
-            <span class="quota-quick-chips">
-              <span class="q-mini-chip" title="Antigravity Gemini 池余量与活跃数"><i style="background:var(--eng-native)"></i>Gem ${Number.isFinite(gemPct) ? `${gemPct}%` : "—"}${activeNativeCount > 0 ? ` · ${activeNativeCount}/∞` : ""}</span>
-              <span class="q-mini-chip" title="Antigravity Claude 池余量"><i style="background:var(--eng-native)"></i>Cla ${Number.isFinite(claPct) ? `${claPct}%` : "—"}</span>
-              <span class="q-mini-chip" title="Codex 有效余量与并发槽位"><i style="background:var(--eng-codex)"></i>Cdx ${Number.isFinite(cdxEff) ? `${cdxEff}%` : "—"} · ${activeCodexSlots}/${maxSlots}</span>
-              <span class="q-mini-chip" title="DSH 按量状态与活跃数"><i style="background:var(--eng-dsh)"></i>DSH ${dsh.status === "quota_exceeded" ? "受限" : activeDshCount > 0 ? `${activeDshCount}/∞` : "按量"}</span>
-              <span class="chev" aria-hidden="true"></span>
-            </span>
-          </button>
+          <div class="quota-card-head">
+            <button type="button" class="quota-fold-head" data-toggle-quota aria-expanded="${ui.quotaOpen}">
+              <h2 class="card-title">三家模型额度与运力</h2>
+              <span class="quota-quick-chips">
+                <span class="q-mini-chip" title="Antigravity Gemini 池余量与活跃数"><i style="background:var(--eng-native)"></i>Gem ${Number.isFinite(gemPct) ? `${gemPct}%` : "—"}${activeNativeCount > 0 ? ` · ${activeNativeCount}/∞` : ""}</span>
+                <span class="q-mini-chip" title="Antigravity Claude 池余量"><i style="background:var(--eng-native)"></i>Cla ${Number.isFinite(claPct) ? `${claPct}%` : "—"}</span>
+                <span class="q-mini-chip" title="Codex 有效余量与并发槽位"><i style="background:var(--eng-codex)"></i>Cdx ${Number.isFinite(cdxEff) ? `${cdxEff}%` : "—"} · ${activeCodexSlots}/${maxSlots}</span>
+                <span class="q-mini-chip" title="DSH 按量状态与活跃数"><i style="background:var(--eng-dsh)"></i>DSH ${dsh.status === "quota_exceeded" ? "受限" : activeDshCount > 0 ? `${activeDshCount}/∞` : "按量"}</span>
+                <span class="chev" aria-hidden="true"></span>
+              </span>
+            </button>
+            ${refreshQuotaBtnHtml}
+          </div>
           ${ui.quotaOpen ? `<div class="quota-fold-body">${bodyInner}</div>` : ""}
         </section>`;
       }
@@ -4415,7 +4476,7 @@
           ants: (state.ants || []).map((a) => `${a.name}:${a.state}:${a.model}:${a.turns}:${a.updated_at}`),
           tasks: (state.tasks || []).map((t) => `${t.task_id}:${t.title}:${t.group_id}:${t.group_title}:${t.status}:${t.assignee}:${t.updated_at}`),
           q: state.quotas?.updatedAt,
-          qr: state.quotas?.refreshing,
+          qr: state.quotas?.refreshing || ui.quotaRefreshing,
           head: state.head
         });
         if (!force && sig === ui.lastOverviewSig) return;
@@ -6619,11 +6680,20 @@
         }
       }
 
+      function syncQuotaRefreshButtons() {
+        document.querySelectorAll("[data-refresh-quota]").forEach((btn) => {
+          btn.disabled = ui.quotaRefreshing;
+          const icon = btn.querySelector(".spin-icon");
+          if (icon) icon.classList.toggle("spinning", ui.quotaRefreshing);
+          const lbl = btn.querySelector("span");
+          if (lbl) lbl.textContent = ui.quotaRefreshing ? "刷新中" : "刷额度";
+        });
+      }
+
       async function triggerManualQuotaRefresh() {
         if (ui.quotaRefreshing) return;
         ui.quotaRefreshing = true;
-        el.refreshQuotaBtn.disabled = true;
-        el.refreshQuotaIcon.classList.add("spinning");
+        syncQuotaRefreshButtons();
         try {
           const conv = currentConvId();
           const res = await apiPost(
@@ -6644,8 +6714,8 @@
           showError(`刷新额度失败：${err?.message || err}`);
         } finally {
           ui.quotaRefreshing = false;
-          el.refreshQuotaBtn.disabled = false;
-          el.refreshQuotaIcon.classList.remove("spinning");
+          syncQuotaRefreshButtons();
+          if (ui.state) renderOverview(ui.state, true);
         }
       }
 
@@ -6689,10 +6759,6 @@
       el.autoRefreshBtn.addEventListener("click", () => {
         ui.autoRefresh = !ui.autoRefresh;
         syncAutoRefreshTimer();
-      });
-
-      el.refreshQuotaBtn.addEventListener("click", () => {
-        void triggerManualQuotaRefresh();
       });
 
       el.colonySelect.addEventListener("change", async () => {
@@ -6791,6 +6857,12 @@
         if (ev.target.closest("[data-toggle-prog]")) {
           ui.progOpen = !ui.progOpen;
           if (ui.state) renderOverview(ui.state, true);
+          return;
+        }
+
+        if (ev.target.closest("[data-refresh-quota]")) {
+          ev.stopPropagation();
+          void triggerManualQuotaRefresh();
           return;
         }
 

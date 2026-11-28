@@ -237,12 +237,36 @@ function enrichQuotaPools(raw) {
       gemini: {
         ...gemini,
         mode: "percent",
-        tier: pctTier(gemini.remainingPct)
+        primaryRemainingPct: gemini.primaryRemainingPct ?? (gemini.windowType === "7d" ? null : gemini.remainingPct ?? null),
+        primaryResetAt: gemini.primaryResetAt ?? (gemini.windowType === "7d" ? null : gemini.resetAt ?? null),
+        effectiveRemainingPct: gemini.effectiveRemainingPct ?? gemini.remainingPct ?? null,
+        weeklyRemainingPct: gemini.weeklyRemainingPct ?? (gemini.windowType === "7d" ? gemini.remainingPct ?? null : null),
+        weeklyResetAt: gemini.weeklyResetAt ?? (gemini.windowType === "7d" ? gemini.resetAt ?? null : null),
+        weeklyKnown: Boolean(
+          gemini.weeklyKnown ||
+            (gemini.weeklyRemainingPct !== null && gemini.weeklyRemainingPct !== undefined) ||
+            (gemini.windowType === "7d" && gemini.remainingPct !== null && gemini.remainingPct !== undefined)
+        ),
+        windowType: gemini.windowType || "unknown",
+        models: Array.isArray(gemini.models) ? gemini.models : [],
+        tier: pctTier(gemini.effectiveRemainingPct ?? gemini.remainingPct)
       },
       claude: {
         ...claude,
         mode: "percent",
-        tier: pctTier(claude.remainingPct)
+        primaryRemainingPct: claude.primaryRemainingPct ?? (claude.windowType === "7d" ? null : claude.remainingPct ?? null),
+        primaryResetAt: claude.primaryResetAt ?? (claude.windowType === "7d" ? null : claude.resetAt ?? null),
+        effectiveRemainingPct: claude.effectiveRemainingPct ?? claude.remainingPct ?? null,
+        weeklyRemainingPct: claude.weeklyRemainingPct ?? (claude.windowType === "7d" ? claude.remainingPct ?? null : null),
+        weeklyResetAt: claude.weeklyResetAt ?? (claude.windowType === "7d" ? claude.resetAt ?? null : null),
+        weeklyKnown: Boolean(
+          claude.weeklyKnown ||
+            (claude.weeklyRemainingPct !== null && claude.weeklyRemainingPct !== undefined) ||
+            (claude.windowType === "7d" && claude.remainingPct !== null && claude.remainingPct !== undefined)
+        ),
+        windowType: claude.windowType || "unknown",
+        models: Array.isArray(claude.models) ? claude.models : [],
+        tier: pctTier(claude.effectiveRemainingPct ?? claude.remainingPct)
       }
     },
     codex: {

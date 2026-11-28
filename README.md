@@ -181,6 +181,7 @@ ant-colony/
 - **Hive & Quota UI Overhaul**: Point-to-point ant-to-ant `@` directed curved arrows (including same-chamber handoffs), always-lit gold Queen, unified 3-engine concurrency slot strips (`N/3`, `N/∞`), and self-fading beam dots.
 - **5 P0 Fixes & Mock-CLI Suite**: Startup orphaned CLI recovery, hang-proof `colony_wait`, strict `sandbox`/`cwd` boundary validation, `nextCursor`/`hasMore` incremental paging, `uiMtime` auto-reload, DSH JS direct launch (>6000-char guard), portable env resolution, and `SECURITY.md`.
 - **Activity-Aware CLI Heartbeat Watchdog**: `timeoutSec` (15..3600s, default 300s idle) automatically renews on every live CLI output event up to 30–60 min while streaming, persists Codex `session_id` immediately on `thread.started` for safe resume, and defaults `colony_wait` to 120s.
+- **Per-Colony `#1` Message Numbering & Quota/UI Refinements**: Migrates `messages` to composite `PRIMARY KEY (colony_id, seq)` so every new conversation starts cleanly at `#1`; switches `colony_plan` to dynamic quota-aware Architect selection (Carbon / Claude Opus 5.5 / Codex `gpt-6.2-sol`); splits Gemini into 5h + Weekly rows, excludes `gpt-oss` from the Claude pool, moves the quota refresh button into the quota panel, and unifies all 3 engines on Codex-style highlight slot lamps.
 
 ### v1.2.0
 - Strict per-conversation Sidecar isolation via `window.sidecar.conversationId`, Swarm-style grouped Overview, clean one-line sanitized `taskTitle`, gray-when-done / vivid-when-active worker states, and on-demand `#main` hex chamber rules.

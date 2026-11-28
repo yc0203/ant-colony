@@ -168,8 +168,8 @@ export class ColonyStore {
       );
 
       CREATE TABLE IF NOT EXISTS messages (
-        seq INTEGER PRIMARY KEY AUTOINCREMENT,
         colony_id TEXT NOT NULL,
+        seq INTEGER NOT NULL,
         channel TEXT NOT NULL DEFAULT 'main',
         sender TEXT NOT NULL,
         sender_engine TEXT NOT NULL DEFAULT '',
@@ -181,7 +181,8 @@ export class ColonyStore {
         refs_json TEXT NOT NULL DEFAULT '[]',
         duration_ms INTEGER NOT NULL DEFAULT 0,
         total_tokens INTEGER NOT NULL DEFAULT 0,
-        created_at INTEGER NOT NULL
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (colony_id, seq)
       );
 
       CREATE TABLE IF NOT EXISTS tasks (
@@ -224,6 +225,52 @@ export class ColonyStore {
     }
     if (!this._hasColumn("messages", "total_tokens")) {
       this.db.exec("ALTER TABLE messages ADD COLUMN total_tokens INTEGER NOT NULL DEFAULT 0;");
+    }
+    // Migrate legacy global-AUTOINCREMENT messages(seq) to per-colony composite PRIMARY KEY (colony_id, seq)
+    const msgCols = this.db.prepare("PRAGMA table_info(messages)").all();
+    const colonyPk = Number(msgCols.find((c) => c.name === "colony_id")?.pk || 0);
+    const seqPk = Number(msgCols.find((c) => c.name === "seq")?.pk || 0);
+    if (!(colonyPk > 0 && seqPk > 0)) {
+      this.db.exec("BEGIN IMMEDIATE;");
+      try {
+        this.db.exec(`
+          DROP TABLE IF EXISTS messages_per_colony_tmp;
+          CREATE TABLE messages_per_colony_tmp (
+            colony_id TEXT NOT NULL,
+            seq INTEGER NOT NULL,
+            channel TEXT NOT NULL DEFAULT 'main',
+            sender TEXT NOT NULL,
+            sender_engine TEXT NOT NULL DEFAULT '',
+            sender_model TEXT NOT NULL DEFAULT '',
+            recipient TEXT NOT NULL DEFAULT 'all',
+            kind TEXT NOT NULL DEFAULT 'post',
+            summary TEXT NOT NULL DEFAULT '',
+            content TEXT NOT NULL,
+            refs_json TEXT NOT NULL DEFAULT '[]',
+            duration_ms INTEGER NOT NULL DEFAULT 0,
+            total_tokens INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL,
+            PRIMARY KEY (colony_id, seq)
+          );
+          INSERT INTO messages_per_colony_tmp (
+            colony_id, seq, channel, sender, sender_engine, sender_model,
+            recipient, kind, summary, content, refs_json, duration_ms, total_tokens, created_at
+          )
+          SELECT
+            colony_id, seq, channel, sender, sender_engine, sender_model,
+            recipient, kind, summary, content, refs_json, duration_ms, total_tokens, created_at
+          FROM messages;
+          DROP TABLE messages;
+          ALTER TABLE messages_per_colony_tmp RENAME TO messages;
+          CREATE INDEX IF NOT EXISTS idx_messages_colony_seq ON messages(colony_id, seq);
+        `);
+        this.db.exec("COMMIT;");
+      } catch (err) {
+        try {
+          this.db.exec("ROLLBACK;");
+        } catch {}
+        throw err;
+      }
     }
     // Safely add v1.2 columns & indexes to pre-existing v1.0/v1.1 databases
     if (!this._hasColumn("colonies", "conversation_id")) {
@@ -709,30 +756,52 @@ export class ColonyStore {
   }) {
     const now = Date.now();
     const cleanSummary = summary || summarizeText(content);
-    const res = this.db.prepare(`
-      INSERT INTO messages (colony_id, channel, sender, sender_engine, sender_model, recipient, kind, summary, content, refs_json, duration_ms, total_tokens, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      colonyId,
-      channel,
-      sender,
-      senderEngine,
-      senderModel,
-      recipient,
-      kind,
-      cleanSummary,
-      String(content || ""),
-      JSON.stringify(Array.isArray(refs) ? refs : []),
-      Math.max(0, Math.round(Number(durationMs) || 0)),
-      Math.max(0, Math.round(Number(totalTokens) || 0)),
-      now
-    );
-    this.db.prepare("UPDATE colonies SET updated_at = ? WHERE id = ?").run(now, colonyId);
-    return this.getMessageBySeq(Number(res.lastInsertRowid));
+    const refsJson = JSON.stringify(Array.isArray(refs) ? refs : []);
+    const durMs = Math.max(0, Math.round(Number(durationMs) || 0));
+    const tokCount = Math.max(0, Math.round(Number(totalTokens) || 0));
+
+    this.db.exec("BEGIN IMMEDIATE;");
+    let nextSeq = 1;
+    try {
+      const maxRow = this.db
+        .prepare("SELECT COALESCE(MAX(seq), 0) AS max_seq FROM messages WHERE colony_id = ?")
+        .get(colonyId);
+      nextSeq = Number(maxRow?.max_seq || 0) + 1;
+      this.db.prepare(`
+        INSERT INTO messages (colony_id, seq, channel, sender, sender_engine, sender_model, recipient, kind, summary, content, refs_json, duration_ms, total_tokens, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        colonyId,
+        nextSeq,
+        channel,
+        sender,
+        senderEngine,
+        senderModel,
+        recipient,
+        kind,
+        cleanSummary,
+        String(content || ""),
+        refsJson,
+        durMs,
+        tokCount,
+        now
+      );
+      this.db.prepare("UPDATE colonies SET updated_at = ? WHERE id = ?").run(now, colonyId);
+      this.db.exec("COMMIT;");
+    } catch (err) {
+      try {
+        this.db.exec("ROLLBACK;");
+      } catch {}
+      throw err;
+    }
+    return this.getMessageBySeq(colonyId, nextSeq);
   }
 
-  getMessageBySeq(seq) {
-    return this.db.prepare("SELECT * FROM messages WHERE seq = ?").get(seq) || null;
+  getMessageBySeq(colonyId, seq) {
+    if (seq === undefined) {
+      return this.db.prepare("SELECT * FROM messages WHERE seq = ? ORDER BY created_at DESC LIMIT 1").get(colonyId) || null;
+    }
+    return this.db.prepare("SELECT * FROM messages WHERE colony_id = ? AND seq = ?").get(colonyId, seq) || null;
   }
 
   getMessagesBySeqs(colonyId, seqs = []) {

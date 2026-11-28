@@ -254,7 +254,7 @@ const TOOLS = [
   {
     name: "colony_plan",
     description:
-      "Stage 2 (Architect): Default uses Antigravity native Gemini 4 Carbon (gemini-4-carbon-high, read-only) to produce a non-overlapping architecture plan and quota-aware model assignments. If engine='codex' is requested, defaults to gpt-6.2-sol (high) with wait=false to prevent 180s MCP timeouts.",
+      "Stage 2 (Architect): Dynamically selects the best architect from live quotas when engine/model are omitted (Gemini 4 Carbon when Gemini is healthy, auto-shifting to Claude Opus 5.5 or Codex gpt-6.2-sol high when Gemini is tight/lower). Always honors explicit engine/model overrides; Codex path defaults to wait=false to prevent 180s MCP timeouts.",
     inputSchema: {
       type: "object",
       properties: {
@@ -263,7 +263,7 @@ const TOOLS = [
         engine: {
           type: "string",
           enum: ["native", "codex"],
-          description: "Architect engine (default 'native' using gemini-4-carbon-high)."
+          description: "Optional architect engine override ('native' or 'codex'). Omit to auto-select from live quotaRoutingAdvice.preferredArchitect."
         },
         spec: { type: "string", description: "Refined specification text (or leave empty and pass contextRefs)." },
         contextRefs: {
@@ -273,7 +273,7 @@ const TOOLS = [
         },
         model: {
           type: "string",
-          description: "Architect model (default 'gemini-4-carbon-high' for native, 'gpt-6.2-sol' for codex)."
+          description: "Optional architect model override (e.g. 'gemini-4-carbon-high', 'claude-opus-5.5', 'gpt-6.2-sol'). Omit to auto-select by live quota."
         },
         effort: { type: "string", description: "Reasoning effort (default 'high')." },
         taskTitle: { type: "string", description: "Concise 1-line task title for progress tracking (no role prompts)." },
@@ -686,23 +686,12 @@ async function handleToolCall(name, args = {}) {
     case "colony_plan": {
       let col = requireColony(args.colonyId, args.conversationId);
       const antName = "architect";
-      const engine = args.engine || "native";
-      if (engine !== "native" && engine !== "codex") {
-        throw new Error(`Unsupported architect engine '${engine}'. Use 'native' (default: gemini-4-carbon-high) or 'codex' (gpt-6.2-sol).`);
-      }
 
       const existing = store.getAnt(col.id, antName);
       if (existing && (existing.state === "working" || existing.state === "queued")) {
         throw new Error(`Ant '${antName}' is currently ${existing.state}; wait for it to finish before re-running colony_plan.`);
       }
 
-      const model =
-        args.model ||
-        (engine === "codex" ? "gpt-6.2-sol" : "gemini-4-carbon-high");
-      const effort =
-        engine === "codex"
-          ? assertValidEffort(args.effort || "high")
-          : String(args.effort || "high");
       const rawCwd = args.cwd || col.cwd || process.cwd();
       const cwd = validateDirectoryPath(rawCwd, { rootDir: col.cwd || "" });
       const refMsgs = store.getMessagesBySeqs(col.id, args.contextRefs || []);
@@ -712,12 +701,31 @@ async function handleToolCall(name, args = {}) {
         col.goal;
       if (!specText) throw new Error("Provide 'spec' or 'contextRefs' pointing to the refined prompt.");
 
-      col = ensureColonyActive(col);
-
       const { quotas, quotaRoutingAdvice } = await getQuotasWithAdvice(store, {
         colonyId: col.id,
         blocking: false
       });
+
+      const autoSelectedArchitect = !args.engine && !args.model;
+      const recArch = quotaRoutingAdvice?.preferredArchitect || {
+        engine: "native",
+        model: "gemini-4-carbon-high",
+        effort: "high"
+      };
+      const engine = autoSelectedArchitect ? recArch.engine || "native" : args.engine || "native";
+      if (engine !== "native" && engine !== "codex") {
+        throw new Error(`Unsupported architect engine '${engine}'. Use 'native' or 'codex'.`);
+      }
+
+      const model = autoSelectedArchitect
+        ? recArch.model || (engine === "codex" ? "gpt-6.2-sol" : "gemini-4-carbon-high")
+        : args.model || (engine === "codex" ? "gpt-6.2-sol" : "gemini-4-carbon-high");
+      const effort =
+        engine === "codex"
+          ? assertValidEffort(args.effort || (autoSelectedArchitect ? recArch.effort : "") || "high")
+          : String(args.effort || (autoSelectedArchitect ? recArch.effort : "") || "high");
+
+      col = ensureColonyActive(col);
 
       const taskId = "task-architect";
       const taskTitle = deriveTaskTitle(args.taskTitle, "", `阶段 2：架构方案规划 (${model})`);
@@ -772,6 +780,8 @@ async function handleToolCall(name, args = {}) {
           engine: "native",
           model,
           effort,
+          autoSelectedArchitect,
+          architectReason: autoSelectedArchitect ? recArch.reason || "" : "explicitly specified by caller",
           briefSeq: briefPost.seq,
           task,
           progress: store.getProgress(col.id),
@@ -779,7 +789,7 @@ async function handleToolCall(name, args = {}) {
           quotaRoutingAdvice,
           architectPrompt: prompt,
           status: "registered_native",
-          note: "Architect registered on native Antigravity (gemini-4-carbon-high). Execute planning natively or via subagent and post the plan via colony_post with markAntState='done'."
+          note: `Architect registered on native Antigravity (${model}). Execute planning natively or via subagent and post the plan via colony_post with markAntState='done'.`
         };
       }
 

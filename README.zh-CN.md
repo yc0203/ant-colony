@@ -181,6 +181,7 @@ ant-colony/
 - **视觉与交互全面打磨**：Hive 蚂蚁点对点 `@` 定向曲线箭头（原生支持同巢室交接）、常亮金色蚁后、三引擎统一并发槽位条（`N/3`、`N/∞`）与无残影飞行光点。
 - **5 项 P0 缺陷清零与 Mock CLI 测试**：启动自动回收僵尸 CLI 工蚁、防原生挂起 `colony_wait`、严格 `sandbox`/`cwd` 边界校验、`nextCursor`/`hasMore` 安全游标分页、`uiMtime` 前端自动刷新、DSH JS 直调与 `SECURITY.md`。
 - **活跃心跳看门狗防超时**：`timeoutSec`（`15..3600s`，默认 `300s` 空闲看门狗）在 CLI 连上并持续流式输出时每次事件自动续期最高至 30–60 分钟；流式首见 `session_id` 即刻持久化以支持断点恢复；`colony_wait` 默认 `120s` 避开 MCP RPC 超时。
+- **新对话 `#1` 独立计数与额度/看板精修**：`messages` 升级为 `(colony_id, seq)` 复合主键并自动迁移旧库，每个新对话严格从 `#1` 开始计数；`colony_plan` 按实时额度动态选模（Carbon / Claude Opus 5.5 / Codex `gpt-6.2-sol`）；Gemini 拆分展示 5h 与周额度两行、Claude 池精准剔除 `gpt-oss`、刷新按钮迁入额度分区，并统一三引擎 Codex 同款高亮并发槽位灯条。
 
 ### v1.2.0
 - 接入 `window.sidecar.conversationId` 实现严格按对话隔离，升级 Swarm 风格总览分组、`taskTitle` 净化器、完工置灰/唤醒复彩语义与按需 `#main` 巢室。
