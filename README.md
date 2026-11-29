@@ -17,7 +17,7 @@ Zero third-party dependencies · Official CLIs & RPC only · Built-in Sidecar da
 [![Official CLIs Only](https://img.shields.io/badge/Channel-Official%20CLI%20Only-22c55e.svg)](SECURITY.md)
 [![Security Policy](https://img.shields.io/badge/Security-Policy-818cf8.svg)](SECURITY.md)
 
-[Why Ant Colony](#why-ant-colony) · [Live Preview](#live-preview) · [How to Install](#how-to-install) · [How to Use](#how-to-use) · [Changelog](#changelog) · [Security](SECURITY.md)
+[Why Ant Colony](#why-ant-colony) · [Live Preview](#live-preview) · [How to Install](#how-to-install) · [How to Use](#how-to-use) · [Changelog](#changelog) · [Friendly Links](#friendly-links) · [Security](SECURITY.md)
 
 </div>
 
@@ -30,7 +30,7 @@ Zero third-party dependencies · Official CLIs & RPC only · Built-in Sidecar da
 </p>
 
 <p align="center">
-  <img alt="Single-model bottleneck vs Ant Colony multi-model collaboration" src="assets/demo-comparison.svg" width="860" />
+  <img alt="Ant Colony 4-stage lifecycle and dormant wakeup loop" src="assets/colony-pipeline.svg" width="860" />
 </p>
 
 ---
@@ -53,8 +53,8 @@ Completed ants enter a zero-token `done` dormant state (grayed out in the UI) wh
 ### 4. Accumulate cleanly per chat, isolated across chats
 Every Antigravity conversation owns **one accumulating colony** strictly bound to `window.sidecar.conversationId`. Switching chats gives a 100% clean slate; invoking `/ant-colony` again in the same chat reactivates the colony (`done` → `active`) and appends collapsible workflow groups on the same board.
 
-> [!TIP]
-> Antigravity evolves fast — click **Star** at the top right to follow new releases and compatibility updates!
+> [!NOTE]
+> **Zero-Config Native Fallback & Built-In Updates**: Even without `codex` or `dsh` installed locally, Ant Colony runs smoothly on Antigravity's native Gemini / Claude pools with zero errors. The Sidecar header also includes one-click GitHub version checks and optional auto-updates.
 
 ---
 
@@ -177,6 +177,9 @@ ant-colony/
 
 ## Changelog
 
+<details>
+<summary><b>Release History — Latest v1.3.1 (click to expand)</b></summary>
+
 ### v1.3.1
 - **Merged Dual-LS Antigravity Quota & Clean Card Layout**: Concurrently queries and deduplicates both `GetUserStatus` and `GetCascadeModelConfigData` so per-model quotas and weekly windows are never missed; displays `Gem XX% · Cla YY%` cleanly without header overlap, and renders multi-row model breakdowns so both Gemini and Claude model readouts stay visible without truncation.
 - **Header Version, Update Checker & Auto-Update Toggle**: Adds compact `[v1.3.1] [检查更新] [自动更新: 关/开]` header chips backed by zero-dependency `server/updater.mjs` (`/api/version`, `/api/auto-update`, `/api/update`) with SemVer comparison, SQLite persistence, dirty-worktree protection, and HTTPS host allowlist enforcement.
@@ -196,12 +199,22 @@ ant-colony/
 ### v1.1.x
 - Zero-popup 5-minute 3-engine quota monitoring (`rollout_cache` + Language Server RPC + DSH `--json` token metering), `Gemini 4 Carbon` default planner replacing costly `gpt-6.2-astra`, dynamic hex nest with timeline playback, and NTFS Junction `fs.realpathSync` fix.
 
+</details>
+
 ---
 
 ## Security & License
 
 - **Official channels only & zero credential access**: See [SECURITY.md](SECURITY.md) for sandbox enforcement, workspace boundary checks, and Sidecar CSRF protection.
 - Released under the [MIT License](LICENSE).
+
+---
+
+## Friendly Links
+
+| Name | Description | Link |
+| :--- | :--- | :--- |
+| &nbsp; | Waiting for your visit | &nbsp; |
 
 ---
 

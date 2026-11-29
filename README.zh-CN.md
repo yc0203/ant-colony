@@ -17,7 +17,7 @@
 [![Official CLIs Only](https://img.shields.io/badge/Channel-Official%20CLI%20Only-22c55e.svg)](SECURITY.md)
 [![Security Policy](https://img.shields.io/badge/Security-Policy-818cf8.svg)](SECURITY.md)
 
-[为什么叫 Ant Colony](#为什么叫-ant-colony) · [界面预览](#界面预览) · [安装与配置](#安装与配置) · [使用示例](#使用示例) · [更新日志](#更新日志) · [安全说明](SECURITY.md)
+[为什么叫 Ant Colony](#为什么叫-ant-colony) · [界面预览](#界面预览) · [安装与配置](#安装与配置) · [使用示例](#使用示例) · [更新日志](#更新日志) · [友情链接](#友情链接) · [安全说明](SECURITY.md)
 
 </div>
 
@@ -30,7 +30,7 @@
 </p>
 
 <p align="center">
-  <img alt="单模型瓶颈 vs Ant Colony 三引擎协同" src="assets/demo-comparison.svg" width="860" />
+  <img alt="Ant Colony 四阶段仿生协作流水线与休眠唤醒循环" src="assets/colony-pipeline.svg" width="860" />
 </p>
 
 ---
@@ -53,8 +53,8 @@
 ### 4. 单对话持续叠加，跨对话 100% 物理隔离
 每个对话拥有唯一且严格绑定 `window.sidecar.conversationId` 的累积蚁群。新开对话框永远是干净空态，绝不串台；同一对话内多轮输入 `/ant-colony` 会自动将原有蚁群从 `done` 复亮回 `active`，并在同一块看板上继续叠加可收起的工作流任务组。
 
-> [!TIP]
-> Antigravity 更新频繁——欢迎点击右上角 **Star** 关注后续版本与兼容性更新！
+> [!NOTE]
+> **零前置 CLI 也能跑 · 内置一键更新**：即使本机尚未安装 `codex` 或 `dsh` CLI，Ant Colony 也会自动切换为 Antigravity 原生模型（Gemini / Claude）无报错运行；看板顶部同时内置 GitHub 版本检查与一键更新开关。
 
 ---
 
@@ -177,6 +177,9 @@ ant-colony/
 
 ## 更新日志
 
+<details>
+<summary><b>查看完整版本更新记录（当前最新 v1.3.1，点击展开）</b></summary>
+
 ### v1.3.1
 - **双端额度合并采集与看板显示修复**：并发查询并去重合并 Antigravity LS `GetUserStatus` 与 `GetCascadeModelConfigData` 接口，防止周额度或子模型漏采；精简 Antigravity 卡片标题并完善换行/防碰撞布局，彻底修复标题与 `Gem XX% · Cla YY%` 重叠截断问题，并将 Gemini 与 Claude 模型明细分行完整展示、不再被省略号截断。
 - **顶部版本徽标、检查更新与自动更新开关**：在看板左上角新增 `[v1.3.1] [检查更新] [自动更新: 关/开]` 紧凑控件与零依赖安全更新器 `server/updater.mjs`（支持 GitHub Releases / `main/plugin.json` 检测、SQLite 开关持久化、脏工作区保护与 HTTPS 白名单校验）。
@@ -196,12 +199,22 @@ ant-colony/
 ### v1.1.x
 - 实现零黑框 5 分钟静默额度采集、默认切换高性价比 `Gemini 4 Carbon` 规划、动态六边形蚁巢与时间轴回放，并修复 NTFS Junction 路径启动循环问题。
 
+</details>
+
 ---
 
 ## 安全与开源协议
 
 - **纯官方通道 · 零凭据接触**：完整安全边界、沙盒检验与 Sidecar 防护细则请见 [SECURITY.md](SECURITY.md)。
 - 基于 [MIT License](LICENSE) 开源发布。
+
+---
+
+## 友情链接
+
+| 名称 | 简介 | 链接 |
+| :--- | :--- | :--- |
+| &nbsp; | 等你来访 | &nbsp; |
 
 ---
 
