@@ -3231,6 +3231,207 @@
       font-variant-numeric: tabular-nums;
     }
 
+    /* Role & Model Configuration Table */
+    .cfg-gate-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 11px 13px;
+      margin-bottom: 10px;
+      border-radius: var(--r-lg);
+      border: 1px solid color-mix(in srgb, var(--ac-warn) 45%, var(--ac-card-border));
+      background: color-mix(in srgb, var(--ac-warn) 10%, var(--ac-card));
+    }
+    .cfg-gate-banner.confirmed {
+      border-color: color-mix(in srgb, var(--ac-ok) 35%, var(--ac-card-border));
+      background: color-mix(in srgb, var(--ac-ok) 7%, var(--ac-card));
+      padding: 8px 12px;
+    }
+    .cfg-gate-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 200px;
+      flex: 1 1 240px;
+    }
+    .cfg-gate-title {
+      font-size: var(--text-sm);
+      font-weight: 600;
+      color: var(--ac-fg);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .cfg-gate-sub {
+      font-size: var(--text-xs);
+      color: var(--ac-fg-muted);
+      line-height: 1.45;
+    }
+    .cfg-gate-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .cfg-btn-primary {
+      height: 28px;
+      padding: 0 11px;
+      border-radius: var(--r-md);
+      border: 1px solid var(--ac-primary);
+      background: var(--ac-primary);
+      color: #fff;
+      font-size: var(--text-xs);
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .cfg-btn-primary:hover { filter: brightness(1.06); }
+    .cfg-btn-primary:disabled { opacity: 0.5; cursor: default; }
+    .cfg-btn-outline {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: var(--r-md);
+      border: 1px solid var(--ac-card-border);
+      background: var(--ac-surface-2);
+      color: var(--ac-fg);
+      font-size: var(--text-xs);
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+    .cfg-btn-outline:hover { border-color: var(--ac-primary); color: var(--ac-primary); }
+    .cfg-btn-outline.active {
+      border-color: var(--ac-primary);
+      background: color-mix(in srgb, var(--ac-primary) 13%, var(--ac-surface-2));
+      color: var(--ac-primary);
+      font-weight: 600;
+    }
+    .cfg-top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .cfg-mode-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .cfg-options-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+      font-size: var(--text-xs);
+      color: var(--ac-fg-muted);
+    }
+    .cfg-table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--ac-card-border);
+      border-radius: var(--r-lg);
+      background: var(--ac-card);
+    }
+    .cfg-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: var(--text-xs);
+    }
+    .cfg-table th, .cfg-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--ac-line);
+      text-align: left;
+      vertical-align: middle;
+    }
+    .cfg-table th {
+      font-size: var(--text-2xs);
+      font-weight: 600;
+      color: var(--ac-fg-muted);
+      background: var(--ac-surface-2);
+      white-space: nowrap;
+    }
+    .cfg-table tr:last-child td { border-bottom: none; }
+    .cfg-stage-name {
+      font-weight: 600;
+      color: var(--ac-fg);
+      white-space: nowrap;
+    }
+    .cfg-stage-desc {
+      font-size: var(--text-2xs);
+      color: var(--ac-fg-muted);
+      margin-top: 2px;
+    }
+    .cfg-select {
+      width: 100%;
+      min-width: 230px;
+      height: 30px;
+      padding: 0 8px;
+      border-radius: var(--r-md);
+      border: 1px solid var(--ac-card-border);
+      background: var(--ac-surface-1);
+      color: var(--ac-fg);
+      font-size: var(--text-xs);
+      font-family: inherit;
+    }
+    .cfg-select:focus {
+      outline: none;
+      border-color: var(--ac-primary);
+    }
+    .cfg-pool-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 500;
+      border: 1px solid var(--ac-line);
+      background: var(--ac-surface-2);
+      white-space: nowrap;
+    }
+    .cfg-rec-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--ac-ok);
+      background: color-mix(in srgb, var(--ac-ok) 14%, transparent);
+      border: 1px solid color-mix(in srgb, var(--ac-ok) 30%, transparent);
+      margin-left: 4px;
+    }
+    .cfg-footer-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    .cfg-status-msg {
+      font-size: var(--text-xs);
+      color: var(--ac-ok);
+      font-weight: 500;
+    }
+    .tab-badge-warn {
+      background: color-mix(in srgb, var(--ac-warn) 22%, transparent);
+      color: var(--ac-warn);
+      border-color: color-mix(in srgb, var(--ac-warn) 40%, transparent);
+    }
+
     @media (max-width: 440px) {
       :root { --pad-x: 12px; }
       .tabs { gap: 14px; }
@@ -3306,6 +3507,10 @@
       <button type="button" class="tab" role="tab" data-tab="members" aria-selected="false">
         <span>工蚁 Members</span>
         <span id="tabCountMembers" class="tab-count"></span>
+      </button>
+      <button type="button" class="tab" role="tab" data-tab="config" aria-selected="false">
+        <span>模型配置 Config</span>
+        <span id="tabCountConfig" class="tab-count"></span>
       </button>
     </nav>
   </header>
@@ -3464,6 +3669,11 @@
       <div id="membersContainer"></div>
     </section>
 
+    <!-- Tab 5: Role & Model Config -->
+    <section id="tab-config" class="tab-body" role="tabpanel">
+      <div id="configContainer"></div>
+    </section>
+
     <footer class="footer-meta">
       <span id="footerSummary">0 工蚁 · 0 子任务 · 0 消息</span>
       <span id="footerSync">尚未同步</span>
@@ -3570,7 +3780,11 @@
         autoUpdateToggling: false,
         updateChecking: false,
         updateApplying: false,
-        updateStatus: null
+        updateStatus: null,
+        cfgDraft: null,
+        cfgDirty: false,
+        cfgSaving: false,
+        cfgStatusMsg: ""
       };
 
       const $ = (id) => document.getElementById(id);
@@ -3595,10 +3809,12 @@
         tabNest: $("tab-nest"),
         tabBoard: $("tab-board"),
         tabMembers: $("tab-members"),
+        tabConfig: $("tab-config"),
         tabCountOverview: $("tabCountOverview"),
         tabCountNest: $("tabCountNest"),
         tabCountBoard: $("tabCountBoard"),
         tabCountMembers: $("tabCountMembers"),
+        tabCountConfig: $("tabCountConfig"),
         nestHiveControls: $("nestHiveControls"),
         nestMentionsControls: $("nestMentionsControls"),
         nestExpandAllToggle: $("nestExpandAllToggle"),
@@ -3630,6 +3846,7 @@
         latestFab: $("latestFab"),
         memberSearch: $("memberSearch"),
         membersContainer: $("membersContainer"),
+        configContainer: $("configContainer"),
         footerSummary: $("footerSummary"),
         footerSync: $("footerSync")
       };
@@ -4218,6 +4435,17 @@
         el.tabCountNest.textContent = hasCol && s.totalAnts ? String(s.totalAnts) : "";
         el.tabCountBoard.textContent = hasCol && s.totalMessages ? String(s.totalMessages) : "";
         el.tabCountMembers.textContent = hasCol && s.totalAnts ? String(s.totalAnts) : "";
+        if (el.tabCountConfig) {
+          const needConfirm = hasCol && state.configConfirmed === false;
+          el.tabCountConfig.textContent = needConfirm
+            ? "待确认"
+            : state.roleConfig?.mode === "performance"
+              ? "性能"
+              : state.roleConfig?.mode === "economy"
+                ? "节省"
+                : "";
+          el.tabCountConfig.classList.toggle("tab-badge-warn", needConfirm);
+        }
 
         if (!hasCol && state.missingConversationId) {
           el.footerSummary.textContent = "严格对话隔离模式 · 等待宿主绑定当前对话";
@@ -4614,6 +4842,9 @@
           conv: state.conversationId,
           st: state.colony?.status,
           goal: state.colony?.goal,
+          cfgOk: state.configConfirmed,
+          cfgMode: state.roleConfig?.mode,
+          cfgUpd: state.roleConfig?.updatedAt,
           p,
           qOpen: ui.quotaOpen,
           wfCol: Array.from(ui.wfCollapsed).sort().join(","),
@@ -4659,8 +4890,34 @@
         const queuePct = (((p.queued || 0) + (p.blocked || 0)) / barTotal) * 100;
         const errPct = ((p.error || 0) / barTotal) * 100;
         const shortGoal = String(col.goal || "").replace(/\s+/g, " ").trim() || "等待任务规划与并行执行";
+        const roleCfg = state.roleConfig || { mode: "economy", roles: {} };
+        const cfgModeLabel = roleCfg.mode === "performance" ? "🚀 性能优先" : "💰 节省优先";
+        const rMap = roleCfg.roles || {};
+        const cfgSummaryTxt = `架构 ${rMap.architect?.model || "—"} · 编码 ${rMap["coder-native"]?.model || "—"} + ${rMap["coder-codex"]?.model || "—"} · 终审 ${rMap["verifier-native"]?.model || "—"} + ${rMap["verifier-codex"]?.model || "—"}`;
+        const gateBannerHtml =
+          state.configConfirmed === false
+            ? `<section class="cfg-gate-banner" role="region" aria-label="任务前工蚁模型配置参考">
+                <div class="cfg-gate-info">
+                  <div class="cfg-gate-title">💡 推荐配置待确认（当前：${esc(cfgModeLabel)} · 支持低额度自动替换）</div>
+                  <div class="cfg-gate-sub">${esc(cfgSummaryTxt)}</div>
+                </div>
+                <div class="cfg-gate-actions">
+                  <button type="button" class="cfg-btn-outline" data-quick-apply-mode="performance">🚀 一键性能推荐</button>
+                  <button type="button" class="cfg-btn-outline" data-quick-apply-mode="economy">💰 一键节省推荐</button>
+                  <button type="button" class="cfg-btn-primary" data-open-config-tab>调整模型配置</button>
+                </div>
+              </section>`
+            : `<section class="cfg-gate-banner confirmed" role="region" aria-label="当前工蚁模型配置">
+                <div class="cfg-gate-info">
+                  <div class="cfg-gate-title">✅ 当前配置方案 · ${esc(cfgModeLabel)}（周 &lt;5% 或 5h &lt;15% 自动替换）</div>
+                  <div class="cfg-gate-sub">${esc(cfgSummaryTxt)}</div>
+                </div>
+                <div class="cfg-gate-actions">
+                  <button type="button" class="cfg-btn-outline" data-open-config-tab>调整模型配置</button>
+                </div>
+              </section>`;
 
-        const goalHtml = `<section class="card goal-card">
+        const goalHtml = `${gateBannerHtml}<section class="card goal-card">
           <div class="goal-card-top">
             <span class="goal-kicker">目标</span>
             ${statusPillHtml}
@@ -6653,6 +6910,7 @@
         el.tabNest.classList.toggle("active", tabName === "nest");
         el.tabBoard.classList.toggle("active", tabName === "board");
         el.tabMembers.classList.toggle("active", tabName === "members");
+        if (el.tabConfig) el.tabConfig.classList.toggle("active", tabName === "config");
 
         if (tabName !== "board") {
           el.latestFab.classList.add("hidden");
@@ -6666,8 +6924,213 @@
           renderOverview(ui.state, false);
         } else if (tabName === "members" && ui.state) {
           renderMembers(ui.state, false);
+        } else if (tabName === "config" && ui.state) {
+          renderConfig(ui.state, true);
         } else if (tabName === "board") {
           applyBoardFilters();
+        }
+      }
+
+      function cloneRoleConfig(cfg) {
+        try {
+          return JSON.parse(JSON.stringify(cfg || {}));
+        } catch {
+          return { mode: "economy", lowQuotaFallback: true, requireConfirmEachNewColony: true, roles: {} };
+        }
+      }
+
+      function getConfigDraft(state) {
+        if (!ui.cfgDraft || !ui.cfgDirty) {
+          ui.cfgDraft = cloneRoleConfig(state?.roleConfig || { mode: "economy", lowQuotaFallback: true, requireConfirmEachNewColony: true, roles: {} });
+        }
+        return ui.cfgDraft;
+      }
+
+      function inferPoolPctForItem(state, pool) {
+        const q = state?.quotas || {};
+        if (pool === "gemini") return q.antigravity?.gemini?.effectiveRemainingPct ?? q.antigravity?.gemini?.remainingPct ?? null;
+        if (pool === "claude") return q.antigravity?.claude?.effectiveRemainingPct ?? q.antigravity?.claude?.remainingPct ?? null;
+        if (pool === "codex") return q.codex?.effectiveRemainingPct ?? null;
+        return null;
+      }
+
+      function renderConfig(state, force = false) {
+        if (!el.configContainer || !state) return;
+        const draft = getConfigDraft(state);
+        const mode = draft.mode === "performance" ? "performance" : "economy";
+        const stages = Array.isArray(state.configStages) ? state.configStages : [];
+        const catalog = Array.isArray(state.modelCatalog) ? state.modelCatalog : [];
+        const recByMode = state.recommendedChoicesByMode?.[mode] || {};
+        const q = state.quotas || {};
+        const gemPct = inferPoolPctForItem(state, "gemini");
+        const claPct = inferPoolPctForItem(state, "claude");
+        const cdxPct = inferPoolPctForItem(state, "codex");
+
+        const groupedCatalog = {
+          native: catalog.filter((m) => m.engine === "native"),
+          codex: catalog.filter((m) => m.engine === "codex"),
+          dsh: catalog.filter((m) => m.engine === "dsh")
+        };
+
+        const rowsHtml = stages
+          .map((st) => {
+            const cur = draft.roles?.[st.id] || state.recommendedPresets?.[mode]?.[st.id] || { engine: "native", model: "gemini-4-neon-high", effort: "high" };
+            const curKey = `${cur.engine}:${cur.model}`;
+            const recSet = new Set(recByMode[st.id] || []);
+            const isRecSelected = recSet.has(curKey);
+            const curCatalogItem = catalog.find((m) => `${m.engine}:${m.model}` === curKey) || { pool: cur.engine === "codex" ? "codex" : cur.engine === "dsh" ? "dsh" : "gemini", effort: cur.effort };
+            const poolPct = inferPoolPctForItem(state, curCatalogItem.pool);
+            const poolLabel =
+              curCatalogItem.pool === "codex"
+                ? `Codex${Number.isFinite(poolPct) ? ` ${poolPct}%` : ""}`
+                : curCatalogItem.pool === "claude"
+                  ? `Claude${Number.isFinite(poolPct) ? ` ${poolPct}%` : ""}`
+                  : curCatalogItem.pool === "dsh"
+                    ? "DSH 按量"
+                    : `Gemini${Number.isFinite(poolPct) ? ` ${poolPct}%` : ""}`;
+            const lowWarn = Number.isFinite(poolPct) && poolPct < 15;
+            const effRole = state.quotaRoutingAdvice?.effectiveRoles?.[st.id];
+            const replacedNote = effRole?.replaced ? `<div class="cfg-stage-desc" style="color:var(--ac-warn);">⚡ 触发红线自动替换 → ${esc(effRole.model)}</div>` : "";
+
+            const buildGroupOpts = (items, groupLabel) => {
+              const filtered = st.id === "prompt-refiner" ? items : items.filter((m) => m.engine !== "dsh");
+              if (!filtered.length) return "";
+              return `<optgroup label="${esc(groupLabel)}">${filtered
+                .map((m) => {
+                  const key = `${m.engine}:${m.model}`;
+                  const recMark = recSet.has(key) ? " ★[推荐]" : "";
+                  const text = `${m.label}${recMark} · ${m.note || ""}`;
+                  return `<option value="${esc(key)}"${key === curKey ? " selected" : ""}>${esc(text)}</option>`;
+                })
+                .join("")}</optgroup>`;
+            };
+
+            return `<tr>
+              <td>
+                <div class="cfg-stage-name">${esc(st.label)}${isRecSelected ? `<span class="cfg-rec-pill">推荐</span>` : ""}</div>
+                <div class="cfg-stage-desc">${esc(st.desc)}</div>
+                ${replacedNote}
+              </td>
+              <td>
+                <select class="cfg-select" data-cfg-stage="${esc(st.id)}" aria-label="${esc(st.label)}模型选择">
+                  ${buildGroupOpts(groupedCatalog.native, "Antigravity 原生 (Gemini / Claude / 生图)")}
+                  ${buildGroupOpts(groupedCatalog.codex, "Codex CLI (OpenAI GPT-6)")}
+                  ${buildGroupOpts(groupedCatalog.dsh, "DeepSeek CLI (仅限润色)")}
+                </select>
+              </td>
+              <td>
+                <span class="cfg-pool-pill" style="${lowWarn ? "border-color:var(--ac-bad);color:var(--ac-bad);" : ""}">
+                  ${esc(poolLabel)}${cur.effort ? ` · ${esc(cur.effort)}` : ""}
+                </span>
+              </td>
+            </tr>`;
+          })
+          .join("");
+
+        const hasCol = Boolean(state.colony);
+        const needConfirm = hasCol && state.configConfirmed === false;
+        const statusBadge = needConfirm
+          ? `<span class="badge warn">当前蚁群尚未确认 · 确认后解锁派活</span>`
+          : hasCol
+            ? `<span class="badge ok">当前蚁群已确认</span>`
+            : `<span class="badge">全局默认模板（开启蚁群时直接套用）</span>`;
+
+        el.configContainer.innerHTML = `
+          <section class="card">
+            <div class="cfg-top-bar">
+              <div>
+                <h2 class="card-title" style="margin:0 0 4px;">工蚁模型配置表 ${statusBadge}</h2>
+                <div class="card-sub">全员推理模型默认 <b>high</b> 档位；下拉菜单已开放全部可用模型，当前模式推荐项均标有 <b>[推荐]</b>。</div>
+              </div>
+              <div class="cfg-mode-group">
+                <button type="button" class="cfg-btn-outline${mode === "performance" ? " active" : ""}" data-cfg-mode="performance">🚀 性能优先</button>
+                <button type="button" class="cfg-btn-outline${mode === "economy" ? " active" : ""}" data-cfg-mode="economy">💰 节省优先</button>
+                <button type="button" class="cfg-btn-outline" data-cfg-apply-preset>⚡ 一键按推荐配置</button>
+              </div>
+            </div>
+
+            <div class="cfg-options-row">
+              <span>实时额度参考：
+                <b>Gem</b> ${Number.isFinite(gemPct) ? `${gemPct}%` : "—"} ·
+                <b>Cla</b> ${Number.isFinite(claPct) ? `${claPct}%` : "—"} ·
+                <b>Codex</b> ${Number.isFinite(cdxPct) ? `${cdxPct}%` : "—"} ·
+                <b>DSH</b> ${q.dsh?.status === "quota_exceeded" ? "受限" : "按量"}
+              </span>
+              <label class="switch-lbl" title="周额度 <5% 或 5h额度 <15% 时自动替换为健康池模型">
+                <input type="checkbox" data-cfg-opt="lowQuotaFallback"${draft.lowQuotaFallback !== false ? " checked" : ""} />
+                <span class="switch-track"></span>
+                <span>周&lt;5% 或 5h&lt;15% 自动替换</span>
+              </label>
+              <label class="switch-lbl" title="开启后每次新开对话启动蚁群前，都会强制要求确认配置表">
+                <input type="checkbox" data-cfg-opt="requireConfirmEachNewColony"${draft.requireConfirmEachNewColony !== false ? " checked" : ""} />
+                <span class="switch-track"></span>
+                <span>新对话使用前必确认</span>
+              </label>
+            </div>
+
+            <div class="cfg-table-wrap">
+              <table class="cfg-table">
+                <thead>
+                  <tr>
+                    <th style="width:32%;">任务环节</th>
+                    <th style="width:48%;">选用模型（推荐项带 ★[推荐]）</th>
+                    <th style="width:20%;">池 &amp; 档位</th>
+                  </tr>
+                </thead>
+                <tbody>${rowsHtml}</tbody>
+              </table>
+            </div>
+
+            <div class="cfg-footer-bar">
+              <span class="cfg-status-msg">${esc(ui.cfgStatusMsg || (ui.cfgDirty ? "有未保存修改，请点击右侧保存确认" : ""))}</span>
+              <div class="cfg-gate-actions">
+                <button type="button" class="cfg-btn-primary" data-cfg-save${ui.cfgSaving ? " disabled" : ""}>
+                  ${ui.cfgSaving ? "保存中…" : needConfirm ? "✅ 保存并确认开启任务" : "✅ 保存配置"}
+                </button>
+              </div>
+            </div>
+          </section>
+        `;
+      }
+
+      async function saveRoleConfigPayload(payloadExtras = {}) {
+        if (ui.cfgSaving) return;
+        ui.cfgSaving = true;
+        ui.cfgStatusMsg = "";
+        if (ui.activeTab === "config" && ui.state) renderConfig(ui.state, true);
+        try {
+          const conv = currentConvId();
+          const draft = getConfigDraft(ui.state || {});
+          const body = {
+            mode: draft.mode || "economy",
+            roles: draft.roles || {},
+            lowQuotaFallback: draft.lowQuotaFallback !== false,
+            requireConfirmEachNewColony: draft.requireConfirmEachNewColony !== false,
+            confirm: true,
+            saveAsDefault: true,
+            ...(ui.activeColonyId ? { colonyId: ui.activeColonyId } : {}),
+            ...(conv ? { conversationId: conv } : {}),
+            ...payloadExtras
+          };
+          const res = await apiPost("/api/role-config", body, 8000);
+          if (res?.ok) {
+            ui.cfgDirty = false;
+            ui.cfgDraft = cloneRoleConfig(res.roleConfig);
+            ui.cfgStatusMsg = res.configConfirmed ? "已保存并解锁当前蚁群任务 ✓" : "已保存为全局默认配置 ✓";
+            if (ui.state) {
+              ui.state.roleConfig = res.roleConfig;
+              ui.state.configConfirmed = res.configConfirmed;
+              if (res.quotaRoutingAdvice) ui.state.quotaRoutingAdvice = res.quotaRoutingAdvice;
+            }
+            renderCountsAndFooter(ui.state || {});
+            renderOverview(ui.state || {}, true);
+            if (ui.activeTab === "config" && ui.state) renderConfig(ui.state, true);
+          }
+        } catch (err) {
+          showError(`保存模型配置失败：${err?.message || err}`);
+        } finally {
+          ui.cfgSaving = false;
+          if (ui.activeTab === "config" && ui.state) renderConfig(ui.state, true);
         }
       }
 
@@ -6727,6 +7190,10 @@
 
         if (ui.activeTab === "overview" || switched) renderOverview(state, switched);
         if (ui.activeTab === "members" || switched) renderMembers(state, switched);
+        if (ui.activeTab === "config" || switched) {
+          if (!ui.cfgDirty) ui.cfgDraft = cloneRoleConfig(state.roleConfig);
+          if (ui.activeTab === "config") renderConfig(state, switched);
+        }
         if (ui.activeTab === "nest") drawNest(switched);
         if (state.pluginVersion) ui.pluginVersion = state.pluginVersion;
         if (typeof state.autoUpdateEnabled === "boolean" && !ui.autoUpdateToggling) {
@@ -7180,6 +7647,89 @@
         if (memberRow) {
           openBoardFilteredByAnt(memberRow.dataset.filterAnt);
           return;
+        }
+
+        if (ev.target.closest("[data-open-config-tab]")) {
+          switchTab("config");
+          return;
+        }
+
+        const quickApplyBtn = ev.target.closest("[data-quick-apply-mode]");
+        if (quickApplyBtn) {
+          const targetMode = quickApplyBtn.dataset.quickApplyMode === "performance" ? "performance" : "economy";
+          const preset = ui.state?.recommendedPresets?.[targetMode] || {};
+          ui.cfgDraft = {
+            ...(getConfigDraft(ui.state || {})),
+            mode: targetMode,
+            roles: cloneRoleConfig(preset)
+          };
+          ui.cfgDirty = false;
+          void saveRoleConfigPayload({ mode: targetMode, applyPreset: true, roles: preset, confirm: true });
+          return;
+        }
+
+        const cfgModeBtn = ev.target.closest("[data-cfg-mode]");
+        if (cfgModeBtn) {
+          const nextMode = cfgModeBtn.dataset.cfgMode === "performance" ? "performance" : "economy";
+          const draft = getConfigDraft(ui.state || {});
+          const preset = ui.state?.recommendedPresets?.[nextMode] || {};
+          draft.mode = nextMode;
+          draft.roles = cloneRoleConfig(preset);
+          ui.cfgDirty = true;
+          ui.cfgStatusMsg = `已切换至${nextMode === "performance" ? "性能优先" : "节省优先"}并预填推荐模型`;
+          if (ui.state) renderConfig(ui.state, true);
+          return;
+        }
+
+        if (ev.target.closest("[data-cfg-apply-preset]")) {
+          const draft = getConfigDraft(ui.state || {});
+          const preset = ui.state?.recommendedPresets?.[draft.mode || "economy"] || {};
+          draft.roles = cloneRoleConfig(preset);
+          ui.cfgDirty = true;
+          ui.cfgStatusMsg = "已按当前模式一键填入全部推荐模型，点击保存即生效";
+          if (ui.state) renderConfig(ui.state, true);
+          return;
+        }
+
+        if (ev.target.closest("[data-cfg-save]")) {
+          void saveRoleConfigPayload();
+          return;
+        }
+      });
+
+      document.addEventListener("change", (ev) => {
+        const sel = ev.target.closest("[data-cfg-stage]");
+        if (sel) {
+          const stageId = sel.dataset.cfgStage;
+          const val = String(sel.value || "");
+          const sep = val.indexOf(":");
+          if (stageId && sep > 0) {
+            const engine = val.slice(0, sep);
+            const model = val.slice(sep + 1);
+            const catalog = Array.isArray(ui.state?.modelCatalog) ? ui.state.modelCatalog : [];
+            const found = catalog.find((m) => m.engine === engine && m.model === model);
+            const draft = getConfigDraft(ui.state || {});
+            draft.roles = draft.roles || {};
+            draft.roles[stageId] = {
+              engine,
+              model,
+              effort: found?.effort !== undefined ? found.effort : engine === "dsh" ? "" : "high"
+            };
+            ui.cfgDirty = true;
+            ui.cfgStatusMsg = "";
+            if (ui.state) renderConfig(ui.state, true);
+          }
+          return;
+        }
+        const opt = ev.target.closest("[data-cfg-opt]");
+        if (opt) {
+          const key = opt.dataset.cfgOpt;
+          const draft = getConfigDraft(ui.state || {});
+          if (key === "lowQuotaFallback" || key === "requireConfirmEachNewColony") {
+            draft[key] = Boolean(opt.checked);
+            ui.cfgDirty = true;
+            ui.cfgStatusMsg = "";
+          }
         }
       });
 

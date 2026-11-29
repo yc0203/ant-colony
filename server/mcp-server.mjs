@@ -5,12 +5,21 @@ import path from "node:path";
 import readline from "node:readline";
 import { ColonyStore, resolveColonyDbPath, sanitizeTaskTitle } from "./store.mjs";
 import {
+  CONFIG_STAGES,
   DEFAULT_MAX_CODEX_CONCURRENCY,
   HARD_MAX_CODEX_CONCURRENCY,
+  QUOTA_REPLACE_THRESHOLDS,
+  RECOMMENDED_CHOICES_BY_MODE,
+  RECOMMENDED_PRESETS,
   ROLE_ROUTING_TABLE,
   buildArchitectInstruction,
+  buildDefaultRoleConfig,
   buildPromptRefinerInstruction,
-  loadCodexModelCatalog
+  getConfigurableModelCatalog,
+  loadCodexModelCatalog,
+  normalizeRoleConfig,
+  resolveEffectiveRoles,
+  resolveModelWithQuotaFallback
 } from "./routing.mjs";
 import {
   ColonyRunner,
@@ -152,6 +161,10 @@ function ensureColonyActive(col) {
   return col;
 }
 
+function resolveColonyRoleConfig(col) {
+  return store.getColonyRoleConfig(col.id);
+}
+
 function inferDefaultGroupKey(channel = "", role = "") {
   const ch = String(channel || "").trim().toLowerCase();
   if (ch && DEFAULT_TASK_GROUPS[ch]) return ch;
@@ -231,6 +244,47 @@ const TOOLS = [
         }
       },
       required: ["title"]
+    }
+  },
+  {
+    name: "colony_configure",
+    description:
+      "Pre-run role & model configuration gate: select mode ('performance' or 'economy'), optionally one-click apply recommended preset (applyPreset=true) or override individual stage models (roles), persist settings, and confirm the colony so Stage 1-4 tools can run.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        colonyId: { type: "string" },
+        conversationId: { type: "string", description: "Optional Conversation ID for strict per-conversation scoping." },
+        mode: {
+          type: "string",
+          enum: ["performance", "economy"],
+          description: "Colony scheduling mode: 'performance' (性能优先) or 'economy' (节省优先)."
+        },
+        applyPreset: {
+          type: "boolean",
+          description: "If true, reset all stage roles to the recommended models for the chosen mode (default false unless mode changes without roles)."
+        },
+        roles: {
+          type: "object",
+          description: "Optional per-stage model overrides keyed by stage id ('prompt-refiner', 'architect', 'coder-native', 'coder-codex', 'light-task', 'verifier-native', 'verifier-codex', 'vision-ui', 'image-gen')."
+        },
+        lowQuotaFallback: {
+          type: "boolean",
+          description: "Auto-fallback to a healthy pool when the configured model pool drops below 20% (default true)."
+        },
+        requireConfirmEachNewColony: {
+          type: "boolean",
+          description: "Require explicit confirmation before starting tasks on each new conversation's colony (default true)."
+        },
+        confirm: {
+          type: "boolean",
+          description: "Mark this colony's configuration as confirmed and unlock execution (default true)."
+        },
+        saveAsDefault: {
+          type: "boolean",
+          description: "Save this configuration as the global default for future colonies (default true)."
+        }
+      }
     }
   },
   {
@@ -496,6 +550,9 @@ async function handleToolCall(name, args = {}) {
         timeoutMs: 4000
       });
       const cliStatus = detectInstalledCliSummary({ checkHealth: Boolean(args.refresh) });
+      const roleState = col
+        ? store.getColonyRoleConfig(col.id)
+        : { confirmed: false, config: store.getGlobalRoleConfig() };
       return {
         ok: true,
         serverVersion: SERVER_INFO.version,
@@ -508,6 +565,12 @@ async function handleToolCall(name, args = {}) {
           : { activeCodex: runner.activeCodex, queuedCodex: runner.codexQueue.length, maxCodexConcurrency: DEFAULT_MAX_CODEX_CONCURRENCY },
         hardMaxCodexConcurrency: HARD_MAX_CODEX_CONCURRENCY,
         roleRouting: ROLE_ROUTING_TABLE,
+        configStages: CONFIG_STAGES,
+        recommendedPresets: RECOMMENDED_PRESETS,
+        recommendedChoicesByMode: RECOMMENDED_CHOICES_BY_MODE,
+        modelCatalog: getConfigurableModelCatalog(),
+        roleConfig: roleState.config,
+        configConfirmed: roleState.confirmed,
         codexModels: loadCodexModelCatalog(),
         dshModels: [
           {
@@ -517,10 +580,12 @@ async function handleToolCall(name, args = {}) {
           }
         ],
         nativeAntigravityModels: [
-          "gemini-4-carbon-high (Default Architect)",
-          "gemini-4-neon-high / medium (Primary Executor)",
-          "gemini-4-hydrogen-high / xhigh (Default Deep Solver / Verifier)",
-          "claude-opus-5.5 / claude-sonnet-5.5 (High-quota native fallback pool)"
+          "gemini-4-carbon-high (Performance Architect)",
+          "gemini-4-neon-high (Economy Architect & Primary Executor)",
+          "gemini-4-hydrogen-high (High-Value Verifier / Deep Solver)",
+          "gemini-4-argon-high / gemini-3.8-flash",
+          "claude-opus-5.5 / claude-sonnet-5.5 (Native Claude Pool)",
+          "image-generator (Native Image Generation)"
         ],
         quotas,
         quotaRoutingAdvice,
@@ -610,20 +675,115 @@ async function handleToolCall(name, args = {}) {
         kind: "decision",
         content: announcement
       });
+      const roleState = store.getColonyRoleConfig(col.id);
       return {
         ok: true,
         serverVersion: SERVER_INFO.version,
         colony: col,
         reusedColony,
+        configConfirmed: roleState.confirmed,
+        roleConfig: roleState.config,
+        configStages: CONFIG_STAGES,
+        recommendedPresets: RECOMMENDED_PRESETS,
+        recommendedChoicesByMode: RECOMMENDED_CHOICES_BY_MODE,
+        modelCatalog: getConfigurableModelCatalog(),
         conversationId: col.conversation_id || conversationId,
         openBoard: OPEN_BOARD_LINK,
         seq: msg.seq,
-        dbPath: store.dbPath
+        dbPath: store.dbPath,
+        ...(roleState.confirmed
+          ? {}
+          : {
+              nextAction:
+                "Role/model configuration is not confirmed yet. Present the role configuration table (性能优先 / 节省优先) or let the user save in Sidecar Board, then call colony_configure before running stages."
+            })
+      };
+    }
+
+    case "colony_configure": {
+      const col = resolveOptionalColony(args.colonyId, args.conversationId);
+      const baseCfg = col ? store.getColonyRoleConfig(col.id).config : store.getGlobalRoleConfig();
+      const targetMode =
+        args.mode !== undefined ? (String(args.mode).trim().toLowerCase() === "performance" ? "performance" : "economy") : baseCfg.mode;
+      const shouldApplyPreset = Boolean(args.applyPreset);
+      const presetBase = shouldApplyPreset ? buildDefaultRoleConfig(targetMode) : baseCfg;
+      const mergedRoles = { ...(presetBase.roles || {}) };
+      if (args.roles && typeof args.roles === "object" && !Array.isArray(args.roles)) {
+        for (const [stageId, val] of Object.entries(args.roles)) {
+          if (val && typeof val === "object") {
+            mergedRoles[stageId] = val;
+          }
+        }
+      }
+      const nextCfg = normalizeRoleConfig({
+        mode: targetMode,
+        lowQuotaFallback:
+          args.lowQuotaFallback !== undefined ? Boolean(args.lowQuotaFallback) : baseCfg.lowQuotaFallback,
+        requireConfirmEachNewColony:
+          args.requireConfirmEachNewColony !== undefined
+            ? Boolean(args.requireConfirmEachNewColony)
+            : baseCfg.requireConfirmEachNewColony,
+        configuredOnce: true,
+        updatedAt: Date.now(),
+        roles: mergedRoles
+      });
+
+      if (args.saveAsDefault !== false) {
+        store.setGlobalRoleConfig(nextCfg);
+      }
+
+      let confirmed = false;
+      let updatedColony = col;
+      let seq = null;
+      if (col) {
+        const shouldConfirm = args.confirm !== false;
+        const res = store.confirmColonyRoleConfig(col.id, nextCfg, { confirmed: shouldConfirm });
+        confirmed = Boolean(res?.confirmed);
+        updatedColony = res?.colony || col;
+        if (confirmed) {
+          const r = nextCfg.roles;
+          const summaryMsg = [
+            `[colony_configure] 已确认工蚁模型配置（模式：${nextCfg.mode === "performance" ? "性能优先" : "节省优先"}${shouldApplyPreset ? " · 一键推荐" : ""}）`,
+            `架构: ${r.architect.model} | 主力编码: ${r["coder-native"].model} + ${r["coder-codex"].model} | 轻量: ${r["light-task"].model}`,
+            `终审: ${r["verifier-native"].model} + ${r["verifier-codex"].model} | 视觉: ${r["vision-ui"].model} | 生图: ${r["image-gen"].model}`
+          ].join("\n");
+          const post = store.postMessage({
+            colonyId: col.id,
+            channel: "main",
+            sender: "coordinator",
+            senderEngine: "native",
+            senderModel: "Antigravity Coordinator",
+            recipient: "all",
+            kind: "decision",
+            content: summaryMsg
+          });
+          seq = post.seq;
+        }
+      }
+
+      const { quotas, quotaRoutingAdvice } = await getQuotasWithAdvice(store, {
+        colonyId: col?.id || null,
+        blocking: false
+      });
+
+      return {
+        ok: true,
+        colonyId: updatedColony?.id || null,
+        conversationId: updatedColony?.conversation_id || normalizeConversationId(args.conversationId),
+        configConfirmed: confirmed,
+        roleConfig: nextCfg,
+        configStages: CONFIG_STAGES,
+        modelCatalog: getConfigurableModelCatalog(),
+        quotas,
+        quotaRoutingAdvice,
+        openBoard: OPEN_BOARD_LINK,
+        ...(seq ? { seq } : {})
       };
     }
 
     case "colony_refine_prompt": {
       let col = requireColony(args.colonyId, args.conversationId);
+      resolveColonyRoleConfig(col);
       const antName = "prompt-refiner";
       const existing = store.getAnt(col.id, antName);
       if (existing && (existing.state === "working" || existing.state === "queued")) {
@@ -738,6 +898,7 @@ async function handleToolCall(name, args = {}) {
 
     case "colony_plan": {
       let col = requireColony(args.colonyId, args.conversationId);
+      const { config: roleConfig } = resolveColonyRoleConfig(col);
       const antName = "architect";
 
       const existing = store.getAnt(col.id, antName);
@@ -777,7 +938,27 @@ async function handleToolCall(name, args = {}) {
         engine === "codex"
           ? assertValidEffort(args.effort || (autoSelectedArchitect ? recArch.effort : "") || "high")
           : String(args.effort || (autoSelectedArchitect ? recArch.effort : "") || "high");
-      let substitutedArchitectFrom = "";
+      let substitutedArchitectFrom = recArch?.replaced ? recArch.replacedFrom : "";
+      let quotaReplaceReason = recArch?.replaced ? recArch.reason : "";
+
+      if (!autoSelectedArchitect && args.forceModel !== true) {
+        const fb = resolveModelWithQuotaFallback({
+          stageId: "architect",
+          engine,
+          model,
+          effort,
+          mode: roleConfig.mode,
+          quotas,
+          lowQuotaFallback: roleConfig.lowQuotaFallback
+        });
+        if (fb.replaced) {
+          engine = fb.engine;
+          model = fb.model;
+          effort = fb.effort || "high";
+          substitutedArchitectFrom = fb.replacedFrom;
+          quotaReplaceReason = fb.replaceReason;
+        }
+      }
 
       if (engine === "codex") {
         const codexStatus = detectCliStatus("codex");
@@ -831,7 +1012,7 @@ async function handleToolCall(name, args = {}) {
           groupTitle: taskGroup.groupTitle,
           groupDesc: taskGroup.groupDesc
         });
-        const prompt = buildArchitectInstruction(specText, quotaRoutingAdvice?.summary || "");
+        const prompt = buildArchitectInstruction(specText, quotaRoutingAdvice?.summary || "", roleConfig);
         const briefPost = store.postMessage({
           colonyId: col.id,
           channel: "plan",
@@ -852,7 +1033,8 @@ async function handleToolCall(name, args = {}) {
           model,
           effort,
           autoSelectedArchitect,
-          architectReason: autoSelectedArchitect ? recArch.reason || "" : "explicitly specified by caller",
+          architectReason: quotaReplaceReason || (autoSelectedArchitect ? recArch.reason || "" : "explicitly specified by caller"),
+          ...(substitutedArchitectFrom ? { substitutedFrom: substitutedArchitectFrom, replaceReason: quotaReplaceReason } : {}),
           briefSeq: briefPost.seq,
           task,
           progress: store.getProgress(col.id),
@@ -888,7 +1070,7 @@ async function handleToolCall(name, args = {}) {
         groupDesc: taskGroup.groupDesc
       });
 
-      const prompt = buildArchitectInstruction(specText, quotaRoutingAdvice?.summary || "");
+      const prompt = buildArchitectInstruction(specText, quotaRoutingAdvice?.summary || "", roleConfig);
       const waitSync = args.wait === true;
       const runPromise = runner.runAntTurn({
         colonyId: col.id,
@@ -939,6 +1121,7 @@ async function handleToolCall(name, args = {}) {
 
     case "colony_spawn": {
       let col = requireColony(args.colonyId, args.conversationId);
+      const { config: roleConfig } = resolveColonyRoleConfig(col);
       const antName = String(args.name || "").trim().toLowerCase();
       if (!/^[a-z0-9][a-z0-9_-]{0,31}$/.test(antName)) {
         throw new Error("Ant name must be lowercase alphanumeric/hyphen/underscore (1-32 chars).");
@@ -993,8 +1176,30 @@ async function handleToolCall(name, args = {}) {
       }
 
       const sandbox = args.engine === "dsh" && !substitutedFrom ? "read-only" : validatedSandbox;
+      let quotaReplaceReason = "";
+      if (effectiveEngine !== "dsh" && roleConfig.lowQuotaFallback !== false && args.forceModel !== true) {
+        const { quotas: spawnQuotas } = await getQuotasWithAdvice(store, {
+          colonyId: col.id,
+          blocking: false
+        });
+        const fb = resolveModelWithQuotaFallback({
+          role: args.role,
+          engine: effectiveEngine,
+          model: effectiveModel,
+          effort: args.effort || "high",
+          mode: roleConfig.mode,
+          quotas: spawnQuotas,
+          lowQuotaFallback: roleConfig.lowQuotaFallback
+        });
+        if (fb.replaced) {
+          effectiveEngine = fb.engine;
+          effectiveModel = fb.model;
+          substitutedFrom = substitutedFrom || fb.replacedFrom;
+          quotaReplaceReason = fb.replaceReason;
+        }
+      }
       const model = effectiveModel;
-      const effort = effectiveEngine === "codex" ? assertValidEffort(args.effort || "") : String(args.effort || "");
+      const effort = effectiveEngine === "codex" ? assertValidEffort(args.effort || "high") : String(args.effort || "high");
       const taskId = String(args.taskId || `task-${antName}`).trim();
       const taskTitle = deriveTaskTitle(args.taskTitle, args.brief, antName);
       const taskGroup = resolveTaskGroup({
@@ -1382,6 +1587,7 @@ async function handleToolCall(name, args = {}) {
 
     case "colony_status": {
       const col = requireColony(args.colonyId, args.conversationId);
+      const roleState = store.getColonyRoleConfig(col.id);
       const { quotas, quotaRoutingAdvice } = await getQuotasWithAdvice(store, {
         colonyId: col.id,
         blocking: Boolean(args.refresh),
@@ -1392,6 +1598,8 @@ async function handleToolCall(name, args = {}) {
         ok: true,
         serverVersion: SERVER_INFO.version,
         colony: col,
+        configConfirmed: roleState.confirmed,
+        roleConfig: roleState.config,
         head: store.getLatestSeq(col.id),
         slots: runner.getSlotStats(col.id),
         progress: store.getProgress(col.id),

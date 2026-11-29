@@ -44,15 +44,19 @@ description: >-
    - 唯一职责是在阶段 1 通过 `colony_refine_prompt` 将用户原始自然语言改写为结构化任务书，供方案建立者使用（服务端启用 `--json` 自动计量真实 Token）。
    - 严禁通过 `colony_spawn(..., engine: "dsh")` 分配任何写代码、改文件或代码审查任务，也严禁将其切换为其他模型（MCP 服务端会直接报错拦截）。
    - **DSH / Codex 缺失不报错，存在但不可用才报错**：调用 `colony_models` 查看 `cliStatus`。若本机未安装 `dsh` 或 `codex` CLI，**严禁报错阻断**——`colony_refine_prompt`、`colony_plan` 与 `colony_spawn` 会自动无缝由 Antigravity 原生模型（Gemini / Claude）替代；仅当检测到可执行文件存在但无法正常运行时，才显式报错提示修复。
-5. **按实时额度动态选方案规划模型（非写死 Carbon），严禁默认启用昂贵的 `gpt-6.2-astra`**
-   - 阶段 2（Architect）不再写死单一模型：`colony_plan` 在省略 `engine`/`model` 时自动依据实时额度 `quotaRoutingAdvice.preferredArchitect` 选模——Gemini 池充裕时优先 **Antigravity 原生 `gemini-4-carbon-high`**；若 Gemini 池紧张、受多日周窗限制或显著低于高余量池（差值 `≥ 20%`），自动切换至 **Claude 池（`claude-opus-5.5`）** 或 **Codex `gpt-6.2-sol` (`effort: "high"`, `wait: false`)**，且始终尊重显式传入的 `engine`/`model` 覆盖。
-   - **兼顾周额度与单窗保守权重**：Antigravity LS RPC 当前仅公开 5h 单周期窗口（未提供独立 7d 周额度），调度器会自动识别多日重置窗口并适度保守配权，避免盲目透支未公开的周额度。
-   - **严禁在任何默认阶段或自动升档中使用昂贵的 `gpt-6.2-astra`**；仅在用户**明确点名**要求使用 `gpt-6.2-astra` 时才显式启用。
-   - 架构方案必须拆分**文件边界互不冲突**的子任务（严禁两只工蚁同时修改同一文件），并按子任务属性与三家实时额度显式分配执行引擎、模型与沙盒权限。
-6. **按任务属性与性价比精准选模执行**
-   - **常规主力编码与模块实现**：偏向 **Antigravity 原生 `Gemini 4 Neon`**（`gemini-4-neon-high` / `medium`，走原生子代理或 `/swarm`）与 **`Codex gpt-6.2-sol`**（`effort: "medium"`，500k 上下文，CLI 工蚁）。
-   - **疑难算法 / 复杂重构 / 深度排错 / 独立只读审查**：默认优先 **Antigravity 原生 `Gemini 4 Hydrogen`**（`gemini-4-hydrogen-high`），Codex 备选 **`gpt-6.2-sol` (`effort: "high"`)**。
-   - **视觉核对 / 截图排错 / UI 布局排查**：使用 **`Codex gpt-6.1-terra` (`effort: "medium"`)**。
+5. **任务前呈现工蚁模型配置表 + 低额度强制自动替换（不写死卡死）**
+   - **配置推荐与软引导**：每次新对话首次启动 `/ant-colony` 时，在派发阶段 1~4 前先向用户呈现配置表（区分 `🚀 性能优先` 与 `💰 节省优先`，推荐模型标 `[推荐]`，附实时 `5h` / `周` 额度及看板链接），询问是否一键按推荐配置或微调模型；**不写死卡死**，支持随时改选模型，且在低额度时必须自动替换。
+   - **强制额度替换红线**：只要任意模型所属池出现 **周额度 `< 5%` OR 5 小时额度 `< 15%`**（且 `lowQuotaFallback` 未关闭），`colony_plan` 与 `colony_spawn` 必须自动将其替换为健康的备选池模型（保持 `high` 档位），严禁死盯着快耗尽的池继续派活。
+   - **默认全员 `high` 档位 & 推荐矩阵**：
+     - **🚀 性能优先 (`performance`)**：润色 `deepseek-flash [推荐]` · 架构 `gemini-4-carbon-high [推荐]` · 主力编码 `gemini-4-neon-high [推荐] + gpt-6.2-sol (high) [推荐]` · 轻量杂活 `gemini-4-neon-high / gpt-6.2-sol (high) [推荐]` · 终审/攻坚 `gemini-4-hydrogen-high / claude-opus-5.5 [推荐]` · 视觉 `gpt-6.1-terra (high) [推荐]` · 生图 `image-generator [推荐]`。
+     - **💰 节省优先 (`economy`)**：润色 `deepseek-flash [推荐]` · 架构 `gemini-4-neon-high [推荐]` · 主力编码 `gemini-4-neon-high [推荐] + gpt-6.2-sol (high) [推荐]` · 轻量杂活 `gpt-6.2-sol (high) [推荐]` · 终审 `gemini-4-hydrogen-high [推荐] + gpt-6.1-sol (high) [推荐]` · 视觉 `gpt-6.1-terra (high) [推荐]` · 生图 `image-generator [推荐]`。
+   - **严禁在任何默认阶段或自动升档中使用昂贵的 `gpt-6.2-astra`**；仅在用户**明确点名**或配置表手动选用时才启用。
+   - 架构方案必须拆分**文件边界互不冲突**的子任务（严禁两只工蚁同时修改同一文件），并优先采用配置表推荐 + `effectiveRoles`（命中 `周 < 5%` 或 `5h < 15%` 自动替补后的实际模型）。
+6. **按任务属性与配置表精准选模执行**
+   - **常规主力编码与模块实现**：按配置表使用 **Antigravity 原生 `Gemini 4 Neon (high)`** 与 **`Codex gpt-6.2-sol` (`effort: "high"`)**。
+   - **疑难算法 / 复杂重构 / 独立只读审查**：按配置表使用 **Antigravity 原生 `Gemini 4 Hydrogen (high)`**（或 `claude-opus-5.5`）与 **`Codex gpt-6.1-sol / gpt-6.2-sol` (`effort: "high"`)**。
+   - **视觉核对 / 截图排错 / UI 布局排查**：**`Codex gpt-6.1-terra` (`effort: "high"`)**。
+   - **生图 / 改图需求**：必须交由 Antigravity 原生 **`image-generator`**（文本模型不支持原生生图）。
 7. **额度感知动态分配（「额度多的多承担」）**
    - 派活前先调用 `colony_models` 或 `colony_status` 查看三家实时额度（`quotas`，默认 **300s (5 分钟)** TTL 缓存，传 `refresh: true` 强刷）、`codexConcurrency`、`serverVersion` 与服务端计算出的 `quotaRoutingAdvice`（含 `preferredPool`、`preferredArchitect`、`primarySplitPct`、`recommendedCodexConcurrency`）：
      - **Antigravity**：Gemini 池与 Claude 池精确剩余 `%` 及重置时间（`resetAt`），原生并发无上限（`∞`）。
@@ -62,7 +66,7 @@ description: >-
      - **`≥ 60%`（充裕 `abundant`）**：优先承接更多并行子任务（按 `primarySplitPct` 让余量更高的引擎拿更多切片）。
      - **`25% ~ 59%`（适中 `moderate`）**：正常分担，Codex 并发收束至 `2` 路。
      - **`< 25%`（紧张 `tight`）**：**自动降载分流**——Codex `< 25%` 时并发降至 `1` 路（`0%` 时暂停派发）并将独立子任务分流给 Antigravity 高余量池；Gemini `< 25%` 时减少 Gemini 并发，原生规划/执行优先切换至高余量 Claude 池（`claude-opus-5.5` / `claude-sonnet-5.5`）或转交 Codex `gpt-6.2-sol`。
-8. **完整复用 12 个类蜂群 MCP 工具 + 上下文物理隔离 + 零轮询防挂起**
+8. **完整复用 13 个类蜂群 MCP 工具 + 上下文物理隔离 + 零轮询防挂起**
    - 全程通过 12 个 MCP 工具统一建群、派工、唤醒复用、换模、等待与收尾；原生工蚁完工必须通过 `colony_post(..., kind: "done", markAntState: "done")` 落盘结果（可选传 `durationMs`/`totalTokens`/`sessionId`；未传 `durationMs` 时服务端自动按 `updated_at` 计算耗时），同时推进 `N/M` 进度并立即通知 `colony_wait`。
    - 严禁绕过看板私下盲调 CLI，严禁用循环轮询替代 `colony_wait`；`colony_wait` 默认单次等待 `120s`（安全避开 180s MCP RPC 超时，`timedOut: true` 时可继续调用续等），并在省略 `targetAnt` 时仅等待忙态 CLI 工蚁（`codex`/`dsh`），不会被原生工蚁拖至超时。CLI 工蚁的 `timeoutSec` 为**活跃空闲看门狗（idle timeout，默认 300s，可设 15..3600s）**：一旦连上并持续输出 JSONL 事件，每次输出都会自动续期看门狗（最高自动延展至 `max(3x, 1800s)` / `3600s`），且流式首见 `session_id` 即刻持久化，大任务不再被固定壁钟强杀。
    - 每只 CLI 工蚁运行在独立进程与私有上下文中，**严禁将整条看板历史粘贴进工蚁提示词**；派发/续跑仅通过 `contextRefs: ["#seq"]` 精准注入前置编号；协调者读板**必须先调 `colony_board(compact: true)` 扫摘要**，仅对需核查细节的编号再调 `colony_board(seqs: [n])` 拉全文。
@@ -99,9 +103,12 @@ description: >-
 ### 触发门槛与路径分流（先确认是否显式要求蚁群）
 
 - **未请求蚁群**：绝不自动调用 `colony_init`，直接正常响应用户即可。
-- **同对话后续迭代 / 轻量快路径**：
-  - 若当前对话已有蚁群：调用 `colony_init(title, conversationId)`（省略 `colonyId`）自动复用并重新激活同一蚁群（`reusedColony: true`），**先查 `colony_status` 优先用 `colony_send` 唤醒相近领域的休眠工蚁吃满 Prompt Cache**，跳过不必要的阶段 1–2。
-  - 若是首次小型任务或单点交叉审查：`colony_init(..., conversationId)` 后直接派发所需工蚁。
+- **同对话后续每一次输入新任务 / 新需求**：
+  - 调用 `colony_init(title, conversationId)` 自动复用本对话唯一蚁群（`reusedColony: true`）。
+  - **重要铁律：只要用户在对话框输入了新的任务或需求（不只是第一次！），都必须先执行阶段 1（DeepSeek Flash `colony_refine_prompt`）进行结构化分析与润色**（仅用户回复“确认/按推荐来”这类纯确认词时除外）。
+  - DeepSeek 润色产出 `#seq_spec` 后，**先回到协调器（Coordinator）做 1 步分诊把关**（检查是否有【待确认项】、是否需改架构）：
+    - 若需拆解新模块/改架构 → 协调器直接把 `#seq_spec`（`contextRefs: ["#seq_spec"]`）交给下一步的 **方案制订者（`colony_plan`）**，不复述废话；
+    - 若明确属于上一轮模块的小范围续修 → 协调器查 `colony_status` 后直接带着 `contextRefs: ["#seq_spec"]` 用 `colony_send` 唤醒休眠工蚁执行。
 - **标准四阶段路径**（多模块开发、架构重构、并行实现与交叉验收）：按以下 4 阶段执行。
 
 ### 阶段 0：探池查额度与单对话累积初始化
@@ -112,10 +119,15 @@ description: >-
    - 记录返回的 `colony.id`、消息 `seq` 与一键打开看板的 `openBoard` 链接。
 3. 若 `reusedColony: true`，立即调一次 `colony_status(colonyId, conversationId)` 掌握已有休眠工蚁名册，为后续复用吃满 Prompt Cache 做好准备。
 
-### 阶段 1：提示词润色（DeepSeek Flash 专属）
-- 调用 `colony_refine_prompt`：传入 `colonyId`、`conversationId`、`rawPrompt`（用户原话）、简短 `projectHint`（工作区/技术栈提示）与可选极简单行 **`taskTitle`**（默认 `"润色需求并生成结构化任务书"`），自动归入 `plan` 任务组。
-- 产出结构化中文任务书（≤450 字）并自动入板至 `plan` 频道（完工后置为 `done`），记录编号 `#seq_spec`。
-- 若任务书中出现阻塞级【待确认项】，先简短向用户确认再进入阶段 2；若 `quotas.dsh.status === "quota_exceeded"` 或本机未安装 DSH CLI，由主控直接完成结构化整理并 `colony_post` 入板。
+### 阶段 0.5：任务前工蚁模型配置表（推荐优先 + 灵活替换）
+- 若 `colony_init` 或 `colony_status` 返回 `configConfirmed: false`：
+  1. 先向用户展示当前配置表（包含 `🚀 性能优先` 与 `💰 节省优先`、各环节对应模型且推荐项标 `[推荐]`、三家实时 `5h` / `周` 额度 `%` 以及 `openBoard`「模型配置 Config」标签页入口），询问用户是否一键按推荐配置或微调某行模型。
+  2. 收到用户确认后，调用 `colony_configure(colonyId, conversationId, mode?, applyPreset?, roles?, confirm: true)` 落盘；若用户已在 Sidecar 看板保存确认过（`configConfirmed: true`），直接播报 1 行当前生效配置进入阶段 1。
+  3. **不写死任何模型**：执行过程中若任意池触及 **周额度 `< 5%` 或 `5h` 额度 `< 15%`**，自动切换为健康的备选池模型（`effectiveRoles`）。
+
+### 阶段 1：提示词润色（DeepSeek Flash 专属 · 每次新输入均执行）
+- **触发范围**：不仅仅是第一次任务——**同对话每一次用户在对话框输入新的任务或需求**，都应先调用 `colony_refine_prompt` 交给 **DeepSeek Flash** 分析润色（后续轮次可传独立 `taskId` 如 `task-refine-2` 留痕）。
+- **润色后流转**：DeepSeek 产出结构化任务书 `#seq_spec` 后，**先回到协调器把关分诊**（若有阻塞性【待确认项】先问用户）；无歧义则通过 `contextRefs: ["#seq_spec"]` **直接交给下一步的方案制订者（`colony_plan`）**（仅局部单点返修时由协调器带 `#seq_spec` 直接 `colony_send` 唤醒已有工蚁）。
 
 ### 阶段 2：架构方案与额度感知配模（Architect，默认 Gemini 4 Carbon）
 - **默认路径（Antigravity 原生 `gemini-4-carbon-high`）**：
@@ -133,9 +145,9 @@ description: >-
 2. **异步批量派发新 Codex CLI 工蚁（仅限新领域或并发互斥切片）**：
    - 对每项新 Codex 子任务调用 `colony_spawn`，设 `colonyId`、`conversationId`、`wait: false`、`channel: "code"`、`contextRefs: ["#seq_plan"]`。
    - **必传极简单行 `taskTitle`**（≤24 中文字 / ≤8 英文词，严禁写 `"你是..."` 角色模板），并可传自定义 `groupId` / `groupTitle` / `groupDesc`（省略则自动归入 `code` 分组「并行研发与执行」）；完整角色说明与文件边界写在 `brief` 中。
-   - 常规写码：`engine: "codex"`, `model: "gpt-6.2-sol"`, `effort: "medium"`, **`sandbox: "workspace-write"`**（务必显式传入，MCP 默认是 `read-only`）。
+   - 常规写码：按配置表选定模型（默认 `engine: "codex"`, `model: "gpt-6.2-sol"`, `effort: "high"`, **`sandbox: "workspace-write"`**，务必显式传入，MCP 默认是 `read-only`）。
    - 多只 Codex 工蚁同仓并发改代码时，设置 `worktree: true` 物理隔离。
-   - 视觉/UI 排查：`engine: "codex"`, `model: "gpt-6.1-terra"`, `effort: "medium"`, `sandbox: "read-only"`。
+   - 视觉/UI 排查：`engine: "codex"`, `model: "gpt-6.1-terra"`, `effort: "high"`, `sandbox: "read-only"`。
 3. **立即并行启动/唤醒 Antigravity 原生工蚁（Gemini 4 Neon / Hydrogen）**：
    - 新切片调用 `colony_spawn(colonyId, conversationId, name: "...", role: "coder-neon", engine: "native", model: "gemini-4-neon-high", sandbox: "workspace-write", channel: "code", taskTitle: "<极简单行任务摘要>", brief: "<详细分工与边界>", contextRefs: ["#seq_plan"])` 在看板登记（同领域续跑则用 `colony_send`）。
    - 立即在同一轮拉起/续聊 Antigravity 原生子代理（或 `/swarm`）执行该切片（复杂算法/深度排错用 `gemini-4-hydrogen-high`；Gemini `<25%` 时优先切 Claude 池），与后台 Codex 进程真并行。
@@ -149,19 +161,20 @@ description: >-
 ### 阶段 4：独立只读交叉审查与收尾
 1. 派发独立 `verifier`（或复用本对话已休眠的 `verifier`，保持只读 `sandbox: "read-only"`, `channel: "verify"`, 传 `taskTitle: "交叉审查改动与回归测试"`，默认归入 `verify` 分组「质量核验与交付」）：
    - **默认原生审查**：`colony_spawn` / `colony_send` → `gemini-4-hydrogen-high` 只读审查完成后 `colony_post(kind: "review", markAntState: "done")`。
-   - **Codex 交叉审查**：`colony_spawn` / `colony_send` → `codex:gpt-6.2-sol` (`effort: "high"`, `sandbox: "read-only"`, `wait: false`)。
+   - **Codex 交叉审查**：按配置表选定模型（节省优先推荐 `gpt-6.1-sol`，性能优先推荐 `gpt-6.2-sol`，均设 `effort: "high"`, `sandbox: "read-only"`, `wait: false`）。
 2. 发现问题时，通过 `colony_send` 将审查条目编号（`contextRefs: ["#seq_review"]`）精准发回**原执行蚁**修复（保留热缓存，若原工蚁此前是只读态则同步传 `sandbox: "workspace-write"`），严禁让审查蚁直接修改作者文件。
 3. 对超时失控或不再需要的工蚁，调用 `colony_kill(colonyId, name)` 终止进程（或从 Codex 队列中摘除）并释放资源。
 4. 全部验证通过且子任务均已 `done` 后，调用 `colony_post(colonyId, conversationId, sender: "coordinator", recipient: "all", kind: "done", content: "<最终交付总结>")`——服务端自动将蚁群状态标记为 `done`（金色蚁后常亮待命，工蚁休眠置灰；同一对话后续继续提需求时，随时可 `colony_init(conversationId)` / `colony_send` 无损唤醒回 `active` 并持续累积），随后向用户呈现简明交付报告。
 
 ---
 
-## 四、12 个 MCP 工具参数速查（v1.3）
+## 四、13 个 MCP 工具参数速查（v1.3+）
 
-| 工具名 | 必填参数 | 常用可选参数与 v1.3 行为说明 |
+| 工具名 | 必填参数 | 常用可选参数与行为说明 |
 |---|---|---|
-| `colony_models` | 无 | `colonyId`, `conversationId`, `refresh` (`boolean`, 强制刷新 **300s (5 分钟)** 额度缓存) — 返回 **`serverVersion`**、模型目录、三家实时 `quotas`、`quotaRoutingAdvice`、当前对话蚁群 `progress`/`tasks` 及 **`codexConcurrency`** |
-| `colony_init` | `title` *(实操必传 `conversationId`)* | **`conversationId`** (**必传当前 `<user_information>` 的 `Conversation ID`**，省略 `colonyId` 时自动**复用并重新激活本对话唯一蚁群** `done -> active` 并返回 `reusedColony: true`；首次建群生成 `conv-<id前缀>` 并返回 `reusedColony: false`), `colonyId`, `goal` (一句话目标), `cwd` (校验必须为已存在目录), `maxCodexConcurrency` (`1..4`, 默认 `3`)；返回 `conversationId` 与 `openBoard` 快捷链接 |
+| `colony_models` | 无 | `colonyId`, `conversationId`, `refresh` (`boolean`, 强制刷新 **300s (5 分钟)** 额度缓存) — 返回 **`serverVersion`**、全量模型目录 `modelCatalog`、配置表 `roleConfig` / `configConfirmed` / `recommendedPresets`、三家实时 `quotas`、`quotaRoutingAdvice`、当前对话蚁群 `progress`/`tasks` 及 **`codexConcurrency`** |
+| `colony_init` | `title` *(实操必传 `conversationId`)* | **`conversationId`** (**必传当前 `<user_information>` 的 `Conversation ID`**，省略 `colonyId` 时自动**复用并重新激活本对话唯一蚁群** `done -> active` 并返回 `reusedColony: true`；首次建群生成 `conv-<id前缀>` 并返回 `reusedColony: false`), `colonyId`, `goal` (一句话目标), `cwd` (校验必须为已存在目录), `maxCodexConcurrency` (`1..4`, 默认 `3`)；返回 `conversationId`、`configConfirmed`、`roleConfig` 与 `openBoard` 快捷链接 |
+| `colony_configure` | 无 | `colonyId`, `conversationId`, `mode` (`performance\|economy`), `applyPreset` (`boolean`, 一键填入当前模式全部推荐模型), `roles` (按环节覆盖模型映射), `lowQuotaFallback` (`boolean`, `<20%` 自动替补), `requireConfirmEachNewColony` (`boolean`), `confirm` (`boolean`, 默认 `true` 解锁阶段 1~4), `saveAsDefault` (`boolean`, 默认 `true`) — **任务前模型配置硬门禁解锁工具** |
 | `colony_refine_prompt` | `rawPrompt` | `colonyId`, `conversationId`, `projectHint`, **`taskTitle`** (`≤24 中文字`, 默认 `"润色需求并生成结构化任务书"`), `groupId`, `groupTitle`, `groupDesc`, `timeoutSec` (`15..180`, 默认 `90`)；锁定 `deepseek-flash` 只读 + `--json` 真实 Token 计量；若原蚁群为 `done` 自动激活回 `active` |
 | `colony_plan` | 无（`spec`/`contextRefs`/`goal` 至少有一项） | `colonyId`, `conversationId`, `engine` (`native\|codex`, **省略时按实时额度自动从 `preferredArchitect` 选模**), `spec`, `contextRefs`, `model` (省略时按额度动态选择 `gemini-4-carbon-high` / `claude-opus-5.5` / `gpt-6.2-sol`), `effort` (默认 `high`), **`taskTitle`** (极简单行), `groupId`/`groupTitle`/`groupDesc` (默认 `plan` 组), `cwd` (校验不越出蚁群根 `cwd`), `wait` (**Codex 默认 `false` 防 180s 超时**), `timeoutSec` (`30..600`)；自动激活 `done -> active` |
 | `colony_spawn` | `name`, `role`, `engine`, `model`, `brief` | `colonyId`, `conversationId`, `effort`, `sandbox` (`read-only\|workspace-write`, **严格枚举校验，MCP 默认 `read-only`，改码须显式传 `workspace-write`**), `worktree` (`boolean`), `cwd` (校验不越出蚁群根 `cwd`), `channel` (默认 `main`；仅实际派工到 `main` 时才建 `#main` 巢室), `taskId`, **`taskTitle`** (**极简单行 ≤24 中文字 / ≤8 英文词，严禁角色提示词**), `groupId`/`groupTitle`/`groupDesc`, `contextRefs`, `wait` (默认 `false`), `timeoutSec` (`15..3600`, 默认 `300`，连上并持续流式输出时每次事件自动续期最高 `1800s/3600s`); 存在同引擎/同角色休眠工蚁时返回 **`reuseCandidates`** 与 **`reuseHint`** 提醒复用；自动激活 `done -> active`；同名忙态拒绝；DSH 强限 `prompt-refiner`+`deepseek-flash` |

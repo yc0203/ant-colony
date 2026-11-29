@@ -6,6 +6,203 @@ import path from "node:path";
 export const DEFAULT_MAX_CODEX_CONCURRENCY = 3;
 export const HARD_MAX_CODEX_CONCURRENCY = 4;
 
+export const ROLE_CONFIG_MODES = Object.freeze(["performance", "economy"]);
+export const DEFAULT_ROLE_CONFIG_MODE = "economy";
+
+export const CONFIG_STAGES = Object.freeze([
+  {
+    id: "prompt-refiner",
+    label: "提示词润色",
+    desc: "改写原始需求、提炼文档结构（只读）",
+    defaultEngine: "dsh"
+  },
+  {
+    id: "architect",
+    label: "架构与方案规划",
+    desc: "拆解模块边界、制定并行执行方案（只读）",
+    defaultEngine: "native"
+  },
+  {
+    id: "coder-native",
+    label: "主力编码 (原生)",
+    desc: "Antigravity 原生子代理 / 蜂群主力开发",
+    defaultEngine: "native"
+  },
+  {
+    id: "coder-codex",
+    label: "主力编码 (Codex)",
+    desc: "Codex CLI 高并发主力开发与实现",
+    defaultEngine: "codex"
+  },
+  {
+    id: "light-task",
+    label: "轻量杂活",
+    desc: "单测补全、工具脚本、文档与简单清理",
+    defaultEngine: "codex"
+  },
+  {
+    id: "verifier-native",
+    label: "攻坚 / 终审 (原生)",
+    desc: "疑难排查、复杂重构与独立只读代码终审",
+    defaultEngine: "native"
+  },
+  {
+    id: "verifier-codex",
+    label: "交叉终审 (Codex)",
+    desc: "跨引擎独立交叉审查 diff 与测试验收",
+    defaultEngine: "codex"
+  },
+  {
+    id: "vision-ui",
+    label: "视觉 UI 排查",
+    desc: "截图核对、页面布局与视觉样式排错",
+    defaultEngine: "codex"
+  },
+  {
+    id: "image-gen",
+    label: "生图 / 改图需求",
+    desc: "生成配图、海报或局部图像编辑（原生专属）",
+    defaultEngine: "native"
+  }
+]);
+
+export const NATIVE_MODEL_CATALOG = Object.freeze([
+  {
+    engine: "native",
+    model: "gemini-4-carbon-high",
+    effort: "high",
+    label: "Gemini 4 Carbon (high)",
+    note: "最强长程架构/审计（较慢/高耗）",
+    pool: "gemini"
+  },
+  {
+    engine: "native",
+    model: "gemini-4-neon-high",
+    effort: "high",
+    label: "Gemini 4 Neon (high)",
+    note: "生产级主力编码/架构均衡首选",
+    pool: "gemini"
+  },
+  {
+    engine: "native",
+    model: "gemini-4-hydrogen-high",
+    effort: "high",
+    label: "Gemini 4 Hydrogen (high)",
+    note: "高性价比/快速编码与终审",
+    pool: "gemini"
+  },
+  {
+    engine: "native",
+    model: "gemini-4-argon-high",
+    effort: "high",
+    label: "Gemini 4 Argon (high)",
+    note: "快速事实检索与精准短推理",
+    pool: "gemini"
+  },
+  {
+    engine: "native",
+    model: "gemini-3.8-flash",
+    effort: "",
+    label: "Gemini 3.8 Flash",
+    note: "极速轻量文本与格式整理",
+    pool: "gemini"
+  },
+  {
+    engine: "native",
+    model: "claude-opus-5.5",
+    effort: "high",
+    label: "Claude Opus 5.5 (high)",
+    note: "旗舰级大型迁移/深度终审（高耗）",
+    pool: "claude"
+  },
+  {
+    engine: "native",
+    model: "claude-sonnet-5.5",
+    effort: "high",
+    label: "Claude Sonnet 5.5 (high)",
+    note: "Agentic 编码与 UI 结构感强",
+    pool: "claude"
+  },
+  {
+    engine: "native",
+    model: "image-generator",
+    effort: "",
+    label: "原生 image-generator",
+    note: "唯一原生生图/改图通道",
+    pool: "gemini"
+  }
+]);
+
+export const CODEX_FALLBACK_CATALOG = Object.freeze([
+  { slug: "gpt-6.2-sol", displayName: "GPT-6.2-Sol", contextWindow: 500000, defaultEffort: "high", efforts: ["low", "medium", "high", "xhigh", "max", "ultra"] },
+  { slug: "gpt-6.1-sol", displayName: "GPT-6.1-Sol", contextWindow: 500000, defaultEffort: "high", efforts: ["low", "medium", "high", "xhigh", "max", "ultra"] },
+  { slug: "gpt-6.1-terra", displayName: "GPT-6.1-Terra", contextWindow: 500000, defaultEffort: "high", efforts: ["low", "medium", "high", "xhigh", "max", "ultra"] },
+  { slug: "gpt-6.2-astra", displayName: "GPT-6.2-Astra", contextWindow: 272000, defaultEffort: "high", efforts: ["low", "medium", "high", "xhigh", "max", "ultra"] },
+  { slug: "gpt-6-astra", displayName: "GPT-6-Astra", contextWindow: 272000, defaultEffort: "high", efforts: ["low", "medium", "high", "xhigh", "max", "ultra"] },
+  { slug: "gpt-6-sol", displayName: "GPT-6-Sol", contextWindow: 272000, defaultEffort: "high", efforts: ["low", "medium", "high", "xhigh", "max"] },
+  { slug: "gpt-6-luna", displayName: "GPT-6-Luna", contextWindow: 272000, defaultEffort: "high", efforts: ["low", "medium", "high", "xhigh", "max"] }
+]);
+
+const CODEX_MODEL_NOTES = Object.freeze({
+  "gpt-6.2-sol": "Codex 主力编码/高性价比首选",
+  "gpt-6.1-sol": "稳健编码/交叉终审推荐",
+  "gpt-6.1-terra": "视觉 UI 排查与文字专精",
+  "gpt-6.2-astra": "Codex 顶配旗舰（极贵慎选）",
+  "gpt-6-astra": "6 代旗舰（高耗）",
+  "gpt-6-sol": "272K 标准编码",
+  "gpt-6-luna": "Codex 轻量档位"
+});
+
+export const RECOMMENDED_PRESETS = Object.freeze({
+  economy: Object.freeze({
+    "prompt-refiner": Object.freeze({ engine: "dsh", model: "deepseek-flash", effort: "" }),
+    architect: Object.freeze({ engine: "native", model: "gemini-4-neon-high", effort: "high" }),
+    "coder-native": Object.freeze({ engine: "native", model: "gemini-4-neon-high", effort: "high" }),
+    "coder-codex": Object.freeze({ engine: "codex", model: "gpt-6.2-sol", effort: "high" }),
+    "light-task": Object.freeze({ engine: "codex", model: "gpt-6.2-sol", effort: "high" }),
+    "verifier-native": Object.freeze({ engine: "native", model: "gemini-4-hydrogen-high", effort: "high" }),
+    "verifier-codex": Object.freeze({ engine: "codex", model: "gpt-6.1-sol", effort: "high" }),
+    "vision-ui": Object.freeze({ engine: "codex", model: "gpt-6.1-terra", effort: "high" }),
+    "image-gen": Object.freeze({ engine: "native", model: "image-generator", effort: "" })
+  }),
+  performance: Object.freeze({
+    "prompt-refiner": Object.freeze({ engine: "dsh", model: "deepseek-flash", effort: "" }),
+    architect: Object.freeze({ engine: "native", model: "gemini-4-carbon-high", effort: "high" }),
+    "coder-native": Object.freeze({ engine: "native", model: "gemini-4-neon-high", effort: "high" }),
+    "coder-codex": Object.freeze({ engine: "codex", model: "gpt-6.2-sol", effort: "high" }),
+    "light-task": Object.freeze({ engine: "native", model: "gemini-4-neon-high", effort: "high" }),
+    "verifier-native": Object.freeze({ engine: "native", model: "gemini-4-hydrogen-high", effort: "high" }),
+    "verifier-codex": Object.freeze({ engine: "codex", model: "gpt-6.2-sol", effort: "high" }),
+    "vision-ui": Object.freeze({ engine: "codex", model: "gpt-6.1-terra", effort: "high" }),
+    "image-gen": Object.freeze({ engine: "native", model: "image-generator", effort: "" })
+  })
+});
+
+export const RECOMMENDED_CHOICES_BY_MODE = Object.freeze({
+  economy: Object.freeze({
+    "prompt-refiner": ["dsh:deepseek-flash"],
+    architect: ["native:gemini-4-neon-high"],
+    "coder-native": ["native:gemini-4-neon-high"],
+    "coder-codex": ["codex:gpt-6.2-sol"],
+    "light-task": ["codex:gpt-6.2-sol"],
+    "verifier-native": ["native:gemini-4-hydrogen-high"],
+    "verifier-codex": ["codex:gpt-6.1-sol"],
+    "vision-ui": ["codex:gpt-6.1-terra"],
+    "image-gen": ["native:image-generator"]
+  }),
+  performance: Object.freeze({
+    "prompt-refiner": ["dsh:deepseek-flash"],
+    architect: ["native:gemini-4-carbon-high", "native:claude-opus-5.5"],
+    "coder-native": ["native:gemini-4-neon-high"],
+    "coder-codex": ["codex:gpt-6.2-sol"],
+    "light-task": ["native:gemini-4-neon-high", "codex:gpt-6.2-sol"],
+    "verifier-native": ["native:gemini-4-hydrogen-high", "native:claude-opus-5.5"],
+    "verifier-codex": ["codex:gpt-6.2-sol", "codex:gpt-6.1-sol"],
+    "vision-ui": ["codex:gpt-6.1-terra"],
+    "image-gen": ["native:image-generator"]
+  })
+});
+
 export const ROLE_ROUTING_TABLE = Object.freeze({
   "prompt-refiner": {
     label: "提示词润色蚁 (Prompt Refiner)",
@@ -26,16 +223,16 @@ export const ROLE_ROUTING_TABLE = Object.freeze({
     codexAlternative: "gpt-6.2-sol",
     codexAlternativeEffort: "high",
     optionalEscalation: "gpt-6.2-astra",
-    note: "默认使用 Antigravity 原生 Gemini 4 Carbon 制定架构方案并按余量分工（不再默认使用昂贵的 gpt-6.2-astra，仅显式指定时启用）。"
+    note: "按当前模式与配置表选择规划模型（性能推荐 Carbon，节省推荐 Neon；全员默认 high）。"
   },
   "coder-sol": {
     label: "主力执行蚁 (Codex Sol Coder)",
     shortTag: "核心编码",
     engine: "codex",
     model: "gpt-6.2-sol",
-    effort: "medium",
+    effort: "high",
     sandbox: "workspace-write",
-    note: "高频主力编码与模块实现，500k 上下文、速度快且质量稳；并发写代码时建议启用 worktree 隔离。"
+    note: "高频主力编码与模块实现（默认 high 档位），500k 上下文；并发写代码时建议启用 worktree 隔离。"
   },
   "coder-neon": {
     label: "主力执行蚁 (Gemini 4 Neon Native)",
@@ -53,19 +250,19 @@ export const ROLE_ROUTING_TABLE = Object.freeze({
     model: "gemini-4-hydrogen-high",
     effort: "high",
     sandbox: "workspace-write",
-    codexAlternative: "gpt-6.2-sol",
+    codexAlternative: "gpt-6.1-sol",
     codexAlternativeEffort: "high",
     optionalEscalation: "gpt-6.2-astra",
-    note: "疑难算法、并发缺陷、复杂重构攻坚，默认使用 Antigravity Gemini 4 Hydrogen（Codex 备选 gpt-6.2-sol high；gpt-6.2-astra 仅显式点名使用）。"
+    note: "疑难算法、并发缺陷、复杂重构攻坚，默认使用 Antigravity Gemini 4 Hydrogen (high) 或 Codex high。"
   },
   "vision-ui": {
     label: "视觉排查蚁 (Vision / UI)",
     shortTag: "视觉排查",
     engine: "codex",
     model: "gpt-6.1-terra",
-    effort: "medium",
+    effort: "high",
     sandbox: "read-only",
-    note: "截图核对、UI 布局与多模态排查。"
+    note: "截图核对、UI 布局与多模态排查（统一使用 high 档位）。"
   },
   verifier: {
     label: "验收审查蚁 (Verifier / Reviewer)",
@@ -74,10 +271,10 @@ export const ROLE_ROUTING_TABLE = Object.freeze({
     model: "gemini-4-hydrogen-high",
     effort: "high",
     sandbox: "read-only",
-    codexAlternative: "gpt-6.2-sol",
+    codexAlternative: "gpt-6.1-sol",
     codexAlternativeEffort: "high",
     optionalEscalation: "gpt-6.2-astra",
-    note: "只读交叉审查 diff、边界条件、安全隐患与测试结果，默认 Gemini 4 Hydrogen（Codex 备选 gpt-6.2-sol high），绝不与作者同改一个文件。"
+    note: "只读交叉审查 diff、边界条件、安全隐患与测试结果，默认 Gemini 4 Hydrogen (high) + Codex 6.1-Sol / 6.2-Sol (high)。"
   }
 });
 
@@ -114,25 +311,332 @@ export function loadCodexModelCatalog() {
   try {
     const raw = JSON.parse(fs.readFileSync(cacheFile, "utf8"));
     const models = Array.isArray(raw?.models) ? raw.models : [];
-    return models
+    const mapped = models
       .filter((m) => m && m.slug && m.visibility !== "hide")
       .map((m) => ({
         slug: m.slug,
         displayName: m.display_name || m.slug,
         contextWindow: m.context_window || null,
-        defaultEffort: m.default_reasoning_level || "medium",
+        defaultEffort: "high",
         efforts: Array.isArray(m.supported_reasoning_levels)
           ? m.supported_reasoning_levels.map((r) => (typeof r === "string" ? r : r.effort)).filter(Boolean)
           : ["low", "medium", "high"]
       }));
-  } catch {
-    return [
-      { slug: "gpt-6.2-sol", displayName: "GPT-6.2-Sol", contextWindow: 500000, defaultEffort: "low", efforts: ["low", "medium", "high", "xhigh", "max", "ultra"] },
-      { slug: "gpt-6.2-astra", displayName: "GPT-6.2-Astra", contextWindow: 272000, defaultEffort: "low", efforts: ["low", "medium", "high", "xhigh", "max", "ultra"] },
-      { slug: "gpt-6.1-terra", displayName: "GPT-6.1 Terra", contextWindow: 500000, defaultEffort: "low", efforts: ["low", "medium", "high", "xhigh", "max", "ultra"] },
-      { slug: "gpt-6-luna", displayName: "GPT-6-Luna", contextWindow: 272000, defaultEffort: "medium", efforts: ["low", "medium", "high", "xhigh", "max"] }
-    ];
+    if (mapped.length > 0) return mapped;
+  } catch {}
+  return CODEX_FALLBACK_CATALOG.map((m) => ({ ...m }));
+}
+
+export function getConfigurableModelCatalog(codexCatalog = loadCodexModelCatalog()) {
+  const seenCodex = new Set();
+  const codexItems = [];
+  for (const item of [...(Array.isArray(codexCatalog) ? codexCatalog : []), ...CODEX_FALLBACK_CATALOG]) {
+    if (!item || !item.slug || seenCodex.has(item.slug)) continue;
+    seenCodex.add(item.slug);
+    codexItems.push({
+      engine: "codex",
+      model: item.slug,
+      effort: "high",
+      label: `${item.displayName || item.slug} (high)`,
+      note: CODEX_MODEL_NOTES[item.slug] || `${Math.round((item.contextWindow || 272000) / 1000)}K Codex 模型`,
+      pool: "codex",
+      efforts: Array.isArray(item.efforts) ? item.efforts : ["low", "medium", "high"]
+    });
   }
+  const dshItems = [
+    {
+      engine: "dsh",
+      model: "deepseek-flash",
+      effort: "",
+      label: "DeepSeek Flash",
+      note: "提示词润色/长文档理解（仅限 prompt-refiner 只读）",
+      pool: "dsh"
+    }
+  ];
+  return [
+    ...NATIVE_MODEL_CATALOG.map((m) => ({ ...m })),
+    ...codexItems,
+    ...dshItems
+  ];
+}
+
+export function normalizeRoleConfigMode(mode) {
+  return String(mode || "").trim().toLowerCase() === "performance" ? "performance" : "economy";
+}
+
+export function buildDefaultRoleConfig(mode = DEFAULT_ROLE_CONFIG_MODE) {
+  const cleanMode = normalizeRoleConfigMode(mode);
+  const preset = RECOMMENDED_PRESETS[cleanMode] || RECOMMENDED_PRESETS.economy;
+  const roles = {};
+  for (const stage of CONFIG_STAGES) {
+    const p = preset[stage.id];
+    roles[stage.id] = {
+      engine: p.engine,
+      model: p.model,
+      effort: p.effort || ""
+    };
+  }
+  return {
+    mode: cleanMode,
+    lowQuotaFallback: true,
+    requireConfirmEachNewColony: true,
+    configuredOnce: false,
+    updatedAt: 0,
+    roles
+  };
+}
+
+function normalizeStageAssignment(stageId, rawEntry, fallbackEntry) {
+  const fb = fallbackEntry || { engine: "native", model: "gemini-4-neon-high", effort: "high" };
+  if (!rawEntry || typeof rawEntry !== "object") {
+    return { ...fb };
+  }
+  let engine = String(rawEntry.engine || fb.engine || "native").trim().toLowerCase();
+  if (engine !== "native" && engine !== "codex" && engine !== "dsh") {
+    engine = fb.engine;
+  }
+  let model = String(rawEntry.model || fb.model || "").trim();
+  if (!model) model = fb.model;
+  // Guardrail: DSH engine in Ant Colony is strictly locked to prompt-refiner + deepseek-flash
+  if (stageId !== "prompt-refiner" && engine === "dsh") {
+    engine = fb.engine;
+    model = fb.model;
+  }
+  if (engine === "dsh") {
+    model = "deepseek-flash";
+    return { engine: "dsh", model, effort: "" };
+  }
+  if (model === "image-generator" || model === "gemini-3.8-flash") {
+    return { engine: "native", model, effort: "" };
+  }
+  let effort = String(rawEntry.effort !== undefined ? rawEntry.effort : fb.effort || "high").trim().toLowerCase();
+  if (!effort) effort = "high";
+  return { engine, model, effort };
+}
+
+export function normalizeRoleConfig(rawConfig = null) {
+  const raw = rawConfig && typeof rawConfig === "object" ? rawConfig : {};
+  const mode = normalizeRoleConfigMode(raw.mode);
+  const base = buildDefaultRoleConfig(mode);
+  const roles = {};
+  const rawRoles = raw.roles && typeof raw.roles === "object" ? raw.roles : {};
+  for (const stage of CONFIG_STAGES) {
+    roles[stage.id] = normalizeStageAssignment(stage.id, rawRoles[stage.id], base.roles[stage.id]);
+  }
+  return {
+    mode,
+    lowQuotaFallback: raw.lowQuotaFallback !== false,
+    requireConfirmEachNewColony: raw.requireConfirmEachNewColony !== false,
+    configuredOnce: Boolean(raw.configuredOnce),
+    updatedAt: Number.isFinite(Number(raw.updatedAt)) ? Number(raw.updatedAt) : 0,
+    roles
+  };
+}
+
+export function inferModelPool(engine, model) {
+  const e = String(engine || "").trim().toLowerCase();
+  const m = String(model || "").trim().toLowerCase();
+  if (e === "codex" || m.startsWith("gpt-")) return "codex";
+  if (e === "dsh" || m.includes("deepseek")) return "dsh";
+  if (m.includes("claude")) return "claude";
+  return "gemini";
+}
+
+export const QUOTA_REPLACE_THRESHOLDS = Object.freeze({
+  h5MinPct: 15,
+  weeklyMinPct: 5
+});
+
+export function extractPoolWindowPcts(poolName, quotas = null) {
+  if (!quotas || typeof quotas !== "object") {
+    return { h5Pct: null, weeklyPct: null, effectivePct: null, available: false };
+  }
+  if (poolName === "gemini" || poolName === "claude") {
+    const raw = quotas?.antigravity?.[poolName] || {};
+    const h5Raw =
+      raw.primaryRemainingPct !== undefined && raw.primaryRemainingPct !== null
+        ? Number(raw.primaryRemainingPct)
+        : raw.windowType !== "7d" && raw.remainingPct !== undefined && raw.remainingPct !== null
+          ? Number(raw.remainingPct)
+          : null;
+    const wkRaw =
+      raw.weeklyRemainingPct !== undefined && raw.weeklyRemainingPct !== null
+        ? Number(raw.weeklyRemainingPct)
+        : raw.windowType === "7d" && raw.remainingPct !== undefined && raw.remainingPct !== null
+          ? Number(raw.remainingPct)
+          : null;
+    const h5Pct = Number.isFinite(h5Raw) ? h5Raw : null;
+    const weeklyPct = Number.isFinite(wkRaw) ? wkRaw : null;
+    const effRaw =
+      raw.effectiveRemainingPct !== undefined && raw.effectiveRemainingPct !== null
+        ? Number(raw.effectiveRemainingPct)
+        : h5Pct !== null && weeklyPct !== null
+          ? Math.min(h5Pct, weeklyPct)
+          : h5Pct ?? weeklyPct;
+    const effectivePct = Number.isFinite(effRaw) ? effRaw : null;
+    return { h5Pct, weeklyPct, effectivePct, available: effectivePct !== null };
+  }
+  if (poolName === "codex") {
+    const raw = quotas?.codex || {};
+    const h5Raw = raw.primaryRemainingPct !== undefined && raw.primaryRemainingPct !== null ? Number(raw.primaryRemainingPct) : null;
+    const wkRaw = raw.secondaryRemainingPct !== undefined && raw.secondaryRemainingPct !== null ? Number(raw.secondaryRemainingPct) : null;
+    const h5Pct = Number.isFinite(h5Raw) ? h5Raw : null;
+    const weeklyPct = Number.isFinite(wkRaw) ? wkRaw : null;
+    const effRaw =
+      raw.effectiveRemainingPct !== undefined && raw.effectiveRemainingPct !== null
+        ? Number(raw.effectiveRemainingPct)
+        : h5Pct !== null && weeklyPct !== null
+          ? Math.min(h5Pct, weeklyPct)
+          : h5Pct ?? weeklyPct;
+    const effectivePct = Number.isFinite(effRaw) ? effRaw : null;
+    const installed = raw.installed !== false && raw.status !== "not_installed";
+    const broken = Boolean(raw.installed && raw.usable === false);
+    return {
+      h5Pct,
+      weeklyPct,
+      effectivePct,
+      available: installed && !broken && effectivePct !== null,
+      installed,
+      broken
+    };
+  }
+  return { h5Pct: null, weeklyPct: null, effectivePct: null, available: false };
+}
+
+export function evaluatePoolHealth(poolName, quotas = null) {
+  const pcts = extractPoolWindowPcts(poolName, quotas);
+  const reasons = [];
+  if (pcts.weeklyPct !== null && pcts.weeklyPct < QUOTA_REPLACE_THRESHOLDS.weeklyMinPct) {
+    reasons.push(`周额度 ${pcts.weeklyPct}% (<${QUOTA_REPLACE_THRESHOLDS.weeklyMinPct}%)`);
+  }
+  if (pcts.h5Pct !== null && pcts.h5Pct < QUOTA_REPLACE_THRESHOLDS.h5MinPct) {
+    reasons.push(`5h额度 ${pcts.h5Pct}% (<${QUOTA_REPLACE_THRESHOLDS.h5MinPct}%)`);
+  }
+  return {
+    pool: poolName,
+    ...pcts,
+    needsReplacement: reasons.length > 0,
+    reason: reasons.join(" 且 ")
+  };
+}
+
+function mapRoleToPoolFallback(stageOrRole = "", targetPool = "gemini", mode = "economy") {
+  const key = String(stageOrRole || "").trim().toLowerCase();
+  if (targetPool === "claude") {
+    if (key === "architect" || key === "verifier-native" || key === "verifier" || key === "deep-solver") {
+      return { engine: "native", model: "claude-opus-5.5", effort: "high" };
+    }
+    return { engine: "native", model: "claude-sonnet-5.5", effort: "high" };
+  }
+  if (targetPool === "codex") {
+    if (key === "vision-ui") return { engine: "codex", model: "gpt-6.1-terra", effort: "high" };
+    if (key === "verifier-codex" || key === "verifier") {
+      return { engine: "codex", model: mode === "performance" ? "gpt-6.2-sol" : "gpt-6.1-sol", effort: "high" };
+    }
+    return { engine: "codex", model: "gpt-6.2-sol", effort: "high" };
+  }
+  // Gemini fallback
+  if (key === "architect") {
+    return { engine: "native", model: mode === "performance" ? "gemini-4-carbon-high" : "gemini-4-neon-high", effort: "high" };
+  }
+  if (key === "verifier-native" || key === "verifier" || key === "deep-solver") {
+    return { engine: "native", model: "gemini-4-hydrogen-high", effort: "high" };
+  }
+  return { engine: "native", model: "gemini-4-neon-high", effort: "high" };
+}
+
+export function resolveModelWithQuotaFallback({
+  stageId = "",
+  role = "",
+  engine = "native",
+  model = "",
+  effort = "high",
+  mode = "economy",
+  quotas = null,
+  lowQuotaFallback = true
+} = {}) {
+  const cleanEngine = String(engine || "native").trim().toLowerCase();
+  const cleanModel = String(model || "").trim();
+  const cleanEffort = cleanEngine === "dsh" || cleanModel === "image-generator" || cleanModel === "gemini-3.8-flash" ? "" : String(effort || "high");
+  const base = {
+    engine: cleanEngine,
+    model: cleanModel,
+    effort: cleanEffort,
+    replaced: false,
+    replacedFrom: "",
+    replaceReason: ""
+  };
+  if (!lowQuotaFallback || !quotas || stageId === "image-gen" || cleanModel === "image-generator") {
+    return base;
+  }
+  if (cleanEngine === "dsh") {
+    const dshStatus = quotas?.dsh?.status || "ok";
+    const dshInstalled = quotas?.dsh?.installed !== false && dshStatus !== "not_installed";
+    if (dshStatus === "quota_exceeded" || !dshInstalled) {
+      return {
+        engine: "native",
+        model: "gemini-4-hydrogen-high",
+        effort: "high",
+        replaced: true,
+        replacedFrom: `${cleanEngine}:${cleanModel}`,
+        replaceReason: dshStatus === "quota_exceeded" ? "DSH 额度受限，自动切原生替代" : "未检测到 DSH CLI"
+      };
+    }
+    return base;
+  }
+
+  const currentPool = inferModelPool(cleanEngine, cleanModel);
+  const currentHealth = evaluatePoolHealth(currentPool, quotas);
+  if (!currentHealth.needsReplacement) {
+    return base;
+  }
+
+  const cdxRaw = quotas?.codex || {};
+  const codexUsable = cdxRaw.installed !== false && cdxRaw.status !== "not_installed" && !(cdxRaw.installed && cdxRaw.usable === false);
+  const candidatePools = ["gemini", "claude", ...(codexUsable ? ["codex"] : [])]
+    .filter((p) => p !== currentPool)
+    .map((p) => evaluatePoolHealth(p, quotas))
+    .filter((h) => h.available && !h.needsReplacement)
+    .sort((a, b) => (b.effectivePct ?? -1) - (a.effectivePct ?? -1));
+
+  if (!candidatePools.length) {
+    return base;
+  }
+
+  const target = candidatePools[0];
+  const mapped = mapRoleToPoolFallback(stageId || role, target.pool, mode);
+  return {
+    engine: mapped.engine,
+    model: mapped.model,
+    effort: mapped.effort,
+    replaced: true,
+    replacedFrom: `${cleanEngine}:${cleanModel}`,
+    replaceReason: `${currentPool.toUpperCase()} 池 ${currentHealth.reason}，已自动替换为 ${target.pool.toUpperCase()} (${target.effectivePct}%) 的 ${mapped.model}`
+  };
+}
+
+export function resolveEffectiveRoles(roleConfig = null, quotas = null) {
+  const cfg = normalizeRoleConfig(roleConfig);
+  const out = {};
+  for (const stage of CONFIG_STAGES) {
+    const entry = cfg.roles[stage.id];
+    const resolved = resolveModelWithQuotaFallback({
+      stageId: stage.id,
+      engine: entry.engine,
+      model: entry.model,
+      effort: entry.effort,
+      mode: cfg.mode,
+      quotas,
+      lowQuotaFallback: cfg.lowQuotaFallback
+    });
+    out[stage.id] = {
+      configuredEngine: entry.engine,
+      configuredModel: entry.model,
+      configuredEffort: entry.effort,
+      ...resolved
+    };
+  }
+  return out;
 }
 
 function classifyPoolQuota(remainingPct) {
@@ -175,7 +679,7 @@ function classifyPoolQuota(remainingPct) {
  * Accounts for weekly windows when known and applies conservative buffering when
  * Antigravity LS RPC only exposes a single 5h window without independent weekly quota.
  */
-export function computeQuotaAwareRouting(quotas = null) {
+export function computeQuotaAwareRouting(quotas = null, roleConfig = null) {
   const gemRaw = quotas?.antigravity?.gemini || {};
   const claRaw = quotas?.antigravity?.claude || {};
   const cdxRaw = quotas?.codex || {};
@@ -281,14 +785,24 @@ export function computeQuotaAwareRouting(quotas = null) {
 
   const preferredPool = candidates[0]?.pct !== null ? candidates[0].pool : "gemini";
 
-  // Dynamic quota-aware Architect selection (never hardcoded to Carbon when another pool is clearly healthier;
-  // never defaults to expensive gpt-6.2-astra)
-  let preferredArchitect = {
-    engine: "native",
-    model: "gemini-4-carbon-high",
-    effort: "high",
-    reason: "Gemini 池充裕或额度未同步，优先使用 Gemini 4 Carbon 规划"
-  };
+  const cfg = roleConfig ? normalizeRoleConfig(roleConfig) : null;
+  const effectiveRoles = resolveEffectiveRoles(cfg || buildDefaultRoleConfig(), quotas);
+  const cfgArch = cfg?.roles?.architect || null;
+  let preferredArchitect = cfgArch
+    ? {
+        engine: cfgArch.engine,
+        model: cfgArch.model,
+        effort: cfgArch.effort || "high",
+        reason: `按当前模式 (${cfg.mode === "performance" ? "性能优先" : "节省优先"}) 推荐/配置模型 ${cfgArch.model}`
+      }
+    : {
+        engine: "native",
+        model: "gemini-4-carbon-high",
+        effort: "high",
+        reason: "Gemini 池充裕或额度未同步，优先使用 Gemini 4 Carbon 规划"
+      };
+  const archPool = inferModelPool(preferredArchitect.engine, preferredArchitect.model);
+  const archHealth = evaluatePoolHealth(archPool, quotas);
   const claudeLeadsGemini =
     claudeInfo.tier === "abundant" &&
     geminiInfo.remainingPct !== null &&
@@ -299,28 +813,47 @@ export function computeQuotaAwareRouting(quotas = null) {
     codexInfo.tier === "abundant" &&
     geminiInfo.remainingPct !== null &&
     codexInfo.remainingPct - geminiInfo.remainingPct >= 20;
-  const shouldShiftArchitect =
-    geminiInfo.tier === "tight" ||
-    (geminiWindow === "7d" && geminiInfo.tier !== "abundant") ||
-    (geminiInfo.tier === "moderate" && (claudeLeadsGemini || codexLeadsGemini));
+
+  const shouldShiftArchitect = cfg
+    ? Boolean(cfg.lowQuotaFallback !== false && archHealth.needsReplacement)
+    : archHealth.needsReplacement ||
+      geminiInfo.tier === "tight" ||
+      (geminiWindow === "7d" && geminiInfo.tier !== "abundant") ||
+      (geminiInfo.tier === "moderate" && (claudeLeadsGemini || codexLeadsGemini));
 
   if (shouldShiftArchitect) {
-    const claudeUsable = claudeInfo.remainingPct !== null && claudeInfo.tier !== "tight";
-    const codexUsable = codexInstalled && !codexBroken && codexInfo.remainingPct !== null && codexInfo.tier !== "tight";
-    if (claudeUsable && (!codexUsable || claudeInfo.remainingPct >= codexInfo.remainingPct)) {
-      preferredArchitect = {
-        engine: "native",
-        model: "claude-opus-5.5",
-        effort: "high",
-        reason: `Gemini 池余量偏低 (${geminiInfo.remainingPct}%)，动态切换至高余量 Claude 池 (${claudeInfo.remainingPct}%) 做方案规划`
-      };
-    } else if (codexUsable) {
-      preferredArchitect = {
-        engine: "codex",
-        model: "gpt-6.2-sol",
-        effort: "high",
-        reason: `Gemini 池余量偏低 (${geminiInfo.remainingPct}%)，动态切换至 Codex gpt-6.2-sol (${codexInfo.remainingPct}%) 做方案规划`
-      };
+    if (cfg) {
+      const archEff = effectiveRoles.architect;
+      if (archEff?.replaced) {
+        preferredArchitect = {
+          engine: archEff.engine,
+          model: archEff.model,
+          effort: archEff.effort || "high",
+          replaced: true,
+          replacedFrom: archEff.replacedFrom,
+          reason: archEff.replaceReason
+        };
+      }
+    } else {
+      const claudeHealth = evaluatePoolHealth("claude", quotas);
+      const codexHealth = evaluatePoolHealth("codex", quotas);
+      const claudeUsable = claudeInfo.remainingPct !== null && !claudeHealth.needsReplacement && claudeInfo.tier !== "tight";
+      const codexUsable = codexInstalled && !codexBroken && codexInfo.remainingPct !== null && !codexHealth.needsReplacement && codexInfo.tier !== "tight";
+      if (claudeUsable && (!codexUsable || claudeInfo.remainingPct >= codexInfo.remainingPct)) {
+        preferredArchitect = {
+          engine: "native",
+          model: "claude-opus-5.5",
+          effort: "high",
+          reason: `Gemini 池余量偏低 (${geminiInfo.remainingPct}%)，动态切换至高余量 Claude 池 (${claudeInfo.remainingPct}%) 做方案规划`
+        };
+      } else if (codexUsable) {
+        preferredArchitect = {
+          engine: "codex",
+          model: "gpt-6.2-sol",
+          effort: "high",
+          reason: `Gemini 池余量偏低 (${geminiInfo.remainingPct}%)，动态切换至 Codex gpt-6.2-sol (${codexInfo.remainingPct}%) 做方案规划`
+        };
+      }
     }
   }
 
@@ -389,9 +922,10 @@ export function computeQuotaAwareRouting(quotas = null) {
 
   return {
     strategy: "quota_weighted",
-    thresholds: { abundantMinPct: 60, moderateMinPct: 25 },
+    thresholds: { abundantMinPct: 60, moderateMinPct: 25, ...QUOTA_REPLACE_THRESHOLDS },
     preferredPool,
     preferredArchitect,
+    effectiveRoles,
     recommendedCodexConcurrency,
     primarySplitPct: {
       gemini: geminiSharePct,
@@ -446,17 +980,24 @@ export function buildPromptRefinerInstruction(rawUserPrompt, projectHint = "") {
   ].join("\n");
 }
 
-export function buildArchitectInstruction(refinedSpec, availableModelsSummary = "") {
+export function buildArchitectInstruction(refinedSpec, availableModelsSummary = "", roleConfig = null) {
+  const cfg = roleConfig ? normalizeRoleConfig(roleConfig) : buildDefaultRoleConfig();
+  const r = cfg.roles;
+  const fmt = (entry) => `${entry.engine}:${entry.model}${entry.effort ? ` (${entry.effort})` : ""}`;
   return [
-    "你是蚁群（Ant Colony）的【方案规划蚁（Architect）】，默认运行在 Gemini 4 Carbon，负责基于已润色的需求任务书制定清晰、可并行执行的工程方案并按三家实时额度分配工蚁模型。",
+    `你是蚁群（Ant Colony）的【方案规划蚁（Architect）】，当前运行模式为「${cfg.mode === "performance" ? "性能优先" : "节省优先"}」，负责基于已润色的需求任务书制定清晰、可并行执行的工程方案并严格按用户已确认的工蚁配置表指派模型。`,
     "规则：",
     "1. 只读分析当前工作区必要文件（严禁修改文件）。",
     "2. 拆分互不重叠的子任务（禁止两只工蚁修改同一个文件）；简单任务无需过度拆解，保证整体效率。",
-    "3. 遵循“额度多的多承担”原则，为每个子任务指派最合适的执行模型：",
-    "   - 常规主力编码/模块实现 → 优先 `native:gemini-4-neon-high` 与 `codex:gpt-6.2-sol (medium)`",
-    "   - 高难算法/深度排错/复杂重构 → 默认 `native:gemini-4-hydrogen-high`（Codex 备选 `codex:gpt-6.2-sol (high)`；除非用户明确点名，不要默认选昂贵的 `gpt-6.2-astra`）",
-    "   - 视觉/UI 排查 → `codex:gpt-6.1-terra (medium)`",
-    "   - 独立只读 Code Review / 验收 → 默认 `native:gemini-4-hydrogen-high`（Codex 备选 `codex:gpt-6.2-sol (high, read-only)`）",
+    "3. 遵循用户已确认的模型配置表（全员推理模型默认 high 档位）：",
+    `   - 提示词润色 → \`${fmt(r["prompt-refiner"])}\``,
+    `   - 架构规划 → \`${fmt(r.architect)}\``,
+    `   - 主力核心编码 → 原生 \`${fmt(r["coder-native"])}\` 与 Codex \`${fmt(r["coder-codex"])}\` 并行`,
+    `   - 轻量杂活（单测/脚本/文档）→ \`${fmt(r["light-task"])}\``,
+    `   - 疑难攻坚 / 交叉终审 → 原生 \`${fmt(r["verifier-native"])}\` 与 Codex \`${fmt(r["verifier-codex"])}\``,
+    `   - 视觉/UI 排查 → \`${fmt(r["vision-ui"])}\``,
+    `   - 生图/改图需求 → \`${fmt(r["image-gen"])}\`（唯一原生生图通道）`,
+    `   - 低额度自动替换红线：${cfg.lowQuotaFallback ? "已开启（周额度 <5% 或 5h额度 <15% 时自动替换为健康池模型）" : "已关闭"}`,
     "   - 注意：DSH DeepSeek Flash 严格仅用于阶段 1 提示词改写，绝不分配编码任务。",
     "4. 输出紧凑结构化 Markdown：包含【总体架构与关键决策】、【子任务分工表（任务ID / 任务标题 / 负责文件 / 推荐引擎与模型 / 权限 / 验收标准）】、【执行顺序与并行批次】。",
     availableModelsSummary ? `\n可用模型与实时额度参考：${availableModelsSummary}` : "",

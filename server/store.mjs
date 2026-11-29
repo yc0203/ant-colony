@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { normalizeRoleConfig } from "./routing.mjs";
 
 // Suppress ExperimentalWarning on Node 22 before loading node:sqlite
 const origEmitWarning = process.emitWarning.bind(process);
@@ -141,6 +142,8 @@ export class ColonyStore {
         max_codex_concurrency INTEGER NOT NULL DEFAULT 3,
         status TEXT NOT NULL DEFAULT 'active',
         conversation_id TEXT NOT NULL DEFAULT '',
+        config_confirmed INTEGER NOT NULL DEFAULT 0,
+        role_config_json TEXT NOT NULL DEFAULT '',
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       );
@@ -278,9 +281,15 @@ export class ColonyStore {
         throw err;
       }
     }
-    // Safely add v1.2 columns & indexes to pre-existing v1.0/v1.1 databases
+    // Safely add v1.2/v1.4 columns & indexes to pre-existing databases
     if (!this._hasColumn("colonies", "conversation_id")) {
       this.db.exec("ALTER TABLE colonies ADD COLUMN conversation_id TEXT NOT NULL DEFAULT '';");
+    }
+    if (!this._hasColumn("colonies", "config_confirmed")) {
+      this.db.exec("ALTER TABLE colonies ADD COLUMN config_confirmed INTEGER NOT NULL DEFAULT 0;");
+    }
+    if (!this._hasColumn("colonies", "role_config_json")) {
+      this.db.exec("ALTER TABLE colonies ADD COLUMN role_config_json TEXT NOT NULL DEFAULT '';");
     }
     this.db.exec("CREATE INDEX IF NOT EXISTS idx_colonies_conv ON colonies(conversation_id, updated_at);");
     if (!this._hasColumn("tasks", "group_id")) {
@@ -300,7 +309,7 @@ export class ColonyStore {
     } catch {}
   }
 
-  createColony({ id, title, goal = "", cwd = "", maxCodexConcurrency = 3, conversationId = "" }) {
+  createColony({ id, title, goal = "", cwd = "", maxCodexConcurrency = 3, conversationId = "", configConfirmed = null, roleConfig = null }) {
     const now = Date.now();
     const rawConcurrency =
       maxCodexConcurrency === undefined || maxCodexConcurrency === null || maxCodexConcurrency === ""
@@ -315,9 +324,25 @@ export class ColonyStore {
       const base = `colony-${now.toString(36)}`;
       colonyId = this.getColony(base) ? `${base}-${Math.random().toString(36).slice(2, 6)}` : base;
     }
+    const existingCol = this.getColony(colonyId);
+    const globalCfg = this.getGlobalRoleConfig();
+    const defaultConfirmed =
+      configConfirmed === true
+        ? 1
+        : configConfirmed === false
+          ? 0
+          : existingCol
+            ? Number(existingCol.config_confirmed || 0)
+            : globalCfg.requireConfirmEachNewColony === false && globalCfg.configuredOnce
+              ? 1
+              : 0;
+    const initialRoleJson = roleConfig
+      ? JSON.stringify(roleConfig)
+      : existingCol?.role_config_json || JSON.stringify(globalCfg);
+
     this.db.prepare(`
-      INSERT INTO colonies (id, title, goal, cwd, max_codex_concurrency, status, conversation_id, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?)
+      INSERT INTO colonies (id, title, goal, cwd, max_codex_concurrency, status, conversation_id, config_confirmed, role_config_json, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         title = excluded.title,
         goal = excluded.goal,
@@ -326,7 +351,7 @@ export class ColonyStore {
         conversation_id = CASE WHEN excluded.conversation_id != '' THEN excluded.conversation_id ELSE colonies.conversation_id END,
         status = 'active',
         updated_at = excluded.updated_at
-    `).run(colonyId, title, goal, cwd, capped, cleanConvId, now, now);
+    `).run(colonyId, title, goal, cwd, capped, cleanConvId, defaultConfirmed, initialRoleJson, now, now);
     return this.getColony(colonyId);
   }
 
@@ -854,5 +879,66 @@ export class ColonyStore {
       )
       .run(k, String(value ?? ""), now);
     return this.getSetting(k);
+  }
+
+  getGlobalRoleConfig() {
+    const raw = this.getSetting("colony_role_config", "");
+    if (!raw) return normalizeRoleConfig(null);
+    try {
+      return normalizeRoleConfig(JSON.parse(raw));
+    } catch {
+      return normalizeRoleConfig(null);
+    }
+  }
+
+  setGlobalRoleConfig(cfg) {
+    const normalized = normalizeRoleConfig({
+      ...(cfg || {}),
+      configuredOnce: true,
+      updatedAt: Date.now()
+    });
+    this.setSetting("colony_role_config", JSON.stringify(normalized));
+    return normalized;
+  }
+
+  getColonyRoleConfig(colonyId) {
+    const col = this.getColony(colonyId);
+    const globalCfg = this.getGlobalRoleConfig();
+    if (!col) {
+      return {
+        confirmed: false,
+        config: globalCfg
+      };
+    }
+    let parsed = null;
+    if (col.role_config_json) {
+      try {
+        parsed = JSON.parse(col.role_config_json);
+      } catch {
+        parsed = null;
+      }
+    }
+    const config = parsed ? normalizeRoleConfig(parsed) : globalCfg;
+    return {
+      confirmed: Number(col.config_confirmed || 0) === 1,
+      config
+    };
+  }
+
+  confirmColonyRoleConfig(colonyId, cfg = null, { confirmed = true } = {}) {
+    const col = this.getColony(colonyId);
+    if (!col) return null;
+    const baseCfg = cfg ? normalizeRoleConfig({ ...cfg, configuredOnce: true, updatedAt: Date.now() }) : this.getColonyRoleConfig(colonyId).config;
+    const now = Date.now();
+    this.db
+      .prepare(
+        `UPDATE colonies SET config_confirmed = ?, role_config_json = ?, updated_at = ? WHERE id = ?`
+      )
+      .run(confirmed ? 1 : 0, JSON.stringify(baseCfg), now, col.id);
+    return {
+      colony: this.getColony(col.id),
+      confirmed: Boolean(confirmed),
+      config: baseCfg
+    };
   }
 }

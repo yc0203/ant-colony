@@ -871,7 +871,13 @@ export async function getQuotasWithAdvice(
     triggerQuotaRefresh(store, { force, colonyId, timeoutMs });
     quotas = getCachedQuotas(store, { colonyId });
   }
-  const quotaRoutingAdvice = computeQuotaAwareRouting(quotas);
+  const roleCfg =
+    store && typeof store.getColonyRoleConfig === "function"
+      ? colonyId
+        ? store.getColonyRoleConfig(colonyId).config
+        : store.getGlobalRoleConfig()
+      : null;
+  const quotaRoutingAdvice = computeQuotaAwareRouting(quotas, roleCfg);
   return { quotas, quotaRoutingAdvice };
 }
 

@@ -17,7 +17,16 @@ const storeModule = await import("../../server/store.mjs");
 const { ColonyStore, resolveColonyDbPath } = storeModule;
 const storeSanitizeTaskTitle =
   typeof storeModule.sanitizeTaskTitle === "function" ? storeModule.sanitizeTaskTitle : null;
-const { computeQuotaAwareRouting, ROLE_SHORT_TAGS } = await import("../../server/routing.mjs");
+const {
+  CONFIG_STAGES,
+  RECOMMENDED_CHOICES_BY_MODE,
+  RECOMMENDED_PRESETS,
+  ROLE_SHORT_TAGS,
+  buildDefaultRoleConfig,
+  computeQuotaAwareRouting,
+  getConfigurableModelCatalog,
+  normalizeRoleConfig
+} = await import("../../server/routing.mjs");
 const {
   getCachedQuotas,
   triggerQuotaRefresh,
@@ -303,8 +312,8 @@ function enrichQuotaPools(raw) {
   };
 }
 
-function buildQuotaRoutingAdvice(quotas) {
-  const base = computeQuotaAwareRouting(quotas);
+function buildQuotaRoutingAdvice(quotas, roleConfig = null) {
+  const base = computeQuotaAwareRouting(quotas, roleConfig);
   const poolsObj = base?.pools && typeof base.pools === "object" ? base.pools : {};
   const abundantPools = [];
   const tightPools = [];
@@ -632,7 +641,8 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
   // Strict embedded isolation: in sidecar mode without conversationId, REFUSE global fallback!
   if (missingConversationId) {
     const quotas = readCurrentQuotasNonBlocking(store, null);
-    const quotaRoutingAdvice = buildQuotaRoutingAdvice(quotas);
+    const roleConfig = store.getGlobalRoleConfig();
+    const quotaRoutingAdvice = buildQuotaRoutingAdvice(quotas, roleConfig);
     return {
       ok: true,
       timestamp: Date.now(),
@@ -647,6 +657,12 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
       followingLatest: true,
       colonies: [],
       colony: null,
+      configConfirmed: false,
+      roleConfig,
+      configStages: CONFIG_STAGES,
+      recommendedPresets: RECOMMENDED_PRESETS,
+      recommendedChoicesByMode: RECOMMENDED_CHOICES_BY_MODE,
+      modelCatalog: getConfigurableModelCatalog(),
       ants: [],
       tasks: [],
       progress: { total: 0, completed: 0, working: 0, queued: 0, error: 0, blocked: 0, pct: 0 },
@@ -721,7 +737,8 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
 
   if (!activeColony) {
     const quotas = readCurrentQuotasNonBlocking(store, null);
-    const quotaRoutingAdvice = buildQuotaRoutingAdvice(quotas);
+    const roleConfig = store.getGlobalRoleConfig();
+    const quotaRoutingAdvice = buildQuotaRoutingAdvice(quotas, roleConfig);
     return {
       ok: true,
       timestamp: Date.now(),
@@ -737,6 +754,12 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
       followingLatest: true,
       colonies: isolatedByConversation ? [] : colonies,
       colony: null,
+      configConfirmed: false,
+      roleConfig,
+      configStages: CONFIG_STAGES,
+      recommendedPresets: RECOMMENDED_PRESETS,
+      recommendedChoicesByMode: RECOMMENDED_CHOICES_BY_MODE,
+      modelCatalog: getConfigurableModelCatalog(),
       ants: [],
       tasks: [],
       progress: { total: 0, completed: 0, working: 0, queued: 0, error: 0, blocked: 0, pct: 0 },
@@ -852,7 +875,8 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
   const totalTokens = ants.reduce((acc, a) => acc + Math.max(0, Number(a.total_tokens || 0)), 0);
 
   const quotas = readCurrentQuotasNonBlocking(store, activeColony.id);
-  const quotaRoutingAdvice = buildQuotaRoutingAdvice(quotas);
+  const roleState = store.getColonyRoleConfig(activeColony.id);
+  const quotaRoutingAdvice = buildQuotaRoutingAdvice(quotas, roleState.config);
 
   return {
     ok: true,
@@ -869,6 +893,12 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
     followingLatest: !acceptedRequestedId,
     colonies,
     colony: activeColony,
+    configConfirmed: roleState.confirmed,
+    roleConfig: roleState.config,
+    configStages: CONFIG_STAGES,
+    recommendedPresets: RECOMMENDED_PRESETS,
+    recommendedChoicesByMode: RECOMMENDED_CHOICES_BY_MODE,
+    modelCatalog: getConfigurableModelCatalog(),
     ants,
     tasks,
     progress,
@@ -1038,6 +1068,109 @@ export async function handlePluginUpdate({ versionChecker = defaultVersionChecke
   return await applyPluginUpdate({ pluginRoot, checkVersion: versionChecker });
 }
 
+export function handleRoleConfigUpdate(data = {}, { mode = "standalone", store: injectedStore = null } = {}) {
+  const s = injectedStore || getRuntimeStore();
+  const convId = typeof data.conversationId === "string" ? data.conversationId.trim() : "";
+  const requestedId = typeof data.colonyId === "string" && data.colonyId.trim() ? data.colonyId.trim() : null;
+
+  if (mode === "sidecar" && !convId) {
+    return { ok: false, status: 403, error: "Missing conversationId in embedded sidecar mode" };
+  }
+
+  let targetColony = null;
+  if (convId) {
+    if (requestedId) {
+      const found = s.getColony(requestedId);
+      if (found) {
+        if (String(found.conversation_id || "") !== convId) {
+          return { ok: false, status: 403, error: `Colony '${requestedId}' does not belong to this conversation` };
+        }
+        targetColony = found;
+      }
+    }
+    if (!targetColony) {
+      targetColony = typeof s.getColonyByConversation === "function" ? s.getColonyByConversation(convId) : null;
+    }
+  } else if (requestedId) {
+    const found = s.getColony(requestedId);
+    if (!found) {
+      return { ok: false, status: 404, error: `Colony '${requestedId}' not found` };
+    }
+    targetColony = found;
+  } else {
+    targetColony = s.getColony(null);
+  }
+
+  const baseCfg = targetColony ? s.getColonyRoleConfig(targetColony.id).config : s.getGlobalRoleConfig();
+  const nextMode =
+    data.mode !== undefined
+      ? String(data.mode).trim().toLowerCase() === "performance"
+        ? "performance"
+        : "economy"
+      : baseCfg.mode;
+  const shouldApplyPreset = Boolean(data.applyPreset);
+  const presetBase = shouldApplyPreset ? buildDefaultRoleConfig(nextMode) : baseCfg;
+  const mergedRoles = { ...(presetBase.roles || {}) };
+  if (data.roles && typeof data.roles === "object" && !Array.isArray(data.roles)) {
+    for (const [stageId, val] of Object.entries(data.roles)) {
+      if (val && typeof val === "object") {
+        mergedRoles[stageId] = val;
+      }
+    }
+  }
+  const nextCfg = normalizeRoleConfig({
+    mode: nextMode,
+    lowQuotaFallback:
+      data.lowQuotaFallback !== undefined ? Boolean(data.lowQuotaFallback) : baseCfg.lowQuotaFallback,
+    requireConfirmEachNewColony:
+      data.requireConfirmEachNewColony !== undefined
+        ? Boolean(data.requireConfirmEachNewColony)
+        : baseCfg.requireConfirmEachNewColony,
+    configuredOnce: true,
+    updatedAt: Date.now(),
+    roles: mergedRoles
+  });
+
+  if (data.saveAsDefault !== false) {
+    s.setGlobalRoleConfig(nextCfg);
+  }
+
+  let confirmed = false;
+  if (targetColony) {
+    const shouldConfirm = data.confirm !== false;
+    const res = s.confirmColonyRoleConfig(targetColony.id, nextCfg, { confirmed: shouldConfirm });
+    confirmed = Boolean(res?.confirmed);
+    if (confirmed && typeof s.postMessage === "function") {
+      const r = nextCfg.roles;
+      s.postMessage({
+        colonyId: targetColony.id,
+        channel: "main",
+        sender: "coordinator",
+        senderEngine: "native",
+        senderModel: "Antigravity Coordinator",
+        recipient: "all",
+        kind: "decision",
+        content: `[看板配置] 已更新并确认工蚁模型配置（${nextCfg.mode === "performance" ? "性能优先" : "节省优先"}${shouldApplyPreset ? " · 一键推荐" : ""}）：架构 ${r.architect.model} | 编码 ${r["coder-native"].model} + ${r["coder-codex"].model} | 终审 ${r["verifier-native"].model} + ${r["verifier-codex"].model}`
+      });
+    }
+  }
+
+  const quotas = readCurrentQuotasNonBlocking(s, targetColony?.id || null);
+  const quotaRoutingAdvice = buildQuotaRoutingAdvice(quotas, nextCfg);
+
+  return {
+    ok: true,
+    colonyId: targetColony?.id || null,
+    configConfirmed: confirmed,
+    roleConfig: nextCfg,
+    configStages: CONFIG_STAGES,
+    recommendedPresets: RECOMMENDED_PRESETS,
+    recommendedChoicesByMode: RECOMMENDED_CHOICES_BY_MODE,
+    modelCatalog: getConfigurableModelCatalog(),
+    quotaRoutingAdvice
+  };
+}
+
 export function shouldUseSidecarApp(env = process.env, hasSdk = false) {
   if (!hasSdk) return false;
   if (env.SIDECAR_FORCE_HTTP === "1") return false;
@@ -1154,6 +1287,18 @@ export function registerSidecarRoutes(app, SidecarResponse = null) {
       const data = normalizeBodyObject(rawData);
       if (!data) return makeError(400, "Request body must be a JSON object");
       return await handlePluginUpdate();
+    },
+    "POST"
+  );
+
+  app.api(
+    "/api/role-config",
+    (rawData) => {
+      const data = normalizeBodyObject(rawData);
+      if (!data) return makeError(400, "Request body must be a JSON object");
+      const res = handleRoleConfigUpdate(data, { mode: "sidecar" });
+      if (res.ok === false && res.status) return makeError(res.status, res.error);
+      return res;
     },
     "POST"
   );
@@ -1350,7 +1495,8 @@ export function createStandaloneServer() {
         url.pathname === "/api/refresh-quotas" ||
         url.pathname === "/api/version" ||
         url.pathname === "/api/auto-update" ||
-        url.pathname === "/api/update"
+        url.pathname === "/api/update" ||
+        url.pathname === "/api/role-config"
       ) {
         if (req.method !== "POST") {
           sendJson(res, 405, { ok: false, error: "Method Not Allowed: use POST" }, { Allow: "POST" });
@@ -1394,6 +1540,11 @@ export function createStandaloneServer() {
         if (url.pathname === "/api/update") {
           const updRes = await handlePluginUpdate();
           sendJson(res, 200, updRes);
+          return;
+        }
+        if (url.pathname === "/api/role-config") {
+          const cfgRes = handleRoleConfigUpdate(parsed.data, { mode: "standalone" });
+          sendJson(res, cfgRes.ok === false && cfgRes.status ? cfgRes.status : 200, cfgRes);
           return;
         }
       }

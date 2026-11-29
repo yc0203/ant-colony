@@ -67,12 +67,14 @@ const {
   getStatePayload,
   handleSelectColony,
   handleRefreshQuotas,
+  handleRoleConfigUpdate,
   closeRuntimeStore
 } = await import(pathToFileURL(SIDECAR_SERVER_PATH).href);
 
 const EXPECTED_TOOLS = [
   "colony_models",
   "colony_init",
+  "colony_configure",
   "colony_refine_prompt",
   "colony_plan",
   "colony_spawn",
@@ -1156,9 +1158,81 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     assert.equal(initRound1.isError, false);
     assert.equal(initRound1.data.serverVersion, "1.3.1");
     assert.equal(initRound1.data.reusedColony, false);
+    assert.equal(initRound1.data.configConfirmed, false, "New colony must start unconfirmed before role config gate");
+    assert.equal(initRound1.data.roleConfig?.mode, "economy", "Default roleConfig mode should be economy");
+    assert.equal(initRound1.data.roleConfig?.roles?.architect?.model, "gemini-4-neon-high");
+    assert.equal(initRound1.data.roleConfig?.roles?.["light-task"]?.model, "gpt-6.2-sol");
+    assert.equal(initRound1.data.roleConfig?.roles?.["light-task"]?.effort, "high");
+    assert.equal(initRound1.data.roleConfig?.roles?.["verifier-native"]?.model, "gemini-4-hydrogen-high");
+    assert.equal(initRound1.data.roleConfig?.roles?.["verifier-codex"]?.model, "gpt-6.1-sol");
+    assert.equal(initRound1.data.roleConfig?.roles?.["verifier-codex"]?.effort, "high");
+    assert.equal(initRound1.data.roleConfig?.roles?.["vision-ui"]?.model, "gpt-6.1-terra");
+    assert.equal(initRound1.data.roleConfig?.roles?.["vision-ui"]?.effort, "high");
+    assert.equal(initRound1.data.roleConfig?.roles?.["image-gen"]?.model, "image-generator");
+    assert.ok(
+      initRound1.data.modelCatalog?.some((m) => m.model === "gemini-4-carbon-high"),
+      "Full modelCatalog must include gemini-4-carbon-high for all-Carbon overrides"
+    );
     assert.equal(initRound1.data.colony.max_codex_concurrency, 4, "maxCodexConcurrency must clamp at 4");
     assert.match(initRound1.data.colony.id, /^conv-/);
     const accumColonyId = initRound1.data.colony.id;
+
+    // Non-blocking role config check + 5% weekly / 15% 5h automatic quota replacement tests
+    const adviceH5Low = computeQuotaAwareRouting(
+      {
+        antigravity: {
+          available: true,
+          gemini: { remainingPct: 14, primaryRemainingPct: 14, weeklyRemainingPct: 80, windowType: "5h" },
+          claude: { remainingPct: 85, primaryRemainingPct: 85, weeklyRemainingPct: 90, windowType: "5h" }
+        },
+        codex: { installed: true, usable: true, primaryRemainingPct: 75, secondaryRemainingPct: 80, effectiveRemainingPct: 75 }
+      },
+      { mode: "economy" }
+    );
+    assert.equal(adviceH5Low.effectiveRoles.architect.replaced, true, "5h < 15% MUST trigger automatic replacement");
+    assert.equal(adviceH5Low.preferredArchitect.engine, "native");
+    assert.equal(adviceH5Low.preferredArchitect.model, "claude-opus-5.5");
+
+    const adviceWeeklyLow = computeQuotaAwareRouting(
+      {
+        antigravity: {
+          available: true,
+          gemini: { remainingPct: 4, primaryRemainingPct: 90, weeklyRemainingPct: 4, windowType: "7d" },
+          claude: { remainingPct: 4, primaryRemainingPct: 90, weeklyRemainingPct: 4, windowType: "7d" }
+        },
+        codex: { installed: true, usable: true, primaryRemainingPct: 80, secondaryRemainingPct: 70, effectiveRemainingPct: 70 }
+      },
+      { mode: "economy" }
+    );
+    assert.equal(adviceWeeklyLow.effectiveRoles.architect.replaced, true, "Weekly < 5% MUST trigger automatic replacement");
+    assert.equal(adviceWeeklyLow.preferredArchitect.engine, "codex");
+    assert.equal(adviceWeeklyLow.preferredArchitect.model, "gpt-6.2-sol");
+
+    const adviceHealthy = computeQuotaAwareRouting(
+      {
+        antigravity: {
+          available: true,
+          gemini: { remainingPct: 16, primaryRemainingPct: 16, weeklyRemainingPct: 6, windowType: "5h" },
+          claude: { remainingPct: 95, primaryRemainingPct: 95, weeklyRemainingPct: 95, windowType: "5h" }
+        },
+        codex: { installed: true, usable: true, primaryRemainingPct: 90, secondaryRemainingPct: 90, effectiveRemainingPct: 90 }
+      },
+      { mode: "economy" }
+    );
+    assert.equal(adviceHealthy.effectiveRoles.architect.replaced, false, "5h >= 15% and weekly >= 5% must keep configured model");
+    assert.equal(adviceHealthy.preferredArchitect.model, "gemini-4-neon-high");
+
+    // Configure via colony_configure: switch to performance one-click preset (architect = gemini-4-carbon-high) & confirm!
+    const cfgRes = await client.callTool("colony_configure", {
+      conversationId: convId,
+      mode: "performance",
+      applyPreset: true,
+      confirm: true
+    });
+    assert.equal(cfgRes.isError, false);
+    assert.equal(cfgRes.data.configConfirmed, true);
+    assert.equal(cfgRes.data.roleConfig.mode, "performance");
+    assert.equal(cfgRes.data.roleConfig.roles.architect.model, "gemini-4-carbon-high");
 
     // P0-2: colony_init rejects non-existent cwd
     const badInitCwd = await client.callTool("colony_init", {
@@ -1550,6 +1624,30 @@ test("5. Sidecar v1.3 (strict missingConversationId refusal, 3-engine engineSlot
     assert.equal(pageUpToDate.hasMore, false);
     assert.deepEqual(pageUpToDate.messages, []);
 
+    // Sidecar /api/role-config: missing conversationId refused in sidecar mode; valid conversation saves & confirms!
+    const missingConvCfg = handleRoleConfigUpdate({ mode: "economy", applyPreset: true }, { mode: "sidecar" });
+    assert.equal(missingConvCfg.ok, false);
+    assert.equal(missingConvCfg.status, 403);
+
+    const sidecarCfgSave = handleRoleConfigUpdate(
+      {
+        conversationId: "conv-A",
+        colonyId: "col-a",
+        mode: "economy",
+        applyPreset: true,
+        roles: { "coder-native": { engine: "native", model: "gemini-4-carbon-high", effort: "high" } },
+        confirm: true
+      },
+      { mode: "sidecar" }
+    );
+    assert.equal(sidecarCfgSave.ok, true);
+    assert.equal(sidecarCfgSave.configConfirmed, true);
+    assert.equal(sidecarCfgSave.roleConfig.roles.architect.model, "gemini-4-neon-high");
+    assert.equal(sidecarCfgSave.roleConfig.roles["coder-native"].model, "gemini-4-carbon-high");
+    const stateAfterCfg = getStatePayload({ conversationId: "conv-A" }, { mode: "sidecar" });
+    assert.equal(stateAfterCfg.configConfirmed, true);
+    assert.equal(stateAfterCfg.roleConfig.roles["coder-native"].model, "gemini-4-carbon-high");
+
     await new Promise((r) => setTimeout(r, 30));
   } finally {
     closeRuntimeStore();
@@ -1923,6 +2021,13 @@ test("7. Updater SemVer/GitHub check, merged LS GetUserStatus quota & missing-vs
         cwd: tmpDir
       });
       assert.equal(initRes.isError, false);
+      const cfgMiss = await mcpMissingClient.callTool("colony_configure", {
+        conversationId: "conv-miss-1",
+        mode: "economy",
+        applyPreset: true,
+        confirm: true
+      });
+      assert.equal(cfgMiss.isError, false);
       const refRes = await mcpMissingClient.callTool("colony_refine_prompt", {
         conversationId: "conv-miss-1",
         rawPrompt: "Add login rate limit"
@@ -1969,6 +2074,12 @@ test("7. Updater SemVer/GitHub check, merged LS GetUserStatus quota & missing-vs
         conversationId: "conv-broken-1",
         title: "Broken CLI Error Check",
         cwd: tmpDir
+      });
+      await mcpBrokenClient.callTool("colony_configure", {
+        conversationId: "conv-broken-1",
+        mode: "economy",
+        applyPreset: true,
+        confirm: true
       });
       const refBroken = await mcpBrokenClient.callTool("colony_refine_prompt", {
         conversationId: "conv-broken-1",
