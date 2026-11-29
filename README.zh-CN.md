@@ -11,7 +11,7 @@
 零第三方依赖 · 仅走官方 CLI 与原生 RPC · 内置实时 Sidecar 看板
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
-[![Version v1.3.1](https://img.shields.io/badge/Version-v1.3.1-f59e0b.svg)](plugin.json)
+[![Version v1.3.2](https://img.shields.io/badge/Version-v1.3.2-f59e0b.svg)](plugin.json)
 [![Node.js 22.16+ or 24+](https://img.shields.io/badge/Node.js-22.16%2B_(22.x)_or_24%2B-38bdf8.svg)](plugin.json)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-3b82f6.svg)](server/mcp-server.mjs)
 [![Official CLIs Only](https://img.shields.io/badge/Channel-Official%20CLI%20Only-22c55e.svg)](SECURITY.md)
@@ -161,7 +161,7 @@ node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs
 
 ```text
 ant-colony/
-├── plugin.json                  # 插件清单（v1.3.1）与推荐提示词
+├── plugin.json                  # 插件清单（v1.3.2）与推荐提示词
 ├── mcp_config.json              # 零依赖 stdio MCP 服务配置
 ├── SECURITY.md                  # 安全境界与零凭据红线说明
 ├── assets/                      # Logo、深浅色自适应架构 SVG 与演示视频资源
@@ -178,7 +178,12 @@ ant-colony/
 ## 更新日志
 
 <details>
-<summary><b>查看完整版本更新记录（当前最新 v1.3.1，点击展开）</b></summary>
+<summary><b>查看完整版本更新记录（当前最新 v1.3.2，点击展开）</b></summary>
+
+### v1.3.2
+- **双模式工蚁模型配置表（性能优先 / 节省优先）与一键推荐**：新增看板 `模型配置 Config` 标签页（`/api/role-config`）与 MCP `colony_configure` 工具（共 13 个工具），全员推理模型默认 `high` 档位，下拉开放全量模型并为推荐项标注 `[推荐]`，支持一键按模式填入推荐配置。
+- **低额度自动替换红线（周 `<5%` 或 5h `<15%`）**：在 `colony_plan`、`colony_spawn` 与 `effectiveRoles` 中实时检测三家额度，任意池触及周额度 `<5%` 或 5h 额度 `<15%` 时自动切换至健康备选池（保持 `high` 档位），不写死卡死。
+- **每轮新任务 DeepSeek 润色与接力流转**：同对话每次输入新任务均先经过 `DeepSeek Flash` 润色分析，产出 `#seq_spec` 后经协调器快速把关再直接交由方案制订者（`colony_plan`）拆解执行。
 
 ### v1.3.1
 - **双端额度合并采集与看板显示修复**：并发查询并去重合并 Antigravity LS `GetUserStatus` 与 `GetCascadeModelConfigData` 接口，防止周额度或子模型漏采；精简 Antigravity 卡片标题并完善换行/防碰撞布局，彻底修复标题与 `Gem XX% · Cla YY%` 重叠截断问题，并将 Gemini 与 Claude 模型明细分行完整展示、不再被省略号截断。

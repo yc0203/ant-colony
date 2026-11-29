@@ -11,7 +11,7 @@
 Zero third-party dependencies · Official CLIs & RPC only · Built-in Sidecar dashboard
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
-[![Version v1.3.1](https://img.shields.io/badge/Version-v1.3.1-f59e0b.svg)](plugin.json)
+[![Version v1.3.2](https://img.shields.io/badge/Version-v1.3.2-f59e0b.svg)](plugin.json)
 [![Node.js 22.16+ or 24+](https://img.shields.io/badge/Node.js-22.16%2B_(22.x)_or_24%2B-38bdf8.svg)](plugin.json)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-3b82f6.svg)](server/mcp-server.mjs)
 [![Official CLIs Only](https://img.shields.io/badge/Channel-Official%20CLI%20Only-22c55e.svg)](SECURITY.md)
@@ -161,7 +161,7 @@ Ant Colony automatically discovers official CLIs via standard `PATH` and `~/.cod
 
 ```text
 ant-colony/
-├── plugin.json                  # Plugin manifest (v1.3.1) & starter prompts
+├── plugin.json                  # Plugin manifest (v1.3.2) & starter prompts
 ├── mcp_config.json              # Zero-dependency stdio MCP config
 ├── SECURITY.md                  # Security & zero-credential policy
 ├── assets/                      # Logo, adaptive dark/light SVGs & demo video assets
@@ -178,7 +178,12 @@ ant-colony/
 ## Changelog
 
 <details>
-<summary><b>Release History — Latest v1.3.1 (click to expand)</b></summary>
+<summary><b>Release History — Latest v1.3.2 (click to expand)</b></summary>
+
+### v1.3.2
+- **Dual-Mode Role Configuration Table (`Performance` / `Economy`) & One-Click Presets**: Adds the `模型配置 Config` tab (`/api/role-config`) and MCP `colony_configure` tool (13 tools total) with full model dropdowns across all 3 engines, `[推荐]` badges per mode, `high` reasoning effort defaults, and non-blocking pre-run visibility.
+- **Strict Quota Fallback Guard (`Weekly < 5%` or `5h < 15%`)**: Automatically substitutes models to the healthiest backup pool (`high` effort) in `colony_plan` / `colony_spawn` / `effectiveRoles` whenever any pool hits `weekly < 5%` or `5h < 15%`.
+- **Per-Turn DeepSeek Prompt Refinement Flow**: Runs `colony_refine_prompt` on every new user task/request in the conversation (not just the first turn), routing refined specs through quick Coordinator triage directly to the Architect (`colony_plan`).
 
 ### v1.3.1
 - **Merged Dual-LS Antigravity Quota & Clean Card Layout**: Concurrently queries and deduplicates both `GetUserStatus` and `GetCascadeModelConfigData` so per-model quotas and weekly windows are never missed; displays `Gem XX% · Cla YY%` cleanly without header overlap, and renders multi-row model breakdowns so both Gemini and Claude model readouts stay visible without truncation.

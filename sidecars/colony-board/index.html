@@ -3466,7 +3466,7 @@
         </span>
         <h1 class="brand-title">Ant Colony</h1>
         <div class="version-controls">
-          <span id="pluginVersionTag" class="hdr-chip version-chip" title="当前 Ant Colony 插件版本">v1.3.1</span>
+          <span id="pluginVersionTag" class="hdr-chip version-chip" title="当前 Ant Colony 插件版本">v1.3.2</span>
           <button id="checkUpdateBtn" class="hdr-chip" type="button" title="检查 GitHub 最新版本">
             <span id="updateDot" class="upd-dot hidden" aria-hidden="true"></span>
             <span id="checkUpdateLabel">检查更新</span>
@@ -3775,7 +3775,7 @@
         nestReplayTimer: null,
         nestReplaySpeed: 1,
         nestExpandAll: false,
-        pluginVersion: "1.3.1",
+        pluginVersion: "1.3.2",
         autoUpdateEnabled: false,
         autoUpdateToggling: false,
         updateChecking: false,
@@ -7299,7 +7299,7 @@
 
       function renderVersionHeaderUi() {
         if (el.pluginVersionTag) {
-          const v = String(ui.pluginVersion || "1.3.1").replace(/^v/, "");
+          const v = String(ui.pluginVersion || "1.3.2").replace(/^v/, "");
           el.pluginVersionTag.textContent = `v${v}`;
         }
         if (el.autoUpdateToggleBtn && el.autoUpdateLabel) {

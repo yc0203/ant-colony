@@ -646,7 +646,7 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
     return {
       ok: true,
       timestamp: Date.now(),
-      pluginVersion: readLocalVersion(PLUGIN_ROOT) || "1.3.1",
+      pluginVersion: readLocalVersion(PLUGIN_ROOT) || "1.3.2",
       autoUpdateEnabled: readAutoUpdateEnabled(store),
       mode,
       dbPath: store.dbPath,
@@ -743,7 +743,7 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
       ok: true,
       timestamp: Date.now(),
       uiMtime: getHtmlMtimeMs(),
-      pluginVersion: readLocalVersion(PLUGIN_ROOT) || "1.3.1",
+      pluginVersion: readLocalVersion(PLUGIN_ROOT) || "1.3.2",
       autoUpdateEnabled: readAutoUpdateEnabled(store),
       mode,
       dbPath: store.dbPath,
@@ -882,7 +882,7 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
     ok: true,
     timestamp: Date.now(),
     uiMtime: getHtmlMtimeMs(),
-    pluginVersion: readLocalVersion(PLUGIN_ROOT) || "1.3.1",
+    pluginVersion: readLocalVersion(PLUGIN_ROOT) || "1.3.2",
     autoUpdateEnabled: readAutoUpdateEnabled(store),
     mode,
     dbPath: store.dbPath,
@@ -1482,7 +1482,7 @@ export function createStandaloneServer() {
         sendJson(res, 200, {
           ok: true,
           mode: "standalone",
-          version: readLocalVersion(PLUGIN_ROOT) || "1.3.1",
+          version: readLocalVersion(PLUGIN_ROOT) || "1.3.2",
           autoUpdateEnabled: readAutoUpdateEnabled(getRuntimeStore()),
           dbPath: getRuntimeStore().dbPath
         });

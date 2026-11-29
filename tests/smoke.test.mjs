@@ -251,7 +251,7 @@ process.exit(0);
 test("1. Static v1.3 manifest, portable binary resolution, routing defaults, security redlines, NTFS junction fix & v1.3 UI checks", () => {
   const pluginJson = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, "plugin.json"), "utf8"));
   assert.equal(pluginJson.name, "ant-colony");
-  assert.equal(pluginJson.version, "1.3.1");
+  assert.equal(pluginJson.version, "1.3.2");
   assert.equal(pluginJson.logo, "assets/logo.svg");
   assert.ok(Array.isArray(pluginJson.suggestedPrompts) && pluginJson.suggestedPrompts.length >= 1);
 
@@ -322,7 +322,7 @@ test("1. Static v1.3 manifest, portable binary resolution, routing defaults, sec
   assert.equal(QUOTA_TTL_MS, 300_000, "QUOTA_TTL_MS must be 300000ms (5 minutes)");
   const quotaSrc = fs.readFileSync(path.join(PLUGIN_ROOT, "server", "quota.mjs"), "utf8");
   const runnersSrc = fs.readFileSync(path.join(PLUGIN_ROOT, "server", "runners.mjs"), "utf8");
-  assert.match(quotaSrc, /version:\s*"1\.3\.1"/, "quota.mjs clientInfo.version must be 1.3.1");
+  assert.match(quotaSrc, /version:\s*"1\.3\.2"/, "quota.mjs clientInfo.version must be 1.3.2");
   const uiHtml = fs.readFileSync(path.join(PLUGIN_ROOT, "sidecars", "colony-board", "index.html"), "utf8");
   assert.match(uiHtml, /<span class="q-name-text">Antigravity<\/span>/, "Antigravity quota card title must be concise");
   assert.match(uiHtml, /class="q-models-row"/, "Quota model breakdown must render wrapping pool rows");
@@ -1098,7 +1098,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     const initResp = await client.request("initialize", { protocolVersion: "2024-11-05" });
     assert.equal(initResp.jsonrpc, "2.0");
     assert.equal(initResp.result.serverInfo.name, "ant-colony");
-    assert.equal(initResp.result.serverInfo.version, "1.3.1");
+    assert.equal(initResp.result.serverInfo.version, "1.3.2");
     assert.equal(initResp.result.protocolVersion, "2024-11-05");
     assert.ok(initResp.result.capabilities.tools);
 
@@ -1126,7 +1126,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     // Verify startup P0-1 recovery marked pre-restart orphaned CLI ant & task as error
     const preStatus = await client.callTool("colony_status", { colonyId: "pre-restart", conversationId: "conv-pre" });
     assert.equal(preStatus.isError, false);
-    assert.equal(preStatus.data.serverVersion, "1.3.1");
+    assert.equal(preStatus.data.serverVersion, "1.3.2");
     assert.equal(preStatus.data.ants.find((a) => a.name === "stale-codex").state, "error");
     assert.equal(preStatus.data.tasks.find((t) => t.task_id === "task-stale-codex").status, "error");
 
@@ -1134,7 +1134,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     const modelsRes = await client.callTool("colony_models", {});
     assert.equal(modelsRes.isError, false);
     assert.equal(modelsRes.data.ok, true);
-    assert.equal(modelsRes.data.serverVersion, "1.3.1");
+    assert.equal(modelsRes.data.serverVersion, "1.3.2");
     assert.ok(modelsRes.data.codexConcurrency && typeof modelsRes.data.codexConcurrency.maxCodexConcurrency === "number");
     assert.equal(modelsRes.data.hardMaxCodexConcurrency, 4);
     assert.equal(modelsRes.data.roleRouting.architect.engine, "native");
@@ -1156,7 +1156,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
       maxCodexConcurrency: 99
     });
     assert.equal(initRound1.isError, false);
-    assert.equal(initRound1.data.serverVersion, "1.3.1");
+    assert.equal(initRound1.data.serverVersion, "1.3.2");
     assert.equal(initRound1.data.reusedColony, false);
     assert.equal(initRound1.data.configConfirmed, false, "New colony must start unconfirmed before role config gate");
     assert.equal(initRound1.data.roleConfig?.mode, "economy", "Default roleConfig mode should be economy");
@@ -1714,7 +1714,7 @@ test("5. Sidecar v1.3 (strict missingConversationId refusal, 3-engine engineSlot
     const healthJson = await healthRes.json();
     assert.equal(healthJson.ok, true);
     assert.equal(healthJson.mode, "standalone");
-    assert.equal(healthJson.version, "1.3.1");
+    assert.equal(healthJson.version, "1.3.2");
 
     // HTTP Security checks
     assert.equal((await fetch(`${baseUrl}/api/state`)).status, 405);
@@ -1780,7 +1780,7 @@ test("5. Sidecar v1.3 (strict missingConversationId refusal, 3-engine engineSlot
     assert.equal(standaloneAll.status, 200);
     assert.equal(standaloneAll.json.isolatedByConversation, false);
     assert.equal(standaloneAll.json.colonies.length, 2);
-    assert.equal(standaloneAll.json.pluginVersion, "1.3.1");
+    assert.equal(standaloneAll.json.pluginVersion, "1.3.2");
     assert.equal(standaloneAll.json.autoUpdateEnabled, false);
 
     // /api/auto-update persistence
@@ -1917,7 +1917,7 @@ test("7. Updater SemVer/GitHub check, merged LS GetUserStatus quota & missing-vs
 
   try {
     // 7a. Updater SemVer & release/manifest check
-    assert.equal(readLocalVersion(PLUGIN_ROOT), "1.3.1");
+    assert.equal(readLocalVersion(PLUGIN_ROOT), "1.3.2");
     assert.equal(compareVersions("1.3.2", "1.3.1"), 1);
     assert.equal(compareVersions("v1.3.1", "1.3.1"), 0);
     assert.equal(parseVersion("1.3.1-beta.1")?.pre[0], "beta");
