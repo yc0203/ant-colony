@@ -11,7 +11,7 @@
 零第三方依赖 · 仅走官方 CLI 与原生 RPC · 内置实时 Sidecar 看板
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
-[![Version v1.3.0](https://img.shields.io/badge/Version-v1.3.0-f59e0b.svg)](plugin.json)
+[![Version v1.3.1](https://img.shields.io/badge/Version-v1.3.1-f59e0b.svg)](plugin.json)
 [![Node.js 22.16+ or 24+](https://img.shields.io/badge/Node.js-22.16%2B_(22.x)_or_24%2B-38bdf8.svg)](plugin.json)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-3b82f6.svg)](server/mcp-server.mjs)
 [![Official CLIs Only](https://img.shields.io/badge/Channel-Official%20CLI%20Only-22c55e.svg)](SECURITY.md)
@@ -84,8 +84,10 @@
 请帮我从 https://github.com/yc0203/ant-colony 安装并配置 Ant Colony 插件到全局插件目录（~/.gemini/config/plugins/ant-colony）：
 1. 检查本机 Node.js 版本是否 >= 22.16（需要内置 node:sqlite）。
 2. 通过 `agy plugin install https://github.com/yc0203/ant-colony` 安装（若未安装 agy CLI，则直接 `git clone https://github.com/yc0203/ant-colony ~/.gemini/config/plugins/ant-colony`）。
-3. 检查本机 PATH 中是否已安装官方 `codex` CLI 和 `dsh` CLI（严禁读取任何 auth/凭据文件；若缺失，请告诉我降级运行效果，或指导我如何配置 CODEX_INSTALL_DIR / CODEX_HOME / DSH_INSTALL_DIR）。
-4. 运行 `node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs`，确认全部 6 项测试通过且 stderr 为 0 字节。
+3. 先主动询问我是否已安装或需要配置 `codex` CLI、`dsh` CLI（DeepSeek Flash）或其他 Agent CLI（以及是否需要指定 `CODEX_INSTALL_DIR` / `CODEX_HOME` / `DSH_INSTALL_DIR` 等路径；严禁读取任何 auth/凭据文件），并检测对应 CLI 状态：
+   - 如果本机未安装其中某项 CLI：**切勿报错**，直接告知会自动使用 Antigravity 原生模型（Gemini / Claude）替代运行；
+   - 仅当检测到本机**存在**该 CLI 可执行文件、但实测**无法正常使用**时，才报错并给出排查建议。
+4. 运行 `node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs`，确认全部 7 项测试通过且 stderr 为 0 字节。
 5. 完成后提醒我重启/重载 Antigravity 窗口，以激活 `ant_colony` MCP 服务和右侧「Ant Colony」面板。
 ```
 
@@ -105,7 +107,7 @@ git clone https://github.com/yc0203/ant-colony ~/.gemini/config/plugins/ant-colo
 node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs
 ```
 
-预期输出：**6/6 全部通过、退出码 0、0-byte stderr**。安装或更新后请重启或重载 Antigravity 窗口以激活最新 MCP 服务。
+预期输出：**7/7 全部通过、退出码 0、0-byte stderr**。安装或更新后请重启或重载 Antigravity 窗口以激活最新 MCP 服务。
 
 ---
 
@@ -159,7 +161,7 @@ node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs
 
 ```text
 ant-colony/
-├── plugin.json                  # 插件清单（v1.3.0）与推荐提示词
+├── plugin.json                  # 插件清单（v1.3.1）与推荐提示词
 ├── mcp_config.json              # 零依赖 stdio MCP 服务配置
 ├── SECURITY.md                  # 安全境界与零凭据红线说明
 ├── assets/                      # Logo、深浅色自适应架构 SVG 与演示视频资源
@@ -174,6 +176,11 @@ ant-colony/
 ---
 
 ## 更新日志
+
+### v1.3.1
+- **双端额度合并采集与看板显示修复**：并发查询并去重合并 Antigravity LS `GetUserStatus` 与 `GetCascadeModelConfigData` 接口，防止周额度或子模型漏采；精简 Antigravity 卡片标题并完善换行/防碰撞布局，彻底修复标题与 `Gem XX% · Cla YY%` 重叠截断问题，并将 Gemini 与 Claude 模型明细分行完整展示、不再被省略号截断。
+- **顶部版本徽标、检查更新与自动更新开关**：在看板左上角新增 `[v1.3.1] [检查更新] [自动更新: 关/开]` 紧凑控件与零依赖安全更新器 `server/updater.mjs`（支持 GitHub Releases / `main/plugin.json` 检测、SQLite 开关持久化、脏工作区保护与 HTTPS 白名单校验）。
+- **交互式 CLI 询问与无损原生替代**：安装指引第 3 步先询问用户 CLI 配置，未安装 `codex`/`dsh` 时静默回落至 Antigravity 原生模型零报错运行；若已安装但异常损坏则显式报错提示排查。
 
 ### v1.3.0
 - **1 对话 = 1 持续累积蚁群**：同对话再次触发自动复用并激活原有蚁群（`done` → `active`），配合可一键收起/展开的自由主题工作流分组卡片与绿色组进度条。

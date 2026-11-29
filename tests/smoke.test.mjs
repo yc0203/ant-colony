@@ -49,6 +49,7 @@ const {
   ColonyRunner,
   VALID_SANDBOXES,
   assertValidSandbox,
+  detectCliStatus,
   parseCodexJsonlOutput,
   parseDshJsonlOutput,
   resolveCodexBin,
@@ -56,6 +57,12 @@ const {
   resolveNativeCodexExe,
   spawnCliWithStdin
 } = await import(pathToFileURL(path.join(PLUGIN_ROOT, "server", "runners.mjs")).href);
+const {
+  compareVersions,
+  createVersionChecker,
+  parseVersion,
+  readLocalVersion
+} = await import(pathToFileURL(path.join(PLUGIN_ROOT, "server", "updater.mjs")).href);
 const {
   getStatePayload,
   handleSelectColony,
@@ -242,7 +249,7 @@ process.exit(0);
 test("1. Static v1.3 manifest, portable binary resolution, routing defaults, security redlines, NTFS junction fix & v1.3 UI checks", () => {
   const pluginJson = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, "plugin.json"), "utf8"));
   assert.equal(pluginJson.name, "ant-colony");
-  assert.equal(pluginJson.version, "1.3.0");
+  assert.equal(pluginJson.version, "1.3.1");
   assert.equal(pluginJson.logo, "assets/logo.svg");
   assert.ok(Array.isArray(pluginJson.suggestedPrompts) && pluginJson.suggestedPrompts.length >= 1);
 
@@ -288,6 +295,7 @@ test("1. Static v1.3 manifest, portable binary resolution, routing defaults, sec
     path.join(PLUGIN_ROOT, "server", "routing.mjs"),
     path.join(PLUGIN_ROOT, "server", "quota.mjs"),
     path.join(PLUGIN_ROOT, "server", "runners.mjs"),
+    path.join(PLUGIN_ROOT, "server", "updater.mjs"),
     path.join(PLUGIN_ROOT, "server", "mcp-server.mjs"),
     SIDECAR_SERVER_PATH
   ];
@@ -312,7 +320,11 @@ test("1. Static v1.3 manifest, portable binary resolution, routing defaults, sec
   assert.equal(QUOTA_TTL_MS, 300_000, "QUOTA_TTL_MS must be 300000ms (5 minutes)");
   const quotaSrc = fs.readFileSync(path.join(PLUGIN_ROOT, "server", "quota.mjs"), "utf8");
   const runnersSrc = fs.readFileSync(path.join(PLUGIN_ROOT, "server", "runners.mjs"), "utf8");
-  assert.match(quotaSrc, /version:\s*"1\.3\.0"/, "quota.mjs clientInfo.version must be 1.3.0");
+  assert.match(quotaSrc, /version:\s*"1\.3\.1"/, "quota.mjs clientInfo.version must be 1.3.1");
+  const uiHtml = fs.readFileSync(path.join(PLUGIN_ROOT, "sidecars", "colony-board", "index.html"), "utf8");
+  assert.match(uiHtml, /<span class="q-name-text">Antigravity<\/span>/, "Antigravity quota card title must be concise");
+  assert.match(uiHtml, /class="q-models-row"/, "Quota model breakdown must render wrapping pool rows");
+  assert.match(uiHtml, /--ac-line-strong:/, "--ac-line-strong CSS token must be defined");
   assert.match(runnersSrc, /windowsHide:\s*true/, "runners.mjs must spawn with windowsHide: true");
   assert.match(quotaSrc, /windowsHide:\s*true/, "quota.mjs must spawn with windowsHide: true");
 
@@ -463,8 +475,11 @@ test("1. Static v1.3 manifest, portable binary resolution, routing defaults, sec
   assert.match(html, /\.slot-lamp\.dsh\.used/, "index.html must style DSH Codex-style highlight slot lamps");
   assert.doesNotMatch(html, /id="refreshQuotaBtn"/, "refresh button must be moved out of top header into quota section");
   assert.match(html, /data-refresh-quota/, "quota section must contain inline refresh button");
-  assert.match(html, /Gemini 5h/, "Antigravity card must display Gemini 5h row");
-  assert.match(html, /Gemini 周额度/, "Antigravity card must display Gemini weekly quota row");
+  assert.match(html, /Gemini 5h/, "index.html must display Gemini 5h row");
+  assert.match(html, /Gemini 周额度/, "index.html must display Gemini weekly quota row");
+  assert.match(html, /id="pluginVersionTag"/, "index.html header must display plugin version tag");
+  assert.match(html, /id="checkUpdateBtn"/, "index.html header must display check update button");
+  assert.match(html, /id="autoUpdateToggleBtn"/, "index.html header must display auto-update toggle");
   assert.match(html, /el\.tabOverview\.innerHTML\s*=\s*goalHtml\s*\+\s*workflowHtml\s*\+\s*membersStripHtml\s*\+\s*quotaHtml/, "index.html Overview must order Goal -> Workflow -> Members -> Quota");
 });
 
@@ -1081,7 +1096,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     const initResp = await client.request("initialize", { protocolVersion: "2024-11-05" });
     assert.equal(initResp.jsonrpc, "2.0");
     assert.equal(initResp.result.serverInfo.name, "ant-colony");
-    assert.equal(initResp.result.serverInfo.version, "1.3.0");
+    assert.equal(initResp.result.serverInfo.version, "1.3.1");
     assert.equal(initResp.result.protocolVersion, "2024-11-05");
     assert.ok(initResp.result.capabilities.tools);
 
@@ -1109,7 +1124,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     // Verify startup P0-1 recovery marked pre-restart orphaned CLI ant & task as error
     const preStatus = await client.callTool("colony_status", { colonyId: "pre-restart", conversationId: "conv-pre" });
     assert.equal(preStatus.isError, false);
-    assert.equal(preStatus.data.serverVersion, "1.3.0");
+    assert.equal(preStatus.data.serverVersion, "1.3.1");
     assert.equal(preStatus.data.ants.find((a) => a.name === "stale-codex").state, "error");
     assert.equal(preStatus.data.tasks.find((t) => t.task_id === "task-stale-codex").status, "error");
 
@@ -1117,7 +1132,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     const modelsRes = await client.callTool("colony_models", {});
     assert.equal(modelsRes.isError, false);
     assert.equal(modelsRes.data.ok, true);
-    assert.equal(modelsRes.data.serverVersion, "1.3.0");
+    assert.equal(modelsRes.data.serverVersion, "1.3.1");
     assert.ok(modelsRes.data.codexConcurrency && typeof modelsRes.data.codexConcurrency.maxCodexConcurrency === "number");
     assert.equal(modelsRes.data.hardMaxCodexConcurrency, 4);
     assert.equal(modelsRes.data.roleRouting.architect.engine, "native");
@@ -1139,7 +1154,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
       maxCodexConcurrency: 99
     });
     assert.equal(initRound1.isError, false);
-    assert.equal(initRound1.data.serverVersion, "1.3.0");
+    assert.equal(initRound1.data.serverVersion, "1.3.1");
     assert.equal(initRound1.data.reusedColony, false);
     assert.equal(initRound1.data.colony.max_codex_concurrency, 4, "maxCodexConcurrency must clamp at 4");
     assert.match(initRound1.data.colony.id, /^conv-/);
@@ -1601,7 +1616,7 @@ test("5. Sidecar v1.3 (strict missingConversationId refusal, 3-engine engineSlot
     const healthJson = await healthRes.json();
     assert.equal(healthJson.ok, true);
     assert.equal(healthJson.mode, "standalone");
-    assert.equal(healthJson.version, "1.3.0");
+    assert.equal(healthJson.version, "1.3.1");
 
     // HTTP Security checks
     assert.equal((await fetch(`${baseUrl}/api/state`)).status, 405);
@@ -1667,6 +1682,17 @@ test("5. Sidecar v1.3 (strict missingConversationId refusal, 3-engine engineSlot
     assert.equal(standaloneAll.status, 200);
     assert.equal(standaloneAll.json.isolatedByConversation, false);
     assert.equal(standaloneAll.json.colonies.length, 2);
+    assert.equal(standaloneAll.json.pluginVersion, "1.3.1");
+    assert.equal(standaloneAll.json.autoUpdateEnabled, false);
+
+    // /api/auto-update persistence
+    const autoOn = await postJson("/api/auto-update", { enabled: true });
+    assert.equal(autoOn.status, 200);
+    assert.equal(autoOn.json.enabled, true);
+    const afterAuto = await postJson("/api/state", { conversationId: "" });
+    assert.equal(afterAuto.json.autoUpdateEnabled, true);
+    const badAuto = await postJson("/api/auto-update", { enabled: "yes" });
+    assert.equal(badAuto.status, 400);
 
     assert.equal(
       Buffer.byteLength(sidecarStderr, "utf8"),
@@ -1778,6 +1804,204 @@ process.stdin.on("end", () => {
   } finally {
     if (prevCodexInstall === undefined) delete process.env.CODEX_INSTALL_DIR;
     else process.env.CODEX_INSTALL_DIR = prevCodexInstall;
+    cleanupTempDir(tmpDir);
+  }
+});
+
+test("7. Updater SemVer/GitHub check, merged LS GetUserStatus quota & missing-vs-broken CLI graceful fallback", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ant-colony-v13-upd-cli-"));
+  const dbPath = path.join(tmpDir, "upd-cli.db");
+  const prevCodexInstall = process.env.CODEX_INSTALL_DIR;
+  const prevDshInstall = process.env.DSH_INSTALL_DIR;
+  const prevPath = process.env.PATH;
+  const prevLsAddr = process.env.ANTIGRAVITY_LS_ADDRESS;
+  const prevCsrf = process.env.ANTIGRAVITY_CSRF_TOKEN;
+
+  try {
+    // 7a. Updater SemVer & release/manifest check
+    assert.equal(readLocalVersion(PLUGIN_ROOT), "1.3.1");
+    assert.equal(compareVersions("1.3.2", "1.3.1"), 1);
+    assert.equal(compareVersions("v1.3.1", "1.3.1"), 0);
+    assert.equal(parseVersion("1.3.1-beta.1")?.pre[0], "beta");
+
+    const checkUpdateAvailable = createVersionChecker({
+      pluginRoot: tmpDir,
+      getCurrentVersion: () => "1.3.1",
+      fetchImpl: async (url) => {
+        if (String(url).includes("/releases/latest")) {
+          return new Response(
+            JSON.stringify({ tag_name: "v1.4.0", draft: false, prerelease: false, published_at: "2026-12-01T00:00:00Z" }),
+            { status: 200, headers: { "content-type": "application/json" } }
+          );
+        }
+        return new Response("{}", { status: 404 });
+      }
+    });
+    const updRes = await checkUpdateAvailable("manual", { fresh: true });
+    assert.equal(updRes.ok, true);
+    assert.equal(updRes.status, "update");
+    assert.equal(updRes.latestVersion, "1.4.0");
+
+    // 7b. Merged GetUserStatus + GetCascadeModelConfigData quota enrichment
+    const lsServer = http.createServer((req, res) => {
+      const in3h = new Date(Date.now() + 3 * 3_600_000).toISOString();
+      const in4d = new Date(Date.now() + 4 * 24 * 3_600_000).toISOString();
+      res.writeHead(200, { "Content-Type": "application/json" });
+      if (req.url.includes("GetUserStatus")) {
+        res.end(
+          JSON.stringify({
+            userStatus: {
+              cascadeModelConfigData: {
+                clientModelConfigs: [
+                  { label: "Gemini 4 Neon (High)", modelOrAlias: { model: "gemini-4-neon-high" }, quotaInfo: { remainingFraction: 0.15, resetTime: in4d } },
+                  { label: "Gemini 4 Hydrogen (High)", modelOrAlias: { model: "gemini-4-hydrogen-high" }, quotaInfo: { remainingFraction: 0.92, resetTime: in3h } }
+                ]
+              }
+            }
+          })
+        );
+        return;
+      }
+      res.end(
+        JSON.stringify({
+          clientModelConfigs: [
+            { label: "Gemini 4 Hydrogen (High)", modelOrAlias: { model: "gemini-4-hydrogen-high" }, quotaInfo: { remainingFraction: 0.92, resetTime: in3h } },
+            { label: "Claude Opus 4.6 (Thinking)", modelOrAlias: { model: "claude-opus-4-6-thinking" }, quotaInfo: { remainingFraction: 0.88, resetTime: in3h } },
+            { label: "GPT-OSS 120B", modelOrAlias: { model: "gpt-oss-120b" }, quotaInfo: { remainingFraction: 1.0, resetTime: in3h } }
+          ]
+        })
+      );
+    });
+    await new Promise((r) => lsServer.listen(0, "127.0.0.1", r));
+    try {
+      const port = lsServer.address().port;
+      const mergedQuota = await fetchAntigravityQuota({
+        timeoutMs: 3000,
+        env: { ANTIGRAVITY_LS_ADDRESS: `127.0.0.1:${port}`, ANTIGRAVITY_CSRF_TOKEN: "csrf-merged" }
+      });
+      assert.equal(mergedQuota.gemini.primaryRemainingPct, 92);
+      assert.equal(mergedQuota.gemini.weeklyRemainingPct, 15, "GetUserStatus weekly Neon quota (15%) must merge cleanly");
+      assert.equal(mergedQuota.gemini.effectiveRemainingPct, 15);
+      assert.equal(mergedQuota.claude.effectiveRemainingPct, 88);
+    } finally {
+      await new Promise((r) => lsServer.close(r));
+    }
+
+    // 7c. Missing CLIs fall back to Antigravity native WITHOUT error; installed-but-broken CLIs DO error!
+    const missingCodexDir = path.join(tmpDir, "missing-codex");
+    const missingDshDir = path.join(tmpDir, "missing-dsh");
+    process.env.CODEX_INSTALL_DIR = missingCodexDir;
+    process.env.DSH_INSTALL_DIR = missingDshDir;
+
+    assert.equal(detectCliStatus("codex").installed, false);
+    assert.equal(detectCliStatus("dsh").installed, false);
+
+    const store = new ColonyStore(dbPath);
+    try {
+      const col = store.createColony({ id: "fallback-col", conversationId: "conv-fallback", title: "Fallback Test", cwd: tmpDir });
+      const snap = getCachedQuotas(store, { colonyId: col.id });
+      assert.equal(snap.codex.status, "not_installed");
+      assert.equal(snap.dsh.status, "not_installed");
+      const advice = computeQuotaAwareRouting(snap);
+      assert.equal(advice.primarySplitPct.gemini, 100);
+      assert.equal(advice.primarySplitPct.codex, 0);
+      assert.equal(advice.recommendedCodexConcurrency, 0);
+    } finally {
+      store.close();
+    }
+
+    // MCP E2E: missing DSH + missing Codex succeed seamlessly with native substitution (no errors)
+    const mcpMissingClient = new McpTestClient(path.join(tmpDir, "mcp-missing.db"), {
+      CODEX_INSTALL_DIR: missingCodexDir,
+      DSH_INSTALL_DIR: missingDshDir
+    });
+    try {
+      await mcpMissingClient.request("initialize");
+      const initRes = await mcpMissingClient.callTool("colony_init", {
+        conversationId: "conv-miss-1",
+        title: "No CLI Fallback",
+        cwd: tmpDir
+      });
+      assert.equal(initRes.isError, false);
+      const refRes = await mcpMissingClient.callTool("colony_refine_prompt", {
+        conversationId: "conv-miss-1",
+        rawPrompt: "Add login rate limit"
+      });
+      assert.equal(refRes.isError, false);
+      assert.equal(refRes.data.fallback, "native");
+      assert.equal(refRes.data.installed, false);
+
+      const spawnRes = await mcpMissingClient.callTool("colony_spawn", {
+        conversationId: "conv-miss-1",
+        name: "worker-fallback",
+        role: "coder-sol",
+        engine: "codex",
+        model: "gpt-6.2-sol",
+        sandbox: "workspace-write",
+        taskTitle: "Fallback to native when Codex absent",
+        brief: "Implement feature"
+      });
+      assert.equal(spawnRes.isError, false);
+      assert.equal(spawnRes.data.substitutedFrom, "codex");
+      assert.equal(spawnRes.data.ant.engine, "native");
+      assert.equal(mcpMissingClient.stderrText, "");
+    } finally {
+      await mcpMissingClient.close();
+    }
+
+    // Broken installed CLI MUST raise an explicit diagnostic error
+    const brokenDshDir = path.join(tmpDir, "broken-dsh");
+    const brokenDshJs = path.join(brokenDshDir, "lib", "bin.js");
+    fs.mkdirSync(path.dirname(brokenDshJs), { recursive: true });
+    fs.writeFileSync(brokenDshJs, "#!/usr/bin/env node\nconsole.error('broken cli cfg'); process.exit(2);\n", "utf8");
+    const brokenCodexDir = path.join(tmpDir, "broken-codex");
+    const brokenCodexJs = path.join(brokenCodexDir, "bin", "codex.js");
+    fs.mkdirSync(path.dirname(brokenCodexJs), { recursive: true });
+    fs.writeFileSync(brokenCodexJs, "#!/usr/bin/env node\nconsole.error('broken codex'); process.exit(2);\n", "utf8");
+
+    const mcpBrokenClient = new McpTestClient(path.join(tmpDir, "mcp-broken.db"), {
+      CODEX_INSTALL_DIR: brokenCodexDir,
+      DSH_INSTALL_DIR: brokenDshDir
+    });
+    try {
+      await mcpBrokenClient.request("initialize");
+      await mcpBrokenClient.callTool("colony_init", {
+        conversationId: "conv-broken-1",
+        title: "Broken CLI Error Check",
+        cwd: tmpDir
+      });
+      const refBroken = await mcpBrokenClient.callTool("colony_refine_prompt", {
+        conversationId: "conv-broken-1",
+        rawPrompt: "Should fail loudly when DSH exists yet fails"
+      });
+      assert.equal(refBroken.isError, true);
+      assert.match(refBroken.data.error, /无法正常运行/);
+
+      const spawnBroken = await mcpBrokenClient.callTool("colony_spawn", {
+        conversationId: "conv-broken-1",
+        name: "worker-broken",
+        role: "coder-sol",
+        engine: "codex",
+        model: "gpt-6.2-sol",
+        taskTitle: "Broken Codex must fail loudly",
+        brief: "Test error"
+      });
+      assert.equal(spawnBroken.isError, true);
+      assert.match(spawnBroken.data.error, /无法正常运行/);
+    } finally {
+      await mcpBrokenClient.close();
+    }
+  } finally {
+    if (prevCodexInstall === undefined) delete process.env.CODEX_INSTALL_DIR;
+    else process.env.CODEX_INSTALL_DIR = prevCodexInstall;
+    if (prevDshInstall === undefined) delete process.env.DSH_INSTALL_DIR;
+    else process.env.DSH_INSTALL_DIR = prevDshInstall;
+    if (prevPath === undefined) delete process.env.PATH;
+    else process.env.PATH = prevPath;
+    if (prevLsAddr === undefined) delete process.env.ANTIGRAVITY_LS_ADDRESS;
+    else process.env.ANTIGRAVITY_LS_ADDRESS = prevLsAddr;
+    if (prevCsrf === undefined) delete process.env.ANTIGRAVITY_CSRF_TOKEN;
+    else process.env.ANTIGRAVITY_CSRF_TOKEN = prevCsrf;
     cleanupTempDir(tmpDir);
   }
 });

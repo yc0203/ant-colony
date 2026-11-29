@@ -228,6 +228,11 @@ export function computeQuotaAwareRouting(quotas = null) {
     };
   };
 
+  const codexInstalled = cdxRaw?.installed !== false && cdxRaw?.status !== "not_installed";
+  const codexBroken = Boolean(cdxRaw?.installed && cdxRaw?.usable === false);
+  const dshInstalled = quotas?.dsh?.installed !== false && quotas?.dsh?.status !== "not_installed";
+  const dshBroken = Boolean(quotas?.dsh?.installed && quotas?.dsh?.usable === false);
+
   const geminiInfo = {
     ...applyHorizonBuffer(geminiBase, geminiWindow, geminiWeeklyKnown),
     weeklyRemainingPct: gemRaw?.weeklyRemainingPct ?? null
@@ -237,18 +242,20 @@ export function computeQuotaAwareRouting(quotas = null) {
     weeklyRemainingPct: claRaw?.weeklyRemainingPct ?? null
   };
 
-  // Share between primary execution pools (Gemini Native vs Codex Sol)
-  const primaryTotalWeight = geminiInfo.weight + codexInfo.weight;
-  const geminiSharePct =
-    primaryTotalWeight > 0 ? Math.round((geminiInfo.weight / primaryTotalWeight) * 100) : 50;
-  const codexSharePct = primaryTotalWeight > 0 ? 100 - geminiSharePct : 50;
+  // When Codex CLI is absent or broken, route 100% cleanly to Antigravity native pools without error
+  const codexSchedulingWeight = !codexInstalled || codexBroken ? 0 : codexInfo.weight;
+  const primaryTotalWeight = geminiInfo.weight + codexSchedulingWeight;
+  const geminiSharePct = !codexInstalled || codexBroken
+    ? 100
+    : primaryTotalWeight > 0 ? Math.round((geminiInfo.weight / primaryTotalWeight) * 100) : 50;
+  const codexSharePct = !codexInstalled || codexBroken ? 0 : primaryTotalWeight > 0 ? 100 - geminiSharePct : 50;
 
   // Share across all three percentage pools (Gemini, Claude, Codex)
-  const allTotalWeight = geminiInfo.weight + claudeInfo.weight + codexInfo.weight;
+  const allTotalWeight = geminiInfo.weight + claudeInfo.weight + codexSchedulingWeight;
   const shareOfAll = (w) => (allTotalWeight > 0 ? Math.round((w / allTotalWeight) * 100) : 33);
 
-  let recommendedCodexConcurrency = DEFAULT_MAX_CODEX_CONCURRENCY;
-  if (codexInfo.remainingPct !== null) {
+  let recommendedCodexConcurrency = !codexInstalled || codexBroken ? 0 : DEFAULT_MAX_CODEX_CONCURRENCY;
+  if (codexInstalled && !codexBroken && codexInfo.remainingPct !== null) {
     if (codexInfo.remainingPct === 0) {
       recommendedCodexConcurrency = 0;
     } else if (codexInfo.tier === "tight") {
@@ -263,7 +270,7 @@ export function computeQuotaAwareRouting(quotas = null) {
   // Pick preferred primary pool (highest known remainingPct, defaulting to gemini)
   const candidates = [
     { pool: "gemini", pct: geminiInfo.remainingPct, weight: geminiInfo.weight },
-    { pool: "codex", pct: codexInfo.remainingPct, weight: codexInfo.weight },
+    ...(codexInstalled && !codexBroken ? [{ pool: "codex", pct: codexInfo.remainingPct, weight: codexInfo.weight }] : []),
     { pool: "claude", pct: claudeInfo.remainingPct, weight: claudeInfo.weight }
   ].sort((a, b) => {
     const aKnown = a.pct !== null ? 1 : 0;
@@ -287,6 +294,8 @@ export function computeQuotaAwareRouting(quotas = null) {
     geminiInfo.remainingPct !== null &&
     claudeInfo.remainingPct - geminiInfo.remainingPct >= 20;
   const codexLeadsGemini =
+    codexInstalled &&
+    !codexBroken &&
     codexInfo.tier === "abundant" &&
     geminiInfo.remainingPct !== null &&
     codexInfo.remainingPct - geminiInfo.remainingPct >= 20;
@@ -297,7 +306,7 @@ export function computeQuotaAwareRouting(quotas = null) {
 
   if (shouldShiftArchitect) {
     const claudeUsable = claudeInfo.remainingPct !== null && claudeInfo.tier !== "tight";
-    const codexUsable = codexInfo.remainingPct !== null && codexInfo.tier !== "tight";
+    const codexUsable = codexInstalled && !codexBroken && codexInfo.remainingPct !== null && codexInfo.tier !== "tight";
     if (claudeUsable && (!codexUsable || claudeInfo.remainingPct >= codexInfo.remainingPct)) {
       preferredArchitect = {
         engine: "native",
@@ -355,7 +364,17 @@ export function computeQuotaAwareRouting(quotas = null) {
     recommendations.push(`Antigravity Claude 池余量充裕 (${claudeInfo.remainingPct}%)，可作为原生高余量承接池分担方案规划、复杂推理或编码。`);
   }
 
-  if (dshStatus === "quota_exceeded") {
+  if (!codexInstalled) {
+    recommendations.push("未检测到 Codex CLI，并行开发全部由 Antigravity 原生模型（Gemini / Claude）承接，无需报错。");
+  } else if (codexBroken) {
+    recommendations.push("⚠️ 检测到本机已安装 Codex CLI 但当前无法正常运行，建议排查 Codex 环境或暂时改用原生模型。");
+  }
+
+  if (!dshInstalled) {
+    recommendations.push("未检测到 DSH CLI，阶段 1 提示词润色由 Antigravity 原生协调者/模型直接结构化替代，无需报错。");
+  } else if (dshBroken) {
+    recommendations.push("⚠️ 检测到本机已安装 DSH CLI 但当前无法正常运行，请检查 DSH 环境或由原生协调者替代。");
+  } else if (dshStatus === "quota_exceeded") {
     recommendations.push("DSH (DeepSeek Flash) 当前受限 (quota_exceeded)，阶段 1 提示词润色可由主控直接结构化替代。");
   } else {
     recommendations.push("DSH (DeepSeek Flash) 按量计量，保持专职阶段 1 提示词润色（只读）。");

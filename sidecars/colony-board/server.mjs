@@ -23,15 +23,33 @@ const {
   triggerQuotaRefresh,
   refreshQuotas
 } = await import("../../server/quota.mjs");
+const {
+  readLocalVersion,
+  createVersionChecker,
+  applyPluginUpdate
+} = await import("../../server/updater.mjs");
 
 const __selfPath = path.resolve(fileURLToPath(import.meta.url));
 const __dirname = path.dirname(__selfPath);
+const PLUGIN_ROOT = path.resolve(__dirname, "../..");
 const HTML_FILE = path.join(__dirname, "index.html");
 const MAX_REQUEST_BODY_BYTES = 64 * 1024;
 const HARD_MAX_CODEX_CONCURRENCY = 4;
 const DEFAULT_MAX_CODEX_CONCURRENCY = 3;
 const DEFAULT_STANDALONE_PORT = 39420;
 const QUOTA_MANUAL_TIMEOUT_MS = 7_500;
+const AUTO_UPDATE_SETTING_KEY = "auto_update_enabled";
+
+const defaultVersionChecker = createVersionChecker({ pluginRoot: PLUGIN_ROOT });
+let _autoUpdateLastAttemptAt = 0;
+
+function readAutoUpdateEnabled(store) {
+  try {
+    return store?.getSetting?.(AUTO_UPDATE_SETTING_KEY, "false") === "true";
+  } catch {
+    return false;
+  }
+}
 
 const HTML_CSP = [
   "default-src 'self'",
@@ -618,6 +636,8 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
     return {
       ok: true,
       timestamp: Date.now(),
+      pluginVersion: readLocalVersion(PLUGIN_ROOT) || "1.3.1",
+      autoUpdateEnabled: readAutoUpdateEnabled(store),
       mode,
       dbPath: store.dbPath,
       conversationId: "",
@@ -706,6 +726,8 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
       ok: true,
       timestamp: Date.now(),
       uiMtime: getHtmlMtimeMs(),
+      pluginVersion: readLocalVersion(PLUGIN_ROOT) || "1.3.1",
+      autoUpdateEnabled: readAutoUpdateEnabled(store),
       mode,
       dbPath: store.dbPath,
       conversationId: convId,
@@ -836,6 +858,8 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
     ok: true,
     timestamp: Date.now(),
     uiMtime: getHtmlMtimeMs(),
+    pluginVersion: readLocalVersion(PLUGIN_ROOT) || "1.3.1",
+    autoUpdateEnabled: readAutoUpdateEnabled(store),
     mode,
     dbPath: store.dbPath,
     conversationId: convId,
@@ -974,6 +998,46 @@ export async function handleRefreshQuotas(data = {}, { mode = "standalone" } = {
   };
 }
 
+export async function handleVersionCheck(
+  data = {},
+  { store = null, versionChecker = defaultVersionChecker, pluginRoot = PLUGIN_ROOT } = {}
+) {
+  const s = store || getRuntimeStore();
+  const mode = data?.mode === "auto" ? "auto" : "manual";
+  const fresh = Boolean(data?.fresh);
+  const check = await versionChecker(mode, { fresh });
+  const autoUpdateEnabled = readAutoUpdateEnabled(s);
+
+  let autoUpdateResult = null;
+  if (
+    autoUpdateEnabled &&
+    check?.status === "update" &&
+    Date.now() - _autoUpdateLastAttemptAt > 10 * 60_000
+  ) {
+    _autoUpdateLastAttemptAt = Date.now();
+    autoUpdateResult = await applyPluginUpdate({ pluginRoot, checkVersion: versionChecker });
+  }
+
+  return {
+    ...check,
+    autoUpdateEnabled,
+    ...(autoUpdateResult ? { autoUpdateResult } : {})
+  };
+}
+
+export function handleAutoUpdateToggle(data = {}, { store = null } = {}) {
+  const s = store || getRuntimeStore();
+  if (typeof data?.enabled !== "boolean") {
+    return { ok: false, status: 400, error: "Field 'enabled' must be a boolean" };
+  }
+  s.setSetting(AUTO_UPDATE_SETTING_KEY, data.enabled ? "true" : "false");
+  return { ok: true, enabled: readAutoUpdateEnabled(s) };
+}
+
+export async function handlePluginUpdate({ versionChecker = defaultVersionChecker, pluginRoot = PLUGIN_ROOT } = {}) {
+  return await applyPluginUpdate({ pluginRoot, checkVersion: versionChecker });
+}
+
 export function shouldUseSidecarApp(env = process.env, hasSdk = false) {
   if (!hasSdk) return false;
   if (env.SIDECAR_FORCE_HTTP === "1") return false;
@@ -1058,6 +1122,38 @@ export function registerSidecarRoutes(app, SidecarResponse = null) {
       const data = normalizeBodyObject(rawData);
       if (!data) return makeError(400, "Request body must be a JSON object");
       return await handleRefreshQuotas(data, { mode: "sidecar" });
+    },
+    "POST"
+  );
+
+  app.api(
+    "/api/version",
+    async (rawData) => {
+      const data = normalizeBodyObject(rawData);
+      if (!data) return makeError(400, "Request body must be a JSON object");
+      return await handleVersionCheck(data);
+    },
+    "POST"
+  );
+
+  app.api(
+    "/api/auto-update",
+    (rawData) => {
+      const data = normalizeBodyObject(rawData);
+      if (!data) return makeError(400, "Request body must be a JSON object");
+      const res = handleAutoUpdateToggle(data);
+      if (res.ok === false && res.status) return makeError(res.status, res.error);
+      return res;
+    },
+    "POST"
+  );
+
+  app.api(
+    "/api/update",
+    async (rawData) => {
+      const data = normalizeBodyObject(rawData);
+      if (!data) return makeError(400, "Request body must be a JSON object");
+      return await handlePluginUpdate();
     },
     "POST"
   );
@@ -1238,14 +1334,23 @@ export function createStandaloneServer() {
       }
 
       if (req.method === "GET" && url.pathname === "/health") {
-        sendJson(res, 200, { ok: true, mode: "standalone", version: "1.3.0", dbPath: getRuntimeStore().dbPath });
+        sendJson(res, 200, {
+          ok: true,
+          mode: "standalone",
+          version: readLocalVersion(PLUGIN_ROOT) || "1.3.1",
+          autoUpdateEnabled: readAutoUpdateEnabled(getRuntimeStore()),
+          dbPath: getRuntimeStore().dbPath
+        });
         return;
       }
 
       if (
         url.pathname === "/api/state" ||
         url.pathname === "/api/select" ||
-        url.pathname === "/api/refresh-quotas"
+        url.pathname === "/api/refresh-quotas" ||
+        url.pathname === "/api/version" ||
+        url.pathname === "/api/auto-update" ||
+        url.pathname === "/api/update"
       ) {
         if (req.method !== "POST") {
           sendJson(res, 405, { ok: false, error: "Method Not Allowed: use POST" }, { Allow: "POST" });
@@ -1274,6 +1379,21 @@ export function createStandaloneServer() {
         if (url.pathname === "/api/refresh-quotas") {
           const refreshRes = await handleRefreshQuotas(parsed.data, { mode: "standalone" });
           sendJson(res, 200, refreshRes);
+          return;
+        }
+        if (url.pathname === "/api/version") {
+          const verRes = await handleVersionCheck(parsed.data);
+          sendJson(res, 200, verRes);
+          return;
+        }
+        if (url.pathname === "/api/auto-update") {
+          const toggleRes = handleAutoUpdateToggle(parsed.data);
+          sendJson(res, toggleRes.ok === false && toggleRes.status ? toggleRes.status : 200, toggleRes);
+          return;
+        }
+        if (url.pathname === "/api/update") {
+          const updRes = await handlePluginUpdate();
+          sendJson(res, 200, updRes);
           return;
         }
       }

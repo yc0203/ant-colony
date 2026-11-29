@@ -43,6 +43,7 @@ description: >-
    - DSH 引擎严格锁定 **`deepseek-flash`** 且仅限角色 **`prompt-refiner`**（只读、零编辑）。
    - 唯一职责是在阶段 1 通过 `colony_refine_prompt` 将用户原始自然语言改写为结构化任务书，供方案建立者使用（服务端启用 `--json` 自动计量真实 Token）。
    - 严禁通过 `colony_spawn(..., engine: "dsh")` 分配任何写代码、改文件或代码审查任务，也严禁将其切换为其他模型（MCP 服务端会直接报错拦截）。
+   - **DSH / Codex 缺失不报错，存在但不可用才报错**：调用 `colony_models` 查看 `cliStatus`。若本机未安装 `dsh` 或 `codex` CLI，**严禁报错阻断**——`colony_refine_prompt`、`colony_plan` 与 `colony_spawn` 会自动无缝由 Antigravity 原生模型（Gemini / Claude）替代；仅当检测到可执行文件存在但无法正常运行时，才显式报错提示修复。
 5. **按实时额度动态选方案规划模型（非写死 Carbon），严禁默认启用昂贵的 `gpt-6.2-astra`**
    - 阶段 2（Architect）不再写死单一模型：`colony_plan` 在省略 `engine`/`model` 时自动依据实时额度 `quotaRoutingAdvice.preferredArchitect` 选模——Gemini 池充裕时优先 **Antigravity 原生 `gemini-4-carbon-high`**；若 Gemini 池紧张、受多日周窗限制或显著低于高余量池（差值 `≥ 20%`），自动切换至 **Claude 池（`claude-opus-5.5`）** 或 **Codex `gpt-6.2-sol` (`effort: "high"`, `wait: false`)**，且始终尊重显式传入的 `engine`/`model` 覆盖。
    - **兼顾周额度与单窗保守权重**：Antigravity LS RPC 当前仅公开 5h 单周期窗口（未提供独立 7d 周额度），调度器会自动识别多日重置窗口并适度保守配权，避免盲目透支未公开的周额度。

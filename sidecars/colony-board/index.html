@@ -56,6 +56,7 @@
       --ac-press: color-mix(in srgb, var(--ac-fg) 9%, transparent);
       --ac-ring: color-mix(in srgb, var(--ac-primary) 70%, transparent);
       --ac-line: color-mix(in srgb, var(--ac-fg) 8%, transparent);
+      --ac-line-strong: color-mix(in srgb, var(--ac-fg) 16%, transparent);
       --ac-fill: color-mix(in srgb, var(--ac-fg) 5.5%, transparent);
       --ac-field: color-mix(in srgb, var(--ac-fg) 4.5%, transparent);
 
@@ -114,6 +115,7 @@
       --ac-hover: color-mix(in srgb, var(--ac-fg) 6%, transparent);
       --ac-press: color-mix(in srgb, var(--ac-fg) 11%, transparent);
       --ac-line: color-mix(in srgb, var(--ac-fg) 9%, transparent);
+      --ac-line-strong: color-mix(in srgb, var(--ac-fg) 18%, transparent);
       --ac-fill: color-mix(in srgb, var(--ac-fg) 8%, transparent);
       --ac-field: color-mix(in srgb, var(--ac-fg) 6.5%, transparent);
     }
@@ -322,6 +324,88 @@
       animation: ac-ping 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
     }
     .pill-btn.stale .live-dot { background: var(--ac-warn); }
+
+    /* Top Header Version, Check Update & Auto-Update Controls */
+    .version-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+      margin-left: 2px;
+    }
+    .hdr-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 22px;
+      padding: 0 7px;
+      border-radius: 6px;
+      border: 1px solid var(--ac-line-strong);
+      background: var(--ac-card);
+      color: var(--ac-fg-2);
+      font-size: 11px;
+      line-height: 1;
+      white-space: nowrap;
+      transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+    .hdr-chip.version-chip {
+      font-family: var(--ac-mono);
+      color: var(--ac-fg-muted);
+      cursor: default;
+    }
+    button.hdr-chip:hover:not(:disabled) {
+      background: var(--ac-hover);
+      color: var(--ac-fg);
+    }
+    button.hdr-chip:disabled { opacity: 0.55; cursor: default; }
+    .hdr-chip.toggle-chip.is-on {
+      color: var(--ac-ok);
+      border-color: color-mix(in srgb, var(--ac-ok) 45%, transparent);
+      background: color-mix(in srgb, var(--ac-ok) 10%, var(--ac-card));
+      font-weight: 600;
+    }
+    .upd-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--ac-warn);
+      box-shadow: 0 0 6px var(--ac-warn);
+    }
+    .update-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      max-width: 1120px;
+      margin: 8px auto 0;
+      padding: 7px 12px;
+      border-radius: var(--r-md);
+      background: var(--ac-fill);
+      border: 1px solid var(--ac-line-strong);
+      font-size: var(--text-xs);
+      color: var(--ac-fg-2);
+    }
+    .update-banner-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .q-models-line {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      font-size: 10.5px;
+      color: var(--ac-fg-muted);
+      line-height: 1.38;
+      word-break: break-word;
+    }
+    .q-models-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 2px 6px;
+    }
     .pill-btn.stale .live-dot::after { animation: none; }
 
     @keyframes ac-ping {
@@ -1540,7 +1624,8 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 6px;
+      gap: 4px 8px;
+      flex-wrap: wrap;
     }
     .q-name {
       display: inline-flex;
@@ -1550,6 +1635,9 @@
       font-weight: 600;
       color: var(--ac-fg);
       min-width: 0;
+      max-width: 100%;
+    }
+    .q-name-text {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -1567,6 +1655,8 @@
       font-variant-numeric: tabular-nums;
       color: var(--ac-fg);
       white-space: nowrap;
+      margin-left: auto;
+      flex: none;
     }
 
     .q-track {
@@ -3174,6 +3264,16 @@
           </svg>
         </span>
         <h1 class="brand-title">Ant Colony</h1>
+        <div class="version-controls">
+          <span id="pluginVersionTag" class="hdr-chip version-chip" title="当前 Ant Colony 插件版本">v1.3.1</span>
+          <button id="checkUpdateBtn" class="hdr-chip" type="button" title="检查 GitHub 最新版本">
+            <span id="updateDot" class="upd-dot hidden" aria-hidden="true"></span>
+            <span id="checkUpdateLabel">检查更新</span>
+          </button>
+          <button id="autoUpdateToggleBtn" class="hdr-chip toggle-chip" type="button" aria-pressed="false" title="开启后在检测到新版本时自动拉取更新">
+            <span id="autoUpdateLabel">自动更新: 关</span>
+          </button>
+        </div>
       </div>
 
       <div id="colonySelectWrap" class="colony-select-wrap">
@@ -3210,6 +3310,13 @@
     </nav>
   </header>
 
+  <div id="updateBanner" class="update-banner hidden" role="status">
+    <span id="updateBannerText"></span>
+    <span class="update-banner-actions">
+      <button id="runUpdateBtn" class="hdr-chip" type="button">立即更新</button>
+      <button id="dismissUpdateBtn" class="hdr-chip" type="button">忽略</button>
+    </span>
+  </div>
   <div id="errorBanner" class="error-banner hidden" role="alert"></div>
 
   <main class="main">
@@ -3457,7 +3564,13 @@
         nestReplayPlaying: false,
         nestReplayTimer: null,
         nestReplaySpeed: 1,
-        nestExpandAll: false
+        nestExpandAll: false,
+        pluginVersion: "1.3.1",
+        autoUpdateEnabled: false,
+        autoUpdateToggling: false,
+        updateChecking: false,
+        updateApplying: false,
+        updateStatus: null
       };
 
       const $ = (id) => document.getElementById(id);
@@ -3467,6 +3580,16 @@
         colonySelect: $("colonySelect"),
         autoRefreshBtn: $("autoRefreshBtn"),
         autoRefreshLabel: $("autoRefreshLabel"),
+        pluginVersionTag: $("pluginVersionTag"),
+        checkUpdateBtn: $("checkUpdateBtn"),
+        updateDot: $("updateDot"),
+        checkUpdateLabel: $("checkUpdateLabel"),
+        autoUpdateToggleBtn: $("autoUpdateToggleBtn"),
+        autoUpdateLabel: $("autoUpdateLabel"),
+        updateBanner: $("updateBanner"),
+        updateBannerText: $("updateBannerText"),
+        runUpdateBtn: $("runUpdateBtn"),
+        dismissUpdateBtn: $("dismissUpdateBtn"),
         errorBanner: $("errorBanner"),
         tabOverview: $("tab-overview"),
         tabNest: $("tab-nest"),
@@ -4209,7 +4332,9 @@
 
         const abundantSet = new Set(advice.abundantPools || []);
 
-        const tierBadge = (tier, pct) => {
+        const tierBadge = (tier, pct, status) => {
+          if (status === "not_installed") return `<span class="badge">未安装 · 原生替代</span>`;
+          if (status === "broken") return `<span class="badge bad">异常 · 不可用</span>`;
           if (!Number.isFinite(pct)) return `<span class="badge">等待同步</span>`;
           if (tier === "abundant") return `<span class="badge ok">充裕 · 优先</span>`;
           if (tier === "moderate") return `<span class="badge warn">适中</span>`;
@@ -4273,14 +4398,33 @@
           : ag.available && !gem.weeklyKnown && !cla.weeklyKnown
           ? `${agResetBase} · 周额度未公开`
           : agResetBase;
-        const agEffectivePct = Number.isFinite(gemPct) && Number.isFinite(claPct)
-          ? Math.max(gemPct, claPct)
-          : Number.isFinite(gemPct)
-          ? gemPct
-          : Number.isFinite(claPct)
-          ? claPct
-          : null;
+        const agHeaderReadout =
+          Number.isFinite(gemPct) && Number.isFinite(claPct)
+            ? `Gem ${gemPct}% · Cla ${claPct}%`
+            : Number.isFinite(gemPct)
+            ? `${gemPct}%`
+            : Number.isFinite(claPct)
+            ? `${claPct}%`
+            : "—";
+        const agEffectivePct = Number.isFinite(gemPct) ? gemPct : Number.isFinite(claPct) ? claPct : null;
         const agEffectiveTier = agEffectivePct === null ? "unknown" : agEffectivePct >= 60 ? "abundant" : agEffectivePct >= 25 ? "moderate" : "tight";
+        const summarizePoolModels = (pool) => {
+          const ms = Array.isArray(pool?.models) ? pool.models : [];
+          if (!ms.length) return "";
+          const shown = [];
+          const seenPctLabel = new Set();
+          for (const m of ms) {
+            const shortName = String(m.label || m.modelId || "").replace(/\s*\([^)]*\)/g, "").trim();
+            const key = `${shortName}:${m.pct}`;
+            if (!shortName || seenPctLabel.has(key)) continue;
+            seenPctLabel.add(key);
+            shown.push(`${shortName} ${m.pct}%`);
+            if (shown.length >= 6) break;
+          }
+          return shown.join(" · ");
+        };
+        const agModelsRows = [summarizePoolModels(gem), summarizePoolModels(cla)].filter(Boolean);
+        const agModelsSummary = agModelsRows.join(" | ");
 
         const ttlMin = Math.max(1, Math.round((Number(q.ttlMs) || 300_000) / 60_000));
         const nextTxt = q.nextRefreshAt ? ` · 下次 ${fmtTime(q.nextRefreshAt)}` : "";
@@ -4309,8 +4453,8 @@
             <!-- Engine 1: Antigravity (Gemini 5h + Weekly + Claude) + Unified Highlight Slot Lamps -->
             <div class="q-tile${nativeHighlight ? " highlight" : nativeTight ? " tight" : ""}" title="Antigravity 原生双池（Gemini 5h/周额度 + Claude 独立池），原生子代理无并发上限">
               <div class="q-top">
-                <span class="q-name"><i class="q-dot" style="background:var(--eng-native)"></i>Antigravity (Gemini / Claude)</span>
-                <span class="q-val">${Number.isFinite(agEffectivePct) ? `${agEffectivePct}%` : "—"}</span>
+                <span class="q-name" title="Antigravity (Gemini / Claude)"><i class="q-dot" style="background:var(--eng-native)"></i><span class="q-name-text">Antigravity</span></span>
+                <span class="q-val">${esc(agHeaderReadout)}</span>
               </div>
               <div class="q-sub-windows">
                 <div class="q-win" title="${esc(gem5hTip)}">
@@ -4326,6 +4470,7 @@
                   <div class="q-track"><div class="q-fill ${fillCls(cla.tier, claPct)}" style="width:${Number.isFinite(claPct) ? claPct : 100}%"></div></div>
                 </div>
               </div>
+              ${agModelsRows.length ? `<div class="q-models-line" title="${esc(agModelsSummary)}">${agModelsRows.map((row) => `<div class="q-models-row">${esc(row)}</div>`).join("")}</div>` : ""}
               <div class="q-meta">
                 <span>${esc(agResetTxt)}</span>
                 ${tierBadge(agEffectiveTier, agEffectivePct)}
@@ -4342,7 +4487,7 @@
             <div class="q-tile${abundantSet.has("codex") ? " highlight" : cdx.tier === "tight" ? " tight" : ""}" title="Codex CLI 双窗口限额与并发槽位（短板决定有效余量）">
               <div class="q-top">
                 <span class="q-name">
-                  <i class="q-dot" style="background:var(--eng-codex)"></i>Codex CLI (GPT)
+                  <i class="q-dot" style="background:var(--eng-codex)"></i><span class="q-name-text">Codex CLI (GPT)</span>
                   ${cdx.source === "rollout_cache" ? '<span class="badge">静默缓存</span>' : ""}
                 </span>
                 <span class="q-val">${Number.isFinite(cdxEff) ? `${cdxEff}%` : "—"}</span>
@@ -4358,8 +4503,8 @@
                 </div>
               </div>
               <div class="q-meta">
-                <span>${esc(fmtCountdown(cdx.primaryResetAt) || fmtCountdown(cdx.secondaryResetAt) || (cdx.planType ? `Plan: ${cdx.planType}` : "零进程缓存/实时采集"))}</span>
-                ${tierBadge(cdx.tier, cdxEff)}
+                <span>${cdx.status === "not_installed" ? "未安装 Codex CLI（原生替代）" : esc(fmtCountdown(cdx.primaryResetAt) || fmtCountdown(cdx.secondaryResetAt) || (cdx.planType ? `Plan: ${cdx.planType}` : "零进程缓存/实时采集"))}</span>
+                ${tierBadge(cdx.tier, cdxEff, cdx.status)}
               </div>
               <div class="slot-strip">
                 <span>并发槽位</span>
@@ -4373,12 +4518,12 @@
             <!-- Engine 3: DSH (DeepSeek Flash) Honest Metered Status + Unified Unlimited Slot Strip -->
             <div class="q-tile" title="DSH CLI 未暴露余额查询命令且严禁读取本地凭据，仅按量展示真实可用状态与 Token 消耗">
               <div class="q-top">
-                <span class="q-name"><i class="q-dot" style="background:var(--eng-dsh)"></i>DSH (DeepSeek Flash)</span>
+                <span class="q-name"><i class="q-dot" style="background:var(--eng-dsh)"></i><span class="q-name-text">DSH (DeepSeek Flash)</span></span>
                 <span class="badge">按量计费</span>
               </div>
               <div class="dsh-meter">
-                <span class="dsh-lamp${dsh.status === "quota_exceeded" ? " bad" : ""}">
-                  <i></i>${dsh.status === "quota_exceeded" ? "额度受限" : "按量可用"}
+                <span class="dsh-lamp${dsh.status === "quota_exceeded" || dsh.status === "broken" ? " bad" : ""}">
+                  <i></i>${dsh.status === "quota_exceeded" ? "额度受限" : dsh.status === "not_installed" ? "未安装 (原生替代)" : dsh.status === "broken" ? "异常 · 不可用" : "按量可用"}
                 </span>
                 <span>本群 <b>${Number(dsh.colonyCalls || 0)}</b> 次 · <b>${esc(fmtTokens(dsh.colonyTokens || 0))}</b></span>
               </div>
@@ -6583,6 +6728,11 @@
         if (ui.activeTab === "overview" || switched) renderOverview(state, switched);
         if (ui.activeTab === "members" || switched) renderMembers(state, switched);
         if (ui.activeTab === "nest") drawNest(switched);
+        if (state.pluginVersion) ui.pluginVersion = state.pluginVersion;
+        if (typeof state.autoUpdateEnabled === "boolean" && !ui.autoUpdateToggling) {
+          ui.autoUpdateEnabled = state.autoUpdateEnabled;
+        }
+        renderVersionHeaderUi();
       }
 
       async function fetchState(fullReset = false, { isCatchUp = false } = {}) {
@@ -6680,6 +6830,123 @@
         }
       }
 
+      function renderVersionHeaderUi() {
+        if (el.pluginVersionTag) {
+          const v = String(ui.pluginVersion || "1.3.1").replace(/^v/, "");
+          el.pluginVersionTag.textContent = `v${v}`;
+        }
+        if (el.autoUpdateToggleBtn && el.autoUpdateLabel) {
+          const on = Boolean(ui.autoUpdateEnabled);
+          el.autoUpdateToggleBtn.classList.toggle("is-on", on);
+          el.autoUpdateToggleBtn.setAttribute("aria-pressed", on ? "true" : "false");
+          el.autoUpdateToggleBtn.disabled = ui.autoUpdateToggling;
+          el.autoUpdateLabel.textContent = `自动更新: ${on ? "开" : "关"}`;
+        }
+        if (el.checkUpdateBtn && el.checkUpdateLabel && el.updateDot) {
+          el.checkUpdateBtn.disabled = ui.updateChecking || ui.updateApplying;
+          const st = ui.updateStatus;
+          if (ui.updateApplying) {
+            el.checkUpdateLabel.textContent = "更新中…";
+            el.updateDot.classList.add("hidden");
+          } else if (ui.updateChecking) {
+            el.checkUpdateLabel.textContent = "检查中…";
+            el.updateDot.classList.add("hidden");
+          } else if (st?.status === "update") {
+            el.checkUpdateLabel.textContent = `发现 v${st.latestVersion || "新版"}`;
+            el.updateDot.classList.remove("hidden");
+          } else if (st?.status === "updated") {
+            el.checkUpdateLabel.textContent = "已更新";
+            el.updateDot.classList.add("hidden");
+          } else {
+            el.checkUpdateLabel.textContent = "检查更新";
+            el.updateDot.classList.add("hidden");
+          }
+        }
+        if (el.updateBanner && el.updateBannerText && el.runUpdateBtn) {
+          const st = ui.updateStatus;
+          if (!st || st.dismissed) {
+            el.updateBanner.classList.add("hidden");
+          } else if (st.status === "update") {
+            el.updateBannerText.textContent = st.commitsBehind
+              ? `发现上游新提交（落后 ${st.commitsBehind} 个提交，当前 v${st.currentVersion}）。`
+              : `发现新版本 v${st.latestVersion}（当前 v${st.currentVersion}）。`;
+            el.runUpdateBtn.classList.remove("hidden");
+            el.runUpdateBtn.disabled = ui.updateApplying;
+            el.updateBanner.classList.remove("hidden");
+          } else if (st.status === "updated") {
+            el.updateBannerText.textContent = `已成功更新至 v${st.version}，请重载 Antigravity 生效。`;
+            el.runUpdateBtn.classList.add("hidden");
+            el.updateBanner.classList.remove("hidden");
+          } else if (st.status === "current" && st.manual) {
+            el.updateBannerText.textContent = `当前 v${st.currentVersion} 已是最新版本。`;
+            el.runUpdateBtn.classList.add("hidden");
+            el.updateBanner.classList.remove("hidden");
+          } else if (st.status === "error" && st.manual) {
+            el.updateBannerText.textContent = st.error || `版本检查/更新失败 (${st.reason || "network"})`;
+            el.runUpdateBtn.classList.add("hidden");
+            el.updateBanner.classList.remove("hidden");
+          } else {
+            el.updateBanner.classList.add("hidden");
+          }
+        }
+      }
+
+      async function checkPluginUpdates(manual = true) {
+        if (ui.updateChecking || ui.updateApplying) return;
+        ui.updateChecking = true;
+        renderVersionHeaderUi();
+        try {
+          const res = await apiPost("/api/version", { mode: manual ? "manual" : "auto", fresh: manual }, 10000);
+          if (res?.autoUpdateResult?.status === "updated") {
+            ui.pluginVersion = res.autoUpdateResult.version || ui.pluginVersion;
+            ui.updateStatus = { ...res.autoUpdateResult, manual: true };
+          } else {
+            ui.updateStatus = { ...res, manual };
+          }
+        } catch (err) {
+          if (manual) ui.updateStatus = { status: "error", manual: true, error: `检查更新失败：${err?.message || err}` };
+        } finally {
+          ui.updateChecking = false;
+          renderVersionHeaderUi();
+        }
+      }
+
+      async function toggleAutoUpdate() {
+        if (ui.autoUpdateToggling) return;
+        const nextVal = !ui.autoUpdateEnabled;
+        ui.autoUpdateToggling = true;
+        ui.autoUpdateEnabled = nextVal;
+        renderVersionHeaderUi();
+        try {
+          const res = await apiPost("/api/auto-update", { enabled: nextVal }, 6000);
+          if (typeof res?.enabled === "boolean") ui.autoUpdateEnabled = res.enabled;
+        } catch (err) {
+          ui.autoUpdateEnabled = !nextVal;
+          showError(`切换自动更新失败：${err?.message || err}`);
+        } finally {
+          ui.autoUpdateToggling = false;
+          renderVersionHeaderUi();
+        }
+      }
+
+      async function applyPluginUpdateNow() {
+        if (ui.updateApplying || ui.updateChecking) return;
+        ui.updateApplying = true;
+        renderVersionHeaderUi();
+        try {
+          const res = await apiPost("/api/update", {}, 35000);
+          ui.updateStatus = { ...res, manual: true };
+          if (res?.status === "updated" && res.version) {
+            ui.pluginVersion = res.version;
+          }
+        } catch (err) {
+          ui.updateStatus = { status: "error", manual: true, error: `安装更新失败：${err?.message || err}` };
+        } finally {
+          ui.updateApplying = false;
+          renderVersionHeaderUi();
+        }
+      }
+
       function syncQuotaRefreshButtons() {
         document.querySelectorAll("[data-refresh-quota]").forEach((btn) => {
           btn.disabled = ui.quotaRefreshing;
@@ -6759,6 +7026,30 @@
       el.autoRefreshBtn.addEventListener("click", () => {
         ui.autoRefresh = !ui.autoRefresh;
         syncAutoRefreshTimer();
+      });
+
+      el.checkUpdateBtn?.addEventListener("click", () => {
+        if (ui.updateStatus?.status === "update") {
+          ui.updateStatus.dismissed = false;
+          renderVersionHeaderUi();
+          return;
+        }
+        void checkPluginUpdates(true);
+      });
+
+      el.autoUpdateToggleBtn?.addEventListener("click", () => {
+        void toggleAutoUpdate();
+      });
+
+      el.runUpdateBtn?.addEventListener("click", () => {
+        void applyPluginUpdateNow();
+      });
+
+      el.dismissUpdateBtn?.addEventListener("click", () => {
+        if (ui.updateStatus) {
+          ui.updateStatus.dismissed = true;
+          renderVersionHeaderUi();
+        }
       });
 
       el.colonySelect.addEventListener("change", async () => {
@@ -7195,11 +7486,17 @@
         switchTab(bootTab);
       }
       syncAutoRefreshTimer();
+      renderVersionHeaderUi();
       if (!isBoardHidden()) {
         void fetchState(true);
       } else {
         ui.wasHidden = true;
       }
+      setTimeout(() => {
+        if (!ui.updateChecking && !ui.updateStatus) {
+          void checkPluginUpdates(false);
+        }
+      }, 2000);
     })();
   </script>
 </body>

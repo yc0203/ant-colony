@@ -11,7 +11,7 @@
 Zero third-party dependencies · Official CLIs & RPC only · Built-in Sidecar dashboard
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
-[![Version v1.3.0](https://img.shields.io/badge/Version-v1.3.0-f59e0b.svg)](plugin.json)
+[![Version v1.3.1](https://img.shields.io/badge/Version-v1.3.1-f59e0b.svg)](plugin.json)
 [![Node.js 22.16+ or 24+](https://img.shields.io/badge/Node.js-22.16%2B_(22.x)_or_24%2B-38bdf8.svg)](plugin.json)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-3b82f6.svg)](server/mcp-server.mjs)
 [![Official CLIs Only](https://img.shields.io/badge/Channel-Official%20CLI%20Only-22c55e.svg)](SECURITY.md)
@@ -84,8 +84,10 @@ Send this prompt directly to **Antigravity**:
 Please install and configure the Ant Colony plugin from https://github.com/yc0203/ant-colony into my global Antigravity plugins directory (~/.gemini/config/plugins/ant-colony):
 1. Verify my Node.js version is >= 22.16 (needed for built-in node:sqlite).
 2. Install the plugin via `agy plugin install https://github.com/yc0203/ant-colony` (or `git clone https://github.com/yc0203/ant-colony ~/.gemini/config/plugins/ant-colony`).
-3. Detect whether official `codex` CLI and `dsh` CLI are available on my PATH (do NOT read any auth/credential files; if either is missing, explain how it gracefully degrades or how to set CODEX_INSTALL_DIR / CODEX_HOME / DSH_INSTALL_DIR).
-4. Run `node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs` and confirm all 6 tests pass with 0-byte stderr.
+3. Ask me whether I have (or want to configure custom paths for) `codex` CLI, `dsh` CLI (DeepSeek Flash), or other Agent CLIs (e.g. `CODEX_INSTALL_DIR` / `CODEX_HOME` / `DSH_INSTALL_DIR`; NEVER read any auth/credential files):
+   - If a CLI is NOT installed on my machine, do NOT throw errors — simply inform me that Ant Colony automatically substitutes Antigravity native models (Gemini / Claude) seamlessly.
+   - ONLY report an error and troubleshooting steps if a CLI binary IS detected on my machine yet fails to run or respond.
+4. Run `node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs` and confirm all 7 tests pass with 0-byte stderr.
 5. Remind me to reload Antigravity so the `ant_colony` MCP server and `Ant Colony` sidecar activate.
 ```
 
@@ -105,7 +107,7 @@ git clone https://github.com/yc0203/ant-colony ~/.gemini/config/plugins/ant-colo
 node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs
 ```
 
-Expected output: **6/6 tests pass, exit code 0, 0-byte stderr**. Restart or reload Antigravity after installing.
+Expected output: **7/7 tests pass, exit code 0, 0-byte stderr**. Restart or reload Antigravity after installing.
 
 ---
 
@@ -159,7 +161,7 @@ Ant Colony automatically discovers official CLIs via standard `PATH` and `~/.cod
 
 ```text
 ant-colony/
-├── plugin.json                  # Plugin manifest (v1.3.0) & starter prompts
+├── plugin.json                  # Plugin manifest (v1.3.1) & starter prompts
 ├── mcp_config.json              # Zero-dependency stdio MCP config
 ├── SECURITY.md                  # Security & zero-credential policy
 ├── assets/                      # Logo, adaptive dark/light SVGs & demo video assets
@@ -174,6 +176,11 @@ ant-colony/
 ---
 
 ## Changelog
+
+### v1.3.1
+- **Merged Dual-LS Antigravity Quota & Clean Card Layout**: Concurrently queries and deduplicates both `GetUserStatus` and `GetCascadeModelConfigData` so per-model quotas and weekly windows are never missed; displays `Gem XX% · Cla YY%` cleanly without header overlap, and renders multi-row model breakdowns so both Gemini and Claude model readouts stay visible without truncation.
+- **Header Version, Update Checker & Auto-Update Toggle**: Adds compact `[v1.3.1] [检查更新] [自动更新: 关/开]` header chips backed by zero-dependency `server/updater.mjs` (`/api/version`, `/api/auto-update`, `/api/update`) with SemVer comparison, SQLite persistence, dirty-worktree protection, and HTTPS host allowlist enforcement.
+- **Interactive CLI Setup & Graceful Native Fallback**: Asks users about `codex` / `dsh` CLI paths during setup; silently substitutes Antigravity native Gemini/Claude models when CLIs are absent, while surfacing clear diagnostics if an installed CLI binary fails health checks.
 
 ### v1.3.0
 - **1 Conversation = 1 Accumulating Colony**: Reuses and reactivates the active conversation's single colony (`done` → `active`) with collapsible workflow task groups instead of fragmenting panels.

@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 import { computeQuotaAwareRouting, resolveCodexHome } from "./routing.mjs";
-import { resolveCodexBin, resolveDshBin, resolveNativeCodexExe } from "./runners.mjs";
+import { detectCliStatus, resolveCodexBin, resolveDshBin, resolveNativeCodexExe } from "./runners.mjs";
 
 // Suppress ExperimentalWarning on Node 22 before loading node:sqlite
 const origEmitWarning = process.emitWarning.bind(process);
@@ -155,24 +155,51 @@ export async function fetchAntigravityQuota({ timeoutMs = 4000, env = process.en
   }
 
   const baseUrl = /^https?:\/\//i.test(lsAddr) ? lsAddr.replace(/\/+$/, "") : `http://${lsAddr}`;
-  const url = `${baseUrl}/exa.language_server_pb.LanguageServerService/GetCascadeModelConfigData`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), Math.max(1000, Number(timeoutMs) || 4000));
   timer.unref?.();
 
+  const postLs = async (methodName) => {
+    try {
+      const resp = await fetch(`${baseUrl}/exa.language_server_pb.LanguageServerService/${methodName}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-codeium-csrf-token": csrfToken
+        },
+        body: "{}",
+        signal: controller.signal
+      });
+      if (!resp.ok) return null;
+      return await resp.json();
+    } catch {
+      return null;
+    }
+  };
+
   try {
-    const resp = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-codeium-csrf-token": csrfToken
-      },
-      body: "{}",
-      signal: controller.signal
-    });
-    if (!resp.ok) return null;
-    const data = await resp.json();
-    const configs = Array.isArray(data?.clientModelConfigs) ? data.clientModelConfigs : [];
+    // Query both GetUserStatus and GetCascadeModelConfigData so per-model quotas & weekly pools aren't missed
+    const [cascadeData, userStatusData] = await Promise.all([
+      postLs("GetCascadeModelConfigData"),
+      postLs("GetUserStatus")
+    ]);
+    if (!cascadeData && !userStatusData) return null;
+
+    const rawConfigs = [
+      ...(Array.isArray(userStatusData?.userStatus?.cascadeModelConfigData?.clientModelConfigs)
+        ? userStatusData.userStatus.cascadeModelConfigData.clientModelConfigs
+        : []),
+      ...(Array.isArray(cascadeData?.clientModelConfigs) ? cascadeData.clientModelConfigs : [])
+    ];
+    const seenConfigKeys = new Set();
+    const configs = [];
+    for (const cfg of rawConfigs) {
+      if (!cfg || typeof cfg !== "object") continue;
+      const modelKey = String(cfg?.modelOrAlias?.model || cfg?.model || cfg?.label || "").trim().toLowerCase();
+      if (modelKey && seenConfigKeys.has(modelKey)) continue;
+      if (modelKey) seenConfigKeys.add(modelKey);
+      configs.push(cfg);
+    }
 
     const now = Date.now();
     const createBucket = () => ({
@@ -238,7 +265,7 @@ export async function fetchAntigravityQuota({ timeoutMs = 4000, env = process.en
       return { frac: toFraction(rawFrac, resetIso), resetIso };
     };
 
-    const recordIntoBucket = (bucket, { labelText, frac, resetIso, weekly }) => {
+    const recordIntoBucket = (bucket, { labelText, modelId, frac, resetIso, weekly }) => {
       const winType = inferAntigravityWindowType(resetIso, now);
       if (frac !== null) {
         if (winType === "7d") {
@@ -256,10 +283,12 @@ export async function fetchAntigravityQuota({ timeoutMs = 4000, env = process.en
             bucket.shortResetAt = resetIso;
           }
         }
-        if (bucket.models.length < 8) {
+        if (bucket.models.length < 16) {
           bucket.models.push({
             label: labelText,
+            modelId,
             pct: clampPct(frac * 100),
+            weeklyPct: weekly.frac !== null ? clampPct(weekly.frac * 100) : null,
             resetAt: resetIso,
             windowType: winType
           });
@@ -292,9 +321,9 @@ export async function fetchAntigravityQuota({ timeoutMs = 4000, env = process.en
 
       // Exclude non-Claude models such as gpt-oss from Claude pool to keep Claude accuracy clean
       if (/gemini|carbon|neon|hydrogen|orchestrator/.test(haystack)) {
-        recordIntoBucket(geminiBucket, { labelText: rawLabel || "Gemini", frac, resetIso, weekly });
+        recordIntoBucket(geminiBucket, { labelText: rawLabel || "Gemini", modelId, frac, resetIso, weekly });
       } else if (/claude|opus|sonnet|haiku|anthropic/.test(haystack)) {
-        recordIntoBucket(claudeBucket, { labelText: rawLabel || "Claude", frac, resetIso, weekly });
+        recordIntoBucket(claudeBucket, { labelText: rawLabel || "Claude", modelId, frac, resetIso, weekly });
       }
     }
 
@@ -593,7 +622,7 @@ export function fetchCodexQuotaLive({
       params: {
         clientInfo: {
           name: "ant-colony",
-          version: "1.3.0"
+          version: "1.3.1"
         }
       }
     });
@@ -666,10 +695,9 @@ export function buildDshQuotaSnapshot(store, colonyId = null) {
   const cachedStatus = cached?.payload?.status || "";
   const cachedFresh = cached && now - cached.updatedAt < DSH_QUOTA_ERROR_TTL_MS;
 
-  const dshBin = resolveDshBin();
-  const binExists = Boolean(dshBin && (dshBin === "dsh" || fs.existsSync(dshBin)));
-
-  let status = binExists ? "ok" : "unknown";
+  const cliState = detectCliStatus("dsh", { checkHealth: false });
+  const installed = Boolean(cliState.installed);
+  let status = installed ? "ok" : "not_installed";
   let lastError = usage.lastError || "";
 
   if (cachedStatus === "quota_exceeded" && cachedFresh) {
@@ -681,7 +709,9 @@ export function buildDshQuotaSnapshot(store, colonyId = null) {
 
   return {
     mode: "metered",
-    available: status !== "unknown",
+    installed,
+    usable: installed,
+    available: status === "ok",
     status,
     colonyCalls: usage.colonyCalls,
     colonyTokens: usage.colonyTokens,
@@ -689,7 +719,9 @@ export function buildDshQuotaSnapshot(store, colonyId = null) {
     totalTokens: usage.totalTokens,
     lastError: lastError || null,
     updatedAt: now,
-    note: "DSH CLI 未暴露钱包余额子命令（插件严守不读取凭据红线），当前展示按量状态与本群真实 Token 消耗"
+    note: !installed
+      ? "未检测到 DSH CLI：阶段 1 自动由 Antigravity 原生模型替代（不报错），仅展示已有统计"
+      : "DSH CLI 未暴露钱包余额子命令（插件严守不读取凭据红线），当前展示按量状态与本群真实 Token 消耗"
   };
 }
 
@@ -722,7 +754,15 @@ function hydrateProviderFromStore(store, provider, memEntry) {
 export function getCachedQuotas(store, { colonyId = null } = {}) {
   const antigravity =
     hydrateProviderFromStore(store, "antigravity", _memoryCache.antigravity) || emptyAntigravityQuota("unavailable");
-  const codex = hydrateProviderFromStore(store, "codex", _memoryCache.codex) || emptyCodexQuota("unavailable");
+  const codexCli = detectCliStatus("codex", { checkHealth: false });
+  const rawCodex = hydrateProviderFromStore(store, "codex", _memoryCache.codex);
+  const codex = rawCodex
+    ? { ...rawCodex, installed: codexCli.installed }
+    : {
+        ...emptyCodexQuota("unavailable"),
+        installed: codexCli.installed,
+        status: codexCli.installed ? "unavailable" : "not_installed"
+      };
   const dsh = buildDshQuotaSnapshot(store, colonyId);
 
   const updatedAt = Math.max(

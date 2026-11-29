@@ -17,6 +17,8 @@ import {
   assertValidEffort,
   assertValidSandbox,
   composeIsolatedPrompt,
+  detectCliStatus,
+  detectInstalledCliSummary,
   resolveCodexBin,
   resolveDshBin
 } from "./runners.mjs";
@@ -24,7 +26,7 @@ import { getQuotasWithAdvice } from "./quota.mjs";
 
 const SERVER_INFO = {
   name: "ant-colony",
-  version: "1.3.0"
+  version: "1.3.1"
 };
 
 const OPEN_BOARD_LINK = "[Open Ant Colony Board](sidecar://ant-colony/colony-board/)";
@@ -493,12 +495,14 @@ async function handleToolCall(name, args = {}) {
         force: Boolean(args.refresh),
         timeoutMs: 4000
       });
+      const cliStatus = detectInstalledCliSummary({ checkHealth: Boolean(args.refresh) });
       return {
         ok: true,
         serverVersion: SERVER_INFO.version,
         colonyId: col?.id || null,
         conversationId: col?.conversation_id || normalizeConversationId(args.conversationId),
         binaries: { codex: resolveCodexBin(), dsh: resolveDshBin() },
+        cliStatus,
         codexConcurrency: col
           ? runner.getSlotStats(col.id)
           : { activeCodex: runner.activeCodex, queuedCodex: runner.codexQueue.length, maxCodexConcurrency: DEFAULT_MAX_CODEX_CONCURRENCY },
@@ -625,6 +629,56 @@ async function handleToolCall(name, args = {}) {
       if (existing && (existing.state === "working" || existing.state === "queued")) {
         throw new Error(`Ant '${antName}' is currently ${existing.state}; wait for it to finish before re-running.`);
       }
+      const dshStatus = detectCliStatus("dsh");
+      if (dshStatus.installed && !dshStatus.usable) {
+        throw new Error(dshStatus.error || "检测到已安装 DSH CLI，但当前无法正常运行。");
+      }
+      const prompt = buildPromptRefinerInstruction(args.rawPrompt, args.projectHint || col.cwd);
+      if (!dshStatus.installed) {
+        col = ensureColonyActive(col);
+        store.upsertAnt({
+          colonyId: col.id,
+          name: antName,
+          role: "prompt-refiner",
+          engine: "native",
+          model: "gemini-4-hydrogen-high",
+          effort: "",
+          sandbox: "read-only",
+          cwd: col.cwd || process.cwd(),
+          channel: "plan",
+          state: "working"
+        });
+        const taskId = "task-prompt-refiner";
+        const taskGroup = resolveTaskGroup({
+          channel: "plan",
+          role: "prompt-refiner",
+          groupId: args.groupId,
+          groupTitle: args.groupTitle,
+          groupDesc: args.groupDesc
+        });
+        store.upsertTask({
+          colonyId: col.id,
+          taskId,
+          title: deriveTaskTitle(args.taskTitle, "", "润色需求并生成结构化任务书 (原生替代)"),
+          assignee: antName,
+          status: "working",
+          groupId: taskGroup.groupId,
+          groupTitle: taskGroup.groupTitle,
+          groupDesc: taskGroup.groupDesc
+        });
+        return {
+          ok: true,
+          fallback: "native",
+          installed: false,
+          colonyId: col.id,
+          colonyStatus: store.getColony(col.id)?.status || col.status,
+          ant: antName,
+          engine: "native",
+          model: "gemini-4-hydrogen-high",
+          refinerPrompt: prompt,
+          note: "未检测到 DSH CLI，自动由 Antigravity 原生模型替代润色（不报错）。请原生完成任务书结构化后调用 colony_post(sender='prompt-refiner', channel='plan', kind='plan', markAntState='done') 落盘。"
+        };
+      }
       col = ensureColonyActive(col);
       store.upsertAnt({
         colonyId: col.id,
@@ -656,7 +710,6 @@ async function handleToolCall(name, args = {}) {
         groupTitle: taskGroup.groupTitle,
         groupDesc: taskGroup.groupDesc
       });
-      const prompt = buildPromptRefinerInstruction(args.rawPrompt, args.projectHint || col.cwd);
       const res = await runner.runAntTurn({
         colonyId: col.id,
         name: antName,
@@ -712,18 +765,36 @@ async function handleToolCall(name, args = {}) {
         model: "gemini-4-carbon-high",
         effort: "high"
       };
-      const engine = autoSelectedArchitect ? recArch.engine || "native" : args.engine || "native";
+      let engine = autoSelectedArchitect ? recArch.engine || "native" : args.engine || "native";
       if (engine !== "native" && engine !== "codex") {
         throw new Error(`Unsupported architect engine '${engine}'. Use 'native' or 'codex'.`);
       }
 
-      const model = autoSelectedArchitect
+      let model = autoSelectedArchitect
         ? recArch.model || (engine === "codex" ? "gpt-6.2-sol" : "gemini-4-carbon-high")
         : args.model || (engine === "codex" ? "gpt-6.2-sol" : "gemini-4-carbon-high");
-      const effort =
+      let effort =
         engine === "codex"
           ? assertValidEffort(args.effort || (autoSelectedArchitect ? recArch.effort : "") || "high")
           : String(args.effort || (autoSelectedArchitect ? recArch.effort : "") || "high");
+      let substitutedArchitectFrom = "";
+
+      if (engine === "codex") {
+        const codexStatus = detectCliStatus("codex");
+        if (codexStatus.installed && !codexStatus.usable) {
+          throw new Error(codexStatus.error || "检测到已安装 Codex CLI，但当前无法正常运行。");
+        }
+        if (!codexStatus.installed) {
+          substitutedArchitectFrom = "codex";
+          engine = "native";
+          model =
+            quotaRoutingAdvice?.pools?.claude?.tier === "abundant" &&
+            quotaRoutingAdvice?.pools?.gemini?.tier !== "abundant"
+              ? "claude-opus-5.5"
+              : "gemini-4-carbon-high";
+          effort = "high";
+        }
+      }
 
       col = ensureColonyActive(col);
 
@@ -902,9 +973,28 @@ async function handleToolCall(name, args = {}) {
       if (args.engine === "dsh" && args.sandbox !== undefined && validatedSandbox !== "read-only") {
         throw new Error("DSH engine in Ant Colony is strictly restricted to 'read-only' sandbox.");
       }
-      const sandbox = args.engine === "dsh" ? "read-only" : validatedSandbox;
-      const model = args.engine === "dsh" ? "deepseek-flash" : args.model;
-      const effort = args.engine === "codex" ? assertValidEffort(args.effort || "") : String(args.effort || "");
+
+      let effectiveEngine = args.engine;
+      let effectiveModel = args.engine === "dsh" ? "deepseek-flash" : args.model;
+      let substitutedFrom = "";
+      if (args.engine === "codex" || args.engine === "dsh") {
+        const cliStatus = detectCliStatus(args.engine);
+        if (cliStatus.installed && !cliStatus.usable) {
+          throw new Error(cliStatus.error || `检测到已安装 ${args.engine.toUpperCase()} CLI，但当前无法正常运行。`);
+        }
+        if (!cliStatus.installed) {
+          substitutedFrom = args.engine;
+          effectiveEngine = "native";
+          effectiveModel =
+            args.role === "deep-solver" || args.role === "verifier" || args.role === "architect" || args.role === "prompt-refiner"
+              ? "gemini-4-hydrogen-high"
+              : "gemini-3.8-flash-high";
+        }
+      }
+
+      const sandbox = args.engine === "dsh" && !substitutedFrom ? "read-only" : validatedSandbox;
+      const model = effectiveModel;
+      const effort = effectiveEngine === "codex" ? assertValidEffort(args.effort || "") : String(args.effort || "");
       const taskId = String(args.taskId || `task-${antName}`).trim();
       const taskTitle = deriveTaskTitle(args.taskTitle, args.brief, antName);
       const taskGroup = resolveTaskGroup({
@@ -949,14 +1039,14 @@ async function handleToolCall(name, args = {}) {
         colonyId: col.id,
         name: antName,
         role: args.role,
-        engine: args.engine,
+        engine: effectiveEngine,
         model,
         effort,
         sandbox,
         cwd,
         worktree: Boolean(args.worktree),
         channel,
-        state: args.engine === "native" ? "working" : "idle"
+        state: effectiveEngine === "native" ? "working" : "idle"
       });
 
       const task = store.upsertTask({
@@ -964,7 +1054,7 @@ async function handleToolCall(name, args = {}) {
         taskId,
         title: taskTitle,
         assignee: antName,
-        status: args.engine === "native" ? "working" : "queued",
+        status: effectiveEngine === "native" ? "working" : "queued",
         groupId: taskGroup.groupId,
         groupTitle: taskGroup.groupTitle,
         groupDesc: taskGroup.groupDesc
@@ -978,11 +1068,11 @@ async function handleToolCall(name, args = {}) {
         senderModel: "Coordinator",
         recipient: antName,
         kind: "brief",
-        content: `@${antName} [${args.engine}:${model}${effort ? `/${effort}` : ""}] ${args.brief}`,
+        content: `@${antName} [${effectiveEngine}:${model}${effort ? `/${effort}` : ""}] ${args.brief}`,
         refs: args.contextRefs || []
       });
 
-      if (args.engine === "native") {
+      if (effectiveEngine === "native") {
         return {
           ok: true,
           colonyId: col.id,
@@ -991,8 +1081,11 @@ async function handleToolCall(name, args = {}) {
           task,
           progress: store.getProgress(col.id),
           briefSeq: briefPost.seq,
+          ...(substitutedFrom ? { substitutedFrom } : {}),
           ...reuseMeta,
-          note: "Native Antigravity ant registered on board. Run it via native subagent / swarm and log its result with colony_post (markAntState='done')."
+          note: substitutedFrom
+            ? `未检测到 ${substitutedFrom.toUpperCase()} CLI，已自动使用 Antigravity 原生模型 (${model}) 替代执行，不报错。请通过原生子代理/蜂群执行并在完成后调用 colony_post(markAntState='done')。`
+            : "Native Antigravity ant registered on board. Run it via native subagent / swarm and log its result with colony_post (markAntState='done')."
         };
       }
 

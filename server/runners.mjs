@@ -234,6 +234,8 @@ export function resolveCodexBin() {
     if (found) return found;
   }
 
+  const hasExplicitEnv = Boolean(typeof process.env.CODEX_INSTALL_DIR === "string" && process.env.CODEX_INSTALL_DIR.trim());
+  if (hasExplicitEnv) return "";
   return pathHit || "codex";
 }
 
@@ -295,12 +297,121 @@ export function resolveDshBin() {
     }
   }
 
-  if (pathHit) {
+  const hasExplicitEnv = Boolean(typeof process.env.DSH_INSTALL_DIR === "string" && process.env.DSH_INSTALL_DIR.trim());
+  if (!hasExplicitEnv && pathHit) {
     const jsFromShim = resolveDshJsEntryFromShim(pathHit);
     return jsFromShim || pathHit;
   }
 
-  return "dsh";
+  return hasExplicitEnv ? "" : "dsh";
+}
+
+function runQuickVersionCheck(bin, args = ["--version"], timeoutMs = 2500) {
+  const isJsEntry = /\.(m?js|cjs)$/i.test(bin);
+  const isWinCmd = !isJsEntry && process.platform === "win32" && /\.(cmd|bat)$/i.test(bin);
+  const cmd = isJsEntry ? process.execPath : isWinCmd ? "cmd.exe" : bin;
+  const cmdArgs = isJsEntry ? [bin, ...args] : isWinCmd ? ["/d", "/s", "/c", bin, ...args] : args;
+  try {
+    const res = spawnSync(cmd, cmdArgs, {
+      encoding: "utf8",
+      input: "",
+      windowsHide: true,
+      timeout: timeoutMs,
+      env: buildSpawnEnv()
+    });
+    if (res.error) {
+      return { ok: false, version: "", error: res.error.message || String(res.error) };
+    }
+    if (res.status !== 0) {
+      const detail = String(res.stderr || res.stdout || "").trim().slice(0, 240);
+      return { ok: false, version: "", error: detail || `exited with code ${res.status}` };
+    }
+    const line = String(res.stdout || res.stderr || "").trim().split(/\r?\n/)[0] || "";
+    return { ok: true, version: line.slice(0, 80), error: "" };
+  } catch (err) {
+    return { ok: false, version: "", error: err?.message || String(err) };
+  }
+}
+
+/**
+ * Inspect whether Codex or DSH CLI is genuinely installed on disk/PATH and usable.
+ * Missing CLIs are reported calmly (`installed: false`, no error) so callers can
+ * substitute Antigravity native models; present-but-broken CLIs surface `usable: false` + `error`.
+ */
+export function detectCliStatus(engine, { checkHealth = true } = {}) {
+  const eng = String(engine || "").trim().toLowerCase();
+  if (eng === "codex") {
+    const nativeExe = resolveNativeCodexExe();
+    const resolvedBin = nativeExe || resolveCodexBin();
+    const installed = Boolean(
+      (nativeExe && fs.existsSync(nativeExe)) ||
+        (resolvedBin && path.isAbsolute(resolvedBin) && fs.existsSync(resolvedBin))
+    );
+    if (!installed) {
+      return {
+        engine: "codex",
+        installed: false,
+        usable: false,
+        binPath: "",
+        version: "",
+        error: "",
+        fallback: "未检测到 Codex CLI，将使用 Antigravity 原生模型（Gemini / Claude）替代，无需报错。"
+      };
+    }
+    if (!checkHealth) {
+      return { engine: "codex", installed: true, usable: true, binPath: resolvedBin, version: "", error: "", fallback: "" };
+    }
+    const chk = runQuickVersionCheck(resolvedBin, ["--version"]);
+    return {
+      engine: "codex",
+      installed: true,
+      usable: chk.ok,
+      binPath: resolvedBin,
+      version: chk.version,
+      error: chk.ok ? "" : `检测到已安装 Codex CLI (${path.basename(resolvedBin)}) 但无法正常运行: ${chk.error}`,
+      fallback: ""
+    };
+  }
+
+  if (eng === "dsh") {
+    const resolvedBin = resolveDshBin();
+    const installed = Boolean(resolvedBin && path.isAbsolute(resolvedBin) && fs.existsSync(resolvedBin));
+    if (!installed) {
+      return {
+        engine: "dsh",
+        installed: false,
+        usable: false,
+        binPath: "",
+        version: "",
+        error: "",
+        fallback: "未检测到 DSH CLI，阶段 1 提示词润色将由 Antigravity 原生协调者/模型直接结构化替代。"
+      };
+    }
+    if (!checkHealth) {
+      return { engine: "dsh", installed: true, usable: true, binPath: resolvedBin, version: "", error: "", fallback: "" };
+    }
+    const directJs = resolveDshJsEntryFromShim(resolvedBin);
+    const probeTarget = directJs || resolvedBin;
+    const chk = runQuickVersionCheck(probeTarget, ["--version"]);
+    return {
+      engine: "dsh",
+      installed: true,
+      usable: chk.ok,
+      binPath: resolvedBin,
+      version: chk.version,
+      error: chk.ok ? "" : `检测到已安装 DSH CLI (${path.basename(resolvedBin)}) 但无法正常运行: ${chk.error}`,
+      fallback: ""
+    };
+  }
+
+  throw new Error(`Unsupported CLI engine '${engine}'`);
+}
+
+export function detectInstalledCliSummary(opts = {}) {
+  return {
+    codex: detectCliStatus("codex", opts),
+    dsh: detectCliStatus("dsh", opts)
+  };
 }
 
 function killChildProcess(child) {

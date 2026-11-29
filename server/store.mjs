@@ -206,6 +206,12 @@ export class ColonyStore {
         updated_at INTEGER NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
       CREATE INDEX IF NOT EXISTS idx_messages_colony_seq ON messages(colony_id, seq);
       CREATE INDEX IF NOT EXISTS idx_ants_colony_state ON ants(colony_id, state);
       CREATE INDEX IF NOT EXISTS idx_tasks_colony_status ON tasks(colony_id, status);
@@ -828,5 +834,25 @@ export class ColonyStore {
   getLatestSeq(colonyId) {
     const row = this.db.prepare("SELECT MAX(seq) AS max_seq FROM messages WHERE colony_id = ?").get(colonyId);
     return Number(row?.max_seq || 0);
+  }
+
+  getSetting(key, fallback = null) {
+    const k = String(key || "").trim();
+    if (!k) return fallback;
+    const row = this.db.prepare("SELECT value FROM settings WHERE key = ?").get(k);
+    return row ? row.value : fallback;
+  }
+
+  setSetting(key, value) {
+    const k = String(key || "").trim();
+    if (!k) throw new Error("Setting key must not be empty");
+    const now = Date.now();
+    this.db
+      .prepare(
+        `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+      )
+      .run(k, String(value ?? ""), now);
+    return this.getSetting(k);
   }
 }
