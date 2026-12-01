@@ -11,7 +11,7 @@
 零第三方依赖 · 仅走官方 CLI 与原生 RPC · 内置实时 Sidecar 看板
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
-[![Version v1.3.2](https://img.shields.io/badge/Version-v1.3.2-f59e0b.svg)](plugin.json)
+[![Version v1.3.3](https://img.shields.io/badge/Version-v1.3.3-f59e0b.svg)](plugin.json)
 [![Node.js 22.16+ or 24+](https://img.shields.io/badge/Node.js-22.16%2B_(22.x)_or_24%2B-38bdf8.svg)](plugin.json)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-3b82f6.svg)](server/mcp-server.mjs)
 [![Official CLIs Only](https://img.shields.io/badge/Channel-Official%20CLI%20Only-22c55e.svg)](SECURITY.md)
@@ -87,7 +87,7 @@
 3. 先主动询问我是否已安装或需要配置 `codex` CLI、`dsh` CLI（DeepSeek Flash）或其他 Agent CLI（以及是否需要指定 `CODEX_INSTALL_DIR` / `CODEX_HOME` / `DSH_INSTALL_DIR` 等路径；严禁读取任何 auth/凭据文件），并检测对应 CLI 状态：
    - 如果本机未安装其中某项 CLI：**切勿报错**，直接告知会自动使用 Antigravity 原生模型（Gemini / Claude）替代运行；
    - 仅当检测到本机**存在**该 CLI 可执行文件、但实测**无法正常使用**时，才报错并给出排查建议。
-4. 运行 `node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs`，确认全部 7 项测试通过且 stderr 为 0 字节。
+4. 运行 `node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs`，确认全部 8 项测试通过且 stderr 为 0 字节。
 5. 完成后提醒我重启/重载 Antigravity 窗口，以激活 `ant_colony` MCP 服务和右侧「Ant Colony」面板。
 ```
 
@@ -107,7 +107,7 @@ git clone https://github.com/yc0203/ant-colony ~/.gemini/config/plugins/ant-colo
 node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs
 ```
 
-预期输出：**7/7 全部通过、退出码 0、0-byte stderr**。安装或更新后请重启或重载 Antigravity 窗口以激活最新 MCP 服务。
+预期输出：**8/8 全部通过、退出码 0、0-byte stderr**。安装或更新后请重启或重载 Antigravity 窗口以激活最新 MCP 服务。
 
 ---
 
@@ -161,7 +161,7 @@ node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs
 
 ```text
 ant-colony/
-├── plugin.json                  # 插件清单（v1.3.2）与推荐提示词
+├── plugin.json                  # 插件清单（v1.3.3）与推荐提示词
 ├── mcp_config.json              # 零依赖 stdio MCP 服务配置
 ├── SECURITY.md                  # 安全境界与零凭据红线说明
 ├── assets/                      # Logo、深浅色自适应架构 SVG 与演示视频资源
@@ -178,7 +178,13 @@ ant-colony/
 ## 更新日志
 
 <details>
-<summary><b>查看完整版本更新记录（当前最新 v1.3.2，点击展开）</b></summary>
+<summary><b>查看完整版本更新记录（当前最新 v1.3.3，点击展开）</b></summary>
+
+### v1.3.3
+- **深色主题模型配置 Portal 下拉修复与明暗主题切换器**：以自适应主题、支持键盘无障碍导航的 Portal 下拉菜单（`#cfgDropdownPortal`）替代原生 `<select>`，彻底根治黑色主题仅显示一行与轮询重绘收起问题；顶部新增持久化的 **自动 / 白天 / 黑夜** 切换器（`#themeSwitcher`）与宿主画布背景强覆盖，反色切换无残留伪影。
+- **1200px 零像素偏差响应式对齐**：放宽主容器至 `--col: 1200px`，确保顶栏、标签栏、空态卡片、额度区与页脚在 360px 窄侧边栏至 1280px+ 宽屏全尺寸 0px 精准对齐、零横向溢出。
+- **角色身份契约与 Prompt Cache 保鲜机制**：在 `server/routing.mjs` 新增 `ROLE_IDENTITY_PROFILES` 与 `buildRoleIdentityConstraint` 并接入 `composeIsolatedPrompt` / `colony_spawn` / `colony_send`——首派自动注入精炼 5 行角色契约，热唤醒（`colony_send`）零重复注入（仅在沙盒或角色变更时附带 1 行增量提示），最大化 Prompt Cache 命中率；同步精简 `SKILL.md` 约 42% 体积。
+- **上下文卫生与核心运行时性能提速**：MCP 响应切换紧凑 JSON（全工具直省 25–35% Token）、剔除冗余配置/模型列表并对长消息做安全截断与 `#seq` 按需拉取；SQLite 开启高性能 `PRAGMA`、新增 5 条热路径索引与预处理语句缓存；Runner 新增短 TTL CLI 状态缓存与保头留尾有界流缓冲，Sidecar 轮询热路径全面单遍化与缓存化。
 
 ### v1.3.2
 - **双模式工蚁模型配置表（性能优先 / 节省优先）与一键推荐**：新增看板 `模型配置 Config` 标签页（`/api/role-config`）与 MCP `colony_configure` 工具（共 13 个工具），全员推理模型默认 `high` 档位，下拉开放全量模型并为推荐项标注 `[推荐]`，支持一键按模式填入推荐配置。

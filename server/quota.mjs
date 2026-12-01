@@ -29,7 +29,8 @@ const ROLLOUT_TAIL_BYTES = 256 * 1024;
 let _memoryCache = {
   antigravity: null,
   codex: null,
-  updatedAt: 0
+  updatedAt: 0,
+  dbPath: ""
 };
 let _inFlightRefresh = null;
 
@@ -622,7 +623,7 @@ export function fetchCodexQuotaLive({
       params: {
         clientInfo: {
           name: "ant-colony",
-          version: "1.3.2"
+          version: "1.3.3"
         }
       }
     });
@@ -684,14 +685,19 @@ export function recordDshQuotaStatus(store, { status = "ok", lastError = "" } = 
   }
 }
 
-export function buildDshQuotaSnapshot(store, colonyId = null) {
+export function buildDshQuotaSnapshot(store, colonyId = null, preloadedCache = undefined) {
   const now = Date.now();
   const usage =
     store && typeof store.getEngineUsageStats === "function"
       ? store.getEngineUsageStats("dsh", colonyId)
       : { colonyCalls: 0, colonyTokens: 0, totalCalls: 0, totalTokens: 0, lastError: "", lastUpdatedAt: 0 };
 
-  const cached = store && typeof store.getQuotaCache === "function" ? store.getQuotaCache("dsh") : null;
+  const cached =
+    preloadedCache !== undefined
+      ? preloadedCache
+      : store && typeof store.getQuotaCache === "function"
+        ? store.getQuotaCache("dsh")
+        : null;
   const cachedStatus = cached?.payload?.status || "";
   const cachedFresh = cached && now - cached.updatedAt < DSH_QUOTA_ERROR_TTL_MS;
 
@@ -725,9 +731,14 @@ export function buildDshQuotaSnapshot(store, colonyId = null) {
   };
 }
 
-function hydrateProviderFromStore(store, provider, memEntry) {
+function hydrateProviderFromStore(store, provider, memEntry, preloadedAll = null) {
   const now = Date.now();
-  const dbEntry = store && typeof store.getQuotaCache === "function" ? store.getQuotaCache(provider) : null;
+  const dbEntry =
+    preloadedAll !== null
+      ? preloadedAll[provider] || null
+      : store && typeof store.getQuotaCache === "function"
+        ? store.getQuotaCache(provider)
+        : null;
 
   let chosen = null;
   let chosenAt = 0;
@@ -751,11 +762,23 @@ function hydrateProviderFromStore(store, provider, memEntry) {
   };
 }
 
-export function getCachedQuotas(store, { colonyId = null } = {}) {
+function getStoreScopedMemoryCache(store) {
+  const storePath = store?.dbPath || "";
+  if (storePath && _memoryCache.dbPath && _memoryCache.dbPath !== storePath) {
+    return { antigravity: null, codex: null, updatedAt: 0 };
+  }
+  return _memoryCache;
+}
+
+export function getCachedQuotas(store, { colonyId = null, preloadedCache = null } = {}) {
+  const allDbCache =
+    preloadedCache ||
+    (store && typeof store.getAllQuotaCache === "function" ? store.getAllQuotaCache() : null);
+  const mem = getStoreScopedMemoryCache(store);
   const antigravity =
-    hydrateProviderFromStore(store, "antigravity", _memoryCache.antigravity) || emptyAntigravityQuota("unavailable");
+    hydrateProviderFromStore(store, "antigravity", mem.antigravity, allDbCache) || emptyAntigravityQuota("unavailable");
   const codexCli = detectCliStatus("codex", { checkHealth: false });
-  const rawCodex = hydrateProviderFromStore(store, "codex", _memoryCache.codex);
+  const rawCodex = hydrateProviderFromStore(store, "codex", mem.codex, allDbCache);
   const codex = rawCodex
     ? { ...rawCodex, installed: codexCli.installed }
     : {
@@ -763,12 +786,12 @@ export function getCachedQuotas(store, { colonyId = null } = {}) {
         installed: codexCli.installed,
         status: codexCli.installed ? "unavailable" : "not_installed"
       };
-  const dsh = buildDshQuotaSnapshot(store, colonyId);
+  const dsh = buildDshQuotaSnapshot(store, colonyId, allDbCache ? allDbCache.dsh || null : undefined);
 
   const updatedAt = Math.max(
     Number(antigravity.updatedAt || 0),
     Number(codex.updatedAt || 0),
-    Number(_memoryCache.updatedAt || 0)
+    Number(mem.updatedAt || 0)
   );
 
   const effectiveUpdatedAt = updatedAt || null;
@@ -784,13 +807,16 @@ export function getCachedQuotas(store, { colonyId = null } = {}) {
   };
 }
 
-function isCacheFresh(store) {
+function isCacheFresh(store, preloadedCache = null) {
   const now = Date.now();
-  if (_memoryCache.updatedAt && now - _memoryCache.updatedAt < QUOTA_TTL_MS) {
+  const mem = getStoreScopedMemoryCache(store);
+  if (mem.updatedAt && now - mem.updatedAt < QUOTA_TTL_MS) {
     return true;
   }
-  if (!store || typeof store.getAllQuotaCache !== "function") return false;
-  const all = store.getAllQuotaCache();
+  const all =
+    preloadedCache ||
+    (store && typeof store.getAllQuotaCache === "function" ? store.getAllQuotaCache() : null);
+  if (!all) return false;
   const agFresh = all.antigravity && now - all.antigravity.updatedAt < QUOTA_TTL_MS;
   const cxFresh = all.codex && now - all.codex.updatedAt < QUOTA_TTL_MS;
   // If both providers (or codex when LS env is absent) are fresh in SQLite, avoid redundant polling
@@ -802,8 +828,11 @@ export async function refreshQuotas(
   store,
   { force = false, colonyId = null, timeoutMs = 5000 } = {}
 ) {
-  if (!force && isCacheFresh(store)) {
-    return getCachedQuotas(store, { colonyId });
+  if (!force) {
+    const allDbCache = store && typeof store.getAllQuotaCache === "function" ? store.getAllQuotaCache() : null;
+    if (isCacheFresh(store, allDbCache)) {
+      return getCachedQuotas(store, { colonyId, preloadedCache: allDbCache });
+    }
   }
 
   if (_inFlightRefresh) {
@@ -822,6 +851,13 @@ export async function refreshQuotas(
 
     const agData = agRes.status === "fulfilled" ? agRes.value : null;
     const codexData = codexRes.status === "fulfilled" ? codexRes.value : null;
+
+    const storePath = store?.dbPath || "";
+    if (_memoryCache.dbPath && storePath && _memoryCache.dbPath !== storePath) {
+      _memoryCache = { antigravity: null, codex: null, updatedAt: 0, dbPath: storePath };
+    } else if (storePath) {
+      _memoryCache.dbPath = storePath;
+    }
 
     if (agData) {
       _memoryCache.antigravity = agData;
@@ -852,8 +888,11 @@ export async function refreshQuotas(
   return getCachedQuotas(store, { colonyId });
 }
 
-export function triggerQuotaRefresh(store, { force = false, colonyId = null, timeoutMs = 5000 } = {}) {
-  if (!force && (Boolean(_inFlightRefresh) || isCacheFresh(store))) {
+export function triggerQuotaRefresh(
+  store,
+  { force = false, colonyId = null, timeoutMs = 5000, preloadedCache = null } = {}
+) {
+  if (!force && (Boolean(_inFlightRefresh) || isCacheFresh(store, preloadedCache))) {
     return Boolean(_inFlightRefresh);
   }
   refreshQuotas(store, { force, colonyId, timeoutMs }).catch(() => {});
@@ -862,25 +901,27 @@ export function triggerQuotaRefresh(store, { force = false, colonyId = null, tim
 
 export async function getQuotasWithAdvice(
   store,
-  { force = false, colonyId = null, blocking = false, timeoutMs = 5000 } = {}
+  { force = false, colonyId = null, blocking = false, timeoutMs = 5000, roleConfig = null } = {}
 ) {
   let quotas;
   if (blocking) {
     quotas = await refreshQuotas(store, { force, colonyId, timeoutMs });
   } else {
-    triggerQuotaRefresh(store, { force, colonyId, timeoutMs });
-    quotas = getCachedQuotas(store, { colonyId });
+    const allDbCache = store && typeof store.getAllQuotaCache === "function" ? store.getAllQuotaCache() : null;
+    triggerQuotaRefresh(store, { force, colonyId, timeoutMs, preloadedCache: allDbCache });
+    quotas = getCachedQuotas(store, { colonyId, preloadedCache: allDbCache });
   }
   const roleCfg =
-    store && typeof store.getColonyRoleConfig === "function"
+    roleConfig ||
+    (store && typeof store.getColonyRoleConfig === "function"
       ? colonyId
         ? store.getColonyRoleConfig(colonyId).config
         : store.getGlobalRoleConfig()
-      : null;
+      : null);
   const quotaRoutingAdvice = computeQuotaAwareRouting(quotas, roleCfg);
   return { quotas, quotaRoutingAdvice };
 }
 
 export function resetQuotaMemoryCache() {
-  _memoryCache = { antigravity: null, codex: null, updatedAt: 0 };
+  _memoryCache = { antigravity: null, codex: null, updatedAt: 0, dbPath: "" };
 }

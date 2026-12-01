@@ -15,6 +15,7 @@ import {
   buildArchitectInstruction,
   buildDefaultRoleConfig,
   buildPromptRefinerInstruction,
+  buildRoleIdentityConstraint,
   getConfigurableModelCatalog,
   loadCodexModelCatalog,
   normalizeRoleConfig,
@@ -35,7 +36,7 @@ import { getQuotasWithAdvice } from "./quota.mjs";
 
 const SERVER_INFO = {
   name: "ant-colony",
-  version: "1.3.2"
+  version: "1.3.3"
 };
 
 const OPEN_BOARD_LINK = "[Open Ant Colony Board](sidecar://ant-colony/colony-board/)";
@@ -188,6 +189,88 @@ function resolveTaskGroup({ channel = "", role = "", groupId = "", groupTitle = 
     groupId: cleanId || preset.groupId,
     groupTitle: cleanTitle || (matchesPreset ? preset.groupTitle : cleanId),
     groupDesc: cleanDesc || (matchesPreset ? preset.groupDesc : "")
+  };
+}
+
+const MCP_WAIT_MSG_MAX_CHARS = 1600;
+const MCP_BOARD_FEED_MAX_CHARS = 2400;
+const MCP_SYNC_CONTENT_MAX_CHARS = 4000;
+const MODEL_CATALOG_TTL_MS = 10_000;
+
+let _cachedCodexCatalog = null;
+let _cachedConfigCatalog = null;
+let _cachedCatalogKey = "";
+let _cachedCatalogAt = 0;
+
+function getCachedCatalogs() {
+  const now = Date.now();
+  const key = String(process.env.CODEX_HOME || "");
+  if (_cachedCodexCatalog && _cachedConfigCatalog && _cachedCatalogKey === key && now - _cachedCatalogAt < MODEL_CATALOG_TTL_MS) {
+    return { codexModels: _cachedCodexCatalog, modelCatalog: _cachedConfigCatalog };
+  }
+  const codexModels = loadCodexModelCatalog();
+  const modelCatalog = getConfigurableModelCatalog(codexModels);
+  _cachedCodexCatalog = codexModels;
+  _cachedConfigCatalog = modelCatalog;
+  _cachedCatalogKey = key;
+  _cachedCatalogAt = now;
+  return { codexModels, modelCatalog };
+}
+
+function formatColonyForMcp(col) {
+  if (!col) return null;
+  const { role_config_json: _omitRoleJson, ...rest } = col;
+  return rest;
+}
+
+function compactQuotasForMcp(quotas) {
+  if (!quotas || typeof quotas !== "object") return quotas;
+  const ag = quotas.antigravity;
+  const stripPoolModels = (pool) => {
+    if (!pool || typeof pool !== "object") return pool;
+    const { models: _omitModels, ...rest } = pool;
+    return rest;
+  };
+  return {
+    ...quotas,
+    ...(ag
+      ? {
+          antigravity: {
+            ...ag,
+            gemini: stripPoolModels(ag.gemini),
+            claude: stripPoolModels(ag.claude)
+          }
+        }
+      : {})
+  };
+}
+
+function compactAdviceForMcp(advice, { includeEffectiveRoles = false } = {}) {
+  if (!advice || typeof advice !== "object") return advice;
+  return {
+    strategy: advice.strategy,
+    preferredPool: advice.preferredPool,
+    preferredArchitect: advice.preferredArchitect,
+    recommendedCodexConcurrency: advice.recommendedCodexConcurrency,
+    primarySplitPct: advice.primarySplitPct,
+    summary: advice.summary,
+    recommendations: advice.recommendations,
+    ...(includeEffectiveRoles && advice.effectiveRoles ? { effectiveRoles: advice.effectiveRoles } : {})
+  };
+}
+
+function boundMcpText(rawText, maxChars, seqHint = 0) {
+  const text = String(rawText || "");
+  if (text.length <= maxChars) {
+    return { text, truncated: false, fullLength: text.length };
+  }
+  const suffix = seqHint
+    ? `\n...[已截断，全文共 ${text.length} 字符；调用 colony_board(seqs:[${seqHint}]) 读取完整内容]`
+    : `\n...[已截断，全文共 ${text.length} 字符]`;
+  return {
+    text: text.slice(0, Math.max(120, maxChars - suffix.length)) + suffix,
+    truncated: true,
+    fullLength: text.length
   };
 }
 
@@ -378,6 +461,10 @@ const TOOLS = [
           items: { type: "string" },
           description: "Explicit board seqs (e.g. ['#1', '#2']) injected into this ant's isolated prompt."
         },
+        roleIdentity: {
+          type: "boolean",
+          description: "Auto-prepend compact Role Identity Contract on initial spawn (default true; set false to send raw brief)."
+        },
         wait: { type: "boolean", description: "Wait for completion before returning (default false for parallel launch)." },
         timeoutSec: {
           type: "integer",
@@ -412,6 +499,10 @@ const TOOLS = [
         groupTitle: { type: "string", description: "Optional workflow task group title." },
         groupDesc: { type: "string", description: "Optional 1-line workflow task group description." },
         contextRefs: { type: "array", items: { type: "string" } },
+        roleIdentity: {
+          type: "boolean",
+          description: "Override role identity delta behavior on wakeup (default auto: preserves Prompt Cache with 0 boilerplate unless sandbox/role changed)."
+        },
         wait: { type: "boolean", description: "Wait for reply (default false)." },
         timeoutSec: {
           type: "integer",
@@ -499,6 +590,10 @@ const TOOLS = [
         conversationId: { type: "string", description: "Optional Conversation ID for strict per-conversation scoping." },
         targetAnt: { type: "string", description: "Optional specific ant name to wait for; omit to wake when any running ant finishes." },
         since: { type: "integer", minimum: 0, description: "Last board seq you read." },
+        compact: {
+          type: "boolean",
+          description: "When true, return concise message summaries without content bodies to save coordinator context tokens."
+        },
         timeoutSec: {
           type: "integer",
           minimum: 5,
@@ -543,16 +638,21 @@ async function handleToolCall(name, args = {}) {
   switch (name) {
     case "colony_models": {
       const col = resolveOptionalColony(args.colonyId, args.conversationId);
+      const roleState = col
+        ? store.getColonyRoleConfig(col.id)
+        : { confirmed: false, config: store.getGlobalRoleConfig() };
       const { quotas, quotaRoutingAdvice } = await getQuotasWithAdvice(store, {
         colonyId: col?.id || null,
         blocking: true,
         force: Boolean(args.refresh),
-        timeoutMs: 4000
+        timeoutMs: 4000,
+        roleConfig: roleState.config
       });
-      const cliStatus = detectInstalledCliSummary({ checkHealth: Boolean(args.refresh) });
-      const roleState = col
-        ? store.getColonyRoleConfig(col.id)
-        : { confirmed: false, config: store.getGlobalRoleConfig() };
+      const cliStatus = detectInstalledCliSummary({
+        checkHealth: Boolean(args.refresh),
+        force: Boolean(args.refresh)
+      });
+      const { codexModels, modelCatalog } = getCachedCatalogs();
       return {
         ok: true,
         serverVersion: SERVER_INFO.version,
@@ -568,10 +668,10 @@ async function handleToolCall(name, args = {}) {
         configStages: CONFIG_STAGES,
         recommendedPresets: RECOMMENDED_PRESETS,
         recommendedChoicesByMode: RECOMMENDED_CHOICES_BY_MODE,
-        modelCatalog: getConfigurableModelCatalog(),
+        modelCatalog,
         roleConfig: roleState.config,
         configConfirmed: roleState.confirmed,
-        codexModels: loadCodexModelCatalog(),
+        codexModels,
         dshModels: [
           {
             id: "deepseek-flash",
@@ -587,8 +687,8 @@ async function handleToolCall(name, args = {}) {
           "claude-opus-5.5 / claude-sonnet-5.5 (Native Claude Pool)",
           "image-generator (Native Image Generation)"
         ],
-        quotas,
-        quotaRoutingAdvice,
+        quotas: compactQuotasForMcp(quotas),
+        quotaRoutingAdvice: compactAdviceForMcp(quotaRoutingAdvice, { includeEffectiveRoles: true }),
         progress: col ? store.getProgress(col.id) : null,
         tasks: col ? store.listTasks(col.id) : []
       };
@@ -676,27 +776,28 @@ async function handleToolCall(name, args = {}) {
         content: announcement
       });
       const roleState = store.getColonyRoleConfig(col.id);
+      const { modelCatalog } = roleState.confirmed ? { modelCatalog: null } : getCachedCatalogs();
       return {
         ok: true,
         serverVersion: SERVER_INFO.version,
-        colony: col,
+        colony: formatColonyForMcp(col),
         reusedColony,
         configConfirmed: roleState.confirmed,
         roleConfig: roleState.config,
-        configStages: CONFIG_STAGES,
-        recommendedPresets: RECOMMENDED_PRESETS,
-        recommendedChoicesByMode: RECOMMENDED_CHOICES_BY_MODE,
-        modelCatalog: getConfigurableModelCatalog(),
-        conversationId: col.conversation_id || conversationId,
-        openBoard: OPEN_BOARD_LINK,
-        seq: msg.seq,
-        dbPath: store.dbPath,
         ...(roleState.confirmed
           ? {}
           : {
+              configStages: CONFIG_STAGES,
+              recommendedPresets: RECOMMENDED_PRESETS,
+              recommendedChoicesByMode: RECOMMENDED_CHOICES_BY_MODE,
+              modelCatalog,
               nextAction:
                 "Role/model configuration is not confirmed yet. Present the role configuration table (性能优先 / 节省优先) or let the user save in Sidecar Board, then call colony_configure before running stages."
-            })
+            }),
+        conversationId: col.conversation_id || conversationId,
+        openBoard: OPEN_BOARD_LINK,
+        seq: msg.seq,
+        dbPath: store.dbPath
       };
     }
 
@@ -763,7 +864,8 @@ async function handleToolCall(name, args = {}) {
 
       const { quotas, quotaRoutingAdvice } = await getQuotasWithAdvice(store, {
         colonyId: col?.id || null,
-        blocking: false
+        blocking: false,
+        roleConfig: nextCfg
       });
 
       return {
@@ -772,10 +874,8 @@ async function handleToolCall(name, args = {}) {
         conversationId: updatedColony?.conversation_id || normalizeConversationId(args.conversationId),
         configConfirmed: confirmed,
         roleConfig: nextCfg,
-        configStages: CONFIG_STAGES,
-        modelCatalog: getConfigurableModelCatalog(),
-        quotas,
-        quotaRoutingAdvice,
+        quotas: compactQuotasForMcp(quotas),
+        quotaRoutingAdvice: compactAdviceForMcp(quotaRoutingAdvice),
         openBoard: OPEN_BOARD_LINK,
         ...(seq ? { seq } : {})
       };
@@ -917,8 +1017,12 @@ async function handleToolCall(name, args = {}) {
 
       const { quotas, quotaRoutingAdvice } = await getQuotasWithAdvice(store, {
         colonyId: col.id,
-        blocking: false
+        blocking: false,
+        roleConfig
       });
+      const dormantAnts = store
+        .listAnts(col.id)
+        .filter((a) => a.name !== antName && (a.state === "done" || a.state === "waiting" || a.state === "idle"));
 
       const autoSelectedArchitect = !args.engine && !args.model;
       const recArch = quotaRoutingAdvice?.preferredArchitect || {
@@ -1012,7 +1116,7 @@ async function handleToolCall(name, args = {}) {
           groupTitle: taskGroup.groupTitle,
           groupDesc: taskGroup.groupDesc
         });
-        const prompt = buildArchitectInstruction(specText, quotaRoutingAdvice?.summary || "", roleConfig);
+        const prompt = buildArchitectInstruction(specText, quotaRoutingAdvice?.summary || "", roleConfig, { dormantAnts });
         const briefPost = store.postMessage({
           colonyId: col.id,
           channel: "plan",
@@ -1038,8 +1142,8 @@ async function handleToolCall(name, args = {}) {
           briefSeq: briefPost.seq,
           task,
           progress: store.getProgress(col.id),
-          quotas,
-          quotaRoutingAdvice,
+          quotas: compactQuotasForMcp(quotas),
+          quotaRoutingAdvice: compactAdviceForMcp(quotaRoutingAdvice),
           architectPrompt: prompt,
           status: "registered_native",
           note: `Architect registered on native Antigravity (${model}). Execute planning natively or via subagent and post the plan via colony_post with markAntState='done'.`
@@ -1070,7 +1174,7 @@ async function handleToolCall(name, args = {}) {
         groupDesc: taskGroup.groupDesc
       });
 
-      const prompt = buildArchitectInstruction(specText, quotaRoutingAdvice?.summary || "", roleConfig);
+      const prompt = buildArchitectInstruction(specText, quotaRoutingAdvice?.summary || "", roleConfig, { dormantAnts });
       const waitSync = args.wait === true;
       const runPromise = runner.runAntTurn({
         colonyId: col.id,
@@ -1180,7 +1284,8 @@ async function handleToolCall(name, args = {}) {
       if (effectiveEngine !== "dsh" && roleConfig.lowQuotaFallback !== false && args.forceModel !== true) {
         const { quotas: spawnQuotas } = await getQuotasWithAdvice(store, {
           colonyId: col.id,
-          blocking: false
+          blocking: false,
+          roleConfig
         });
         const fb = resolveModelWithQuotaFallback({
           role: args.role,
@@ -1232,9 +1337,9 @@ async function handleToolCall(name, args = {}) {
         reuseCandidates.length > 0
           ? {
               reuseCandidates,
-              reuseHint: `同蚁群已有 ${reuseCandidates.length} 只可复用的休眠工蚁（${reuseCandidates
-                .map((c) => `${c.name}[${c.role}/${c.engine}${c.hasSession ? "/warm-cache" : ""}]`)
-                .join(", ")}）。后续相似或返工任务请优先用 colony_send 唤醒以保留上下文缓存（只读工蚁可通过 colony_send 传 sandbox='workspace-write' 原地升权）。`
+              reuseHint: `可复用休眠工蚁: ${reuseCandidates
+                .map((c) => `${c.name}[${c.role}/${c.engine}${c.hasSession ? "/warm" : ""}]`)
+                .join(", ")}。返工/同类任务优先 colony_send 保留热缓存（可传 sandbox='workspace-write' 原地升权）。`
             }
           : {};
 
@@ -1278,6 +1383,17 @@ async function handleToolCall(name, args = {}) {
       });
 
       if (effectiveEngine === "native") {
+        const roleConstraint =
+          args.roleIdentity === false
+            ? ""
+            : buildRoleIdentityConstraint({
+                role: args.role,
+                name: antName,
+                sandbox,
+                channel,
+                taskTitle,
+                isWarmResume: false
+              });
         return {
           ok: true,
           colonyId: col.id,
@@ -1286,16 +1402,25 @@ async function handleToolCall(name, args = {}) {
           task,
           progress: store.getProgress(col.id),
           briefSeq: briefPost.seq,
+          ...(roleConstraint ? { roleConstraint } : {}),
           ...(substitutedFrom ? { substitutedFrom } : {}),
           ...reuseMeta,
           note: substitutedFrom
-            ? `未检测到 ${substitutedFrom.toUpperCase()} CLI，已自动使用 Antigravity 原生模型 (${model}) 替代执行，不报错。请通过原生子代理/蜂群执行并在完成后调用 colony_post(markAntState='done')。`
-            : "Native Antigravity ant registered on board. Run it via native subagent / swarm and log its result with colony_post (markAntState='done')."
+            ? `未检测到 ${substitutedFrom.toUpperCase()} CLI，已切原生 (${model}) 替代执行；派发原生子代理时请将 roleConstraint 置于提示词开头，完成后调用 colony_post(markAntState='done')。`
+            : "Native ant registered. Prepend roleConstraint to your native subagent brief, then log result via colony_post(markAntState='done')."
         };
       }
 
       const refMsgs = store.getMessagesBySeqs(col.id, args.contextRefs || []);
-      const isolatedPrompt = composeIsolatedPrompt(args.brief, refMsgs);
+      const isolatedPrompt = composeIsolatedPrompt(args.brief, refMsgs, {
+        role: args.role,
+        name: antName,
+        sandbox,
+        channel,
+        taskTitle,
+        isWarmResume: false,
+        roleIdentity: args.roleIdentity
+      });
       const runPromise = runner.runAntTurn({
         colonyId: col.id,
         name: antName,
@@ -1310,6 +1435,7 @@ async function handleToolCall(name, args = {}) {
 
       if (args.wait === true) {
         const res = await runPromise;
+        const bounded = boundMcpText(res.content || "", MCP_SYNC_CONTENT_MAX_CHARS, res.seq || 0);
         return {
           ok: res.ok,
           colonyId: col.id,
@@ -1321,7 +1447,8 @@ async function handleToolCall(name, args = {}) {
           replySeq: res.seq,
           durationMs: res.durationMs,
           totalTokens: res.totalTokens || 0,
-          content: res.content || "",
+          content: bounded.text,
+          ...(bounded.truncated ? { truncated: true, fullLength: bounded.fullLength } : {}),
           ...reuseMeta,
           error: res.error || undefined
         };
@@ -1413,14 +1540,33 @@ async function handleToolCall(name, args = {}) {
         refs: args.contextRefs || []
       });
 
+      const previousSandbox = ant.sandbox || "read-only";
+      const previousRole = ant.role || "";
+      const nextSandbox = antPatch.sandbox ?? previousSandbox;
+      const isWarmResume = Boolean(ant.session_id || Number(ant.turns || 0) > 0);
+
       if (ant.engine === "native") {
         store.updateAntState(col.id, ant.name, { ...antPatch, state: "working", lastError: "" });
+        const roleUpdate =
+          args.roleIdentity === false
+            ? ""
+            : buildRoleIdentityConstraint({
+                role: ant.role,
+                name: ant.name,
+                sandbox: nextSandbox,
+                channel: ant.channel,
+                isWarmResume,
+                previousSandbox,
+                previousRole
+              });
         return {
           ok: true,
           colonyId: col.id,
           colonyStatus: store.getColony(col.id)?.status || col.status,
           ant: store.getAnt(col.id, ant.name),
           seq: post.seq,
+          promptCachePreserved: isWarmResume,
+          ...(roleUpdate ? (isWarmResume ? { roleDelta: roleUpdate } : { roleConstraint: roleUpdate }) : {}),
           progress: store.getProgress(col.id),
           note: "Logged handoff for native ant and switched state back to working."
         };
@@ -1431,7 +1577,16 @@ async function handleToolCall(name, args = {}) {
       }
 
       const refMsgs = store.getMessagesBySeqs(col.id, args.contextRefs || []);
-      const isolatedPrompt = composeIsolatedPrompt(args.message, refMsgs);
+      const isolatedPrompt = composeIsolatedPrompt(args.message, refMsgs, {
+        role: ant.role,
+        name: ant.name,
+        sandbox: nextSandbox,
+        channel: ant.channel,
+        isWarmResume,
+        previousSandbox,
+        previousRole,
+        roleIdentity: args.roleIdentity
+      });
       const runPromise = runner.runAntTurn({
         colonyId: col.id,
         name: ant.name,
@@ -1446,6 +1601,7 @@ async function handleToolCall(name, args = {}) {
 
       if (args.wait === true) {
         const res = await runPromise;
+        const bounded = boundMcpText(res.content || "", MCP_SYNC_CONTENT_MAX_CHARS, res.seq || 0);
         return {
           ok: res.ok,
           colonyId: col.id,
@@ -1454,10 +1610,12 @@ async function handleToolCall(name, args = {}) {
           handoffSeq: post.seq,
           replySeq: res.seq,
           resumedSession: Boolean(ant.session_id),
+          promptCachePreserved: isWarmResume,
           durationMs: res.durationMs,
           totalTokens: res.totalTokens || 0,
           progress: store.getProgress(col.id),
-          content: res.content || "",
+          content: bounded.text,
+          ...(bounded.truncated ? { truncated: true, fullLength: bounded.fullLength } : {}),
           error: res.error || undefined
         };
       }
@@ -1470,6 +1628,7 @@ async function handleToolCall(name, args = {}) {
         ant: store.getAnt(col.id, ant.name),
         handoffSeq: post.seq,
         resumedSession: Boolean(ant.session_id),
+        promptCachePreserved: isWarmResume,
         progress: store.getProgress(col.id),
         status: "dispatched",
         slots: runner.getSlotStats(col.id)
@@ -1555,33 +1714,44 @@ async function handleToolCall(name, args = {}) {
 
     case "colony_board": {
       const col = requireColony(args.colonyId, args.conversationId);
-      const rows =
-        Array.isArray(args.seqs) && args.seqs.length > 0
-          ? store.getMessagesBySeqs(col.id, args.seqs)
-          : store.readBoard(col.id, {
-              since: args.since || 0,
-              channel: args.channel || "",
-              limit: args.limit || 30
-            });
+      const explicitSeqs = Array.isArray(args.seqs) && args.seqs.length > 0;
+      const rows = explicitSeqs
+        ? store.getMessagesBySeqs(col.id, args.seqs)
+        : store.readBoard(col.id, {
+            since: args.since || 0,
+            channel: args.channel || "",
+            limit: args.limit || 30
+          });
       const compact = Boolean(args.compact);
       return {
         ok: true,
         colonyId: col.id,
         head: store.getLatestSeq(col.id),
-        messages: rows.map((r) => ({
-          seq: r.seq,
-          channel: r.channel,
-          sender: r.sender,
-          engine: r.sender_engine,
-          model: r.sender_model,
-          recipient: r.recipient,
-          kind: r.kind,
-          refs: JSON.parse(r.refs_json || "[]"),
-          durationMs: r.duration_ms,
-          totalTokens: Number(r.total_tokens || 0),
-          summary: r.summary,
-          ...(compact ? {} : { content: r.content })
-        }))
+        messages: rows.map((r) => {
+          const base = {
+            seq: r.seq,
+            channel: r.channel,
+            sender: r.sender,
+            engine: r.sender_engine,
+            model: r.sender_model,
+            recipient: r.recipient,
+            kind: r.kind,
+            refs: JSON.parse(r.refs_json || "[]"),
+            durationMs: r.duration_ms,
+            totalTokens: Number(r.total_tokens || 0),
+            summary: r.summary
+          };
+          if (compact) return base;
+          if (explicitSeqs) {
+            return { ...base, content: r.content };
+          }
+          const bounded = boundMcpText(r.content, MCP_BOARD_FEED_MAX_CHARS, r.seq);
+          return {
+            ...base,
+            content: bounded.text,
+            ...(bounded.truncated ? { truncated: true, fullLength: bounded.fullLength } : {})
+          };
+        })
       };
     }
 
@@ -1592,12 +1762,13 @@ async function handleToolCall(name, args = {}) {
         colonyId: col.id,
         blocking: Boolean(args.refresh),
         force: Boolean(args.refresh),
-        timeoutMs: 4000
+        timeoutMs: 4000,
+        roleConfig: roleState.config
       });
       return {
         ok: true,
         serverVersion: SERVER_INFO.version,
-        colony: col,
+        colony: formatColonyForMcp(col),
         configConfirmed: roleState.confirmed,
         roleConfig: roleState.config,
         head: store.getLatestSeq(col.id),
@@ -1605,8 +1776,8 @@ async function handleToolCall(name, args = {}) {
         progress: store.getProgress(col.id),
         tasks: store.listTasks(col.id),
         ants: store.listAnts(col.id),
-        quotas,
-        quotaRoutingAdvice
+        quotas: compactQuotasForMcp(quotas),
+        quotaRoutingAdvice: compactAdviceForMcp(quotaRoutingAdvice)
       };
     }
 
@@ -1617,6 +1788,7 @@ async function handleToolCall(name, args = {}) {
         timeoutSec: args.timeoutSec || 120
       });
       const newMessages = store.readBoard(col.id, { since: args.since || 0, limit: 20 });
+      const compact = Boolean(args.compact);
       return {
         ok: true,
         colonyId: col.id,
@@ -1634,17 +1806,26 @@ async function handleToolCall(name, args = {}) {
           turns: a.turns,
           totalTokens: Number(a.total_tokens || 0),
           lastDurationMs: a.last_duration_ms,
-          lastError: a.last_error
+          ...(a.last_error ? { lastError: a.last_error } : {})
         })),
-        newMessages: newMessages.map((r) => ({
-          seq: r.seq,
-          sender: r.sender,
-          model: r.sender_model,
-          kind: r.kind,
-          durationMs: r.duration_ms,
-          totalTokens: Number(r.total_tokens || 0),
-          content: r.content
-        }))
+        newMessages: newMessages.map((r) => {
+          const base = {
+            seq: r.seq,
+            sender: r.sender,
+            model: r.sender_model,
+            kind: r.kind,
+            durationMs: r.duration_ms,
+            totalTokens: Number(r.total_tokens || 0),
+            summary: r.summary
+          };
+          if (compact) return base;
+          const bounded = boundMcpText(r.content, MCP_WAIT_MSG_MAX_CHARS, r.seq);
+          return {
+            ...base,
+            content: bounded.text,
+            ...(bounded.truncated ? { truncated: true, fullLength: bounded.fullLength } : {})
+          };
+        })
       };
     }
 
@@ -1757,7 +1938,7 @@ async function handleRequest(req) {
         jsonrpc: "2.0",
         id,
         result: {
-          content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
+          content: [{ type: "text", text: JSON.stringify(data) }],
           isError: data?.ok === false
         }
       });

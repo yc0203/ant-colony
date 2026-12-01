@@ -98,13 +98,78 @@ const DEFAULT_TASK_GROUPS = Object.freeze({
 let _runtimeStore = null;
 let _cachedHtml = "";
 let _cachedHtmlMtimeMs = -1;
+let _lastHtmlMtimeMs = -1;
+let _htmlMtimeCheckedAt = 0;
+let _cachedPluginVersion = "";
+let _pluginVersionCheckedAt = 0;
+let _pluginJsonMtimeMs = -1;
+let _cachedModelCatalog = null;
+let _cachedModelCatalogKey = "";
+let _cachedModelCatalogAt = 0;
+const _schemaCheckCache = new WeakMap();
+
+const HTML_MTIME_TTL_MS = 500;
+const PLUGIN_VERSION_TTL_MS = 2000;
+const MODEL_CATALOG_TTL_MS = 10_000;
 
 function getHtmlMtimeMs() {
-  try {
-    return Math.trunc(fs.statSync(HTML_FILE).mtimeMs);
-  } catch {
-    return _cachedHtmlMtimeMs > 0 ? Math.trunc(_cachedHtmlMtimeMs) : 0;
+  const now = Date.now();
+  if (_lastHtmlMtimeMs >= 0 && now - _htmlMtimeCheckedAt < HTML_MTIME_TTL_MS) {
+    return _lastHtmlMtimeMs;
   }
+  _htmlMtimeCheckedAt = now;
+  try {
+    _lastHtmlMtimeMs = Math.trunc(fs.statSync(HTML_FILE).mtimeMs);
+    return _lastHtmlMtimeMs;
+  } catch {
+    return _lastHtmlMtimeMs > 0 ? _lastHtmlMtimeMs : 0;
+  }
+}
+
+function getCachedPluginVersion() {
+  const now = Date.now();
+  if (_cachedPluginVersion && now - _pluginVersionCheckedAt < PLUGIN_VERSION_TTL_MS) {
+    return _cachedPluginVersion;
+  }
+  _pluginVersionCheckedAt = now;
+  try {
+    const manifestPath = path.join(PLUGIN_ROOT, "plugin.json");
+    const mtime = fs.statSync(manifestPath).mtimeMs;
+    if (_cachedPluginVersion && mtime === _pluginJsonMtimeMs) {
+      return _cachedPluginVersion;
+    }
+    _pluginJsonMtimeMs = mtime;
+  } catch {
+    // fall through to readLocalVersion
+  }
+  _cachedPluginVersion = readLocalVersion(PLUGIN_ROOT) || "1.3.3";
+  return _cachedPluginVersion;
+}
+
+function getCachedModelCatalog() {
+  const now = Date.now();
+  const key = String(process.env.CODEX_HOME || "");
+  if (_cachedModelCatalog && _cachedModelCatalogKey === key && now - _cachedModelCatalogAt < MODEL_CATALOG_TTL_MS) {
+    return _cachedModelCatalog;
+  }
+  _cachedModelCatalog = getConfigurableModelCatalog();
+  _cachedModelCatalogKey = key;
+  _cachedModelCatalogAt = now;
+  return _cachedModelCatalog;
+}
+
+function getStoreSchemaCache(store) {
+  let map = _schemaCheckCache.get(store);
+  if (!map) {
+    map = new Map();
+    _schemaCheckCache.set(store, map);
+  }
+  return map;
+}
+
+function prepareStoreStmt(store, sql) {
+  if (typeof store._stmt === "function") return store._stmt(sql);
+  return store.db.prepare(sql);
 }
 
 export function getRuntimeStore() {
@@ -150,20 +215,30 @@ function safeParseRefs(refsJson) {
 }
 
 function tableExists(store, tableName) {
+  const cache = getStoreSchemaCache(store);
+  const key = `table:${tableName}`;
+  if (cache.has(key)) return cache.get(key);
   try {
-    const row = store.db
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?")
-      .get(tableName);
-    return Boolean(row && row.name === tableName);
+    const row = prepareStoreStmt(store, "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(
+      tableName
+    );
+    const exists = Boolean(row && row.name === tableName);
+    cache.set(key, exists);
+    return exists;
   } catch {
     return false;
   }
 }
 
 function hasColumn(store, tableName, columnName) {
+  const cache = getStoreSchemaCache(store);
+  const key = `col:${tableName}:${columnName}`;
+  if (cache.has(key)) return cache.get(key);
   try {
     const rows = store.db.prepare(`PRAGMA table_info(${tableName})`).all();
-    return rows.some((r) => r && r.name === columnName);
+    const exists = rows.some((r) => r && r.name === columnName);
+    cache.set(key, exists);
+    return exists;
   } catch {
     return false;
   }
@@ -331,10 +406,12 @@ function buildQuotaRoutingAdvice(quotas, roleConfig = null) {
 }
 
 function readCurrentQuotasNonBlocking(store, colonyId = null) {
-  // Always synchronous & non-blocking inside /api/state; background singleflight refresh writes quota_cache
-  const raw = getCachedQuotas(store, { colonyId });
+  // Always synchronous & non-blocking inside /api/state; single SQLite read shared with triggerQuotaRefresh
+  const preloadedCache =
+    store && typeof store.getAllQuotaCache === "function" ? store.getAllQuotaCache() : null;
+  const raw = getCachedQuotas(store, { colonyId, preloadedCache });
   try {
-    triggerQuotaRefresh(store, { force: false, colonyId, timeoutMs: 5000 });
+    triggerQuotaRefresh(store, { force: false, colonyId, timeoutMs: 5000, preloadedCache });
   } catch {
     // Non-fatal
   }
@@ -355,9 +432,10 @@ function listColoniesWithCounts(store, limit = 30, { conversationId = "" } = {})
           (c) => String(c.conversation_id || "") === convId
         );
       } else {
-        colonies = store.db
-          .prepare("SELECT * FROM colonies WHERE conversation_id = ? ORDER BY updated_at DESC LIMIT ?")
-          .all(convId, limit);
+        colonies = prepareStoreStmt(
+          store,
+          "SELECT * FROM colonies WHERE conversation_id = ? ORDER BY updated_at DESC LIMIT ?"
+        ).all(convId, limit);
       }
     } catch {
       colonies = [];
@@ -374,21 +452,39 @@ function listColoniesWithCounts(store, limit = 30, { conversationId = "" } = {})
   const msgCounts = new Map();
 
   try {
-    const antRows = store.db
-      .prepare(
-        "SELECT colony_id, COUNT(*) AS total, SUM(CASE WHEN state IN ('working', 'queued') THEN 1 ELSE 0 END) AS busy, SUM(CASE WHEN state = 'done' THEN 1 ELSE 0 END) AS done FROM ants GROUP BY colony_id"
-      )
-      .all();
-    for (const r of antRows) {
-      antCounts.set(r.colony_id, Number(r.total || 0));
-      workingCounts.set(r.colony_id, Number(r.busy || 0));
-      doneCounts.set(r.colony_id, Number(r.done || 0));
-    }
-    const msgRows = store.db
-      .prepare("SELECT colony_id, COUNT(*) AS total FROM messages GROUP BY colony_id")
-      .all();
-    for (const r of msgRows) {
-      msgCounts.set(r.colony_id, Number(r.total || 0));
+    const ids = colonies.map((c) => c.id);
+    if (ids.length === 1) {
+      const antRow = prepareStoreStmt(
+        store,
+        "SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN state IN ('working', 'queued') THEN 1 ELSE 0 END), 0) AS busy, COALESCE(SUM(CASE WHEN state = 'done' THEN 1 ELSE 0 END), 0) AS done FROM ants WHERE colony_id = ?"
+      ).get(ids[0]);
+      if (antRow) {
+        antCounts.set(ids[0], Number(antRow.total || 0));
+        workingCounts.set(ids[0], Number(antRow.busy || 0));
+        doneCounts.set(ids[0], Number(antRow.done || 0));
+      }
+      const msgRow = prepareStoreStmt(store, "SELECT COUNT(*) AS total FROM messages WHERE colony_id = ?").get(ids[0]);
+      if (msgRow) {
+        msgCounts.set(ids[0], Number(msgRow.total || 0));
+      }
+    } else {
+      const placeholders = ids.map(() => "?").join(",");
+      const antRows = store.db
+        .prepare(
+          `SELECT colony_id, COUNT(*) AS total, SUM(CASE WHEN state IN ('working', 'queued') THEN 1 ELSE 0 END) AS busy, SUM(CASE WHEN state = 'done' THEN 1 ELSE 0 END) AS done FROM ants WHERE colony_id IN (${placeholders}) GROUP BY colony_id`
+        )
+        .all(...ids);
+      for (const r of antRows) {
+        antCounts.set(r.colony_id, Number(r.total || 0));
+        workingCounts.set(r.colony_id, Number(r.busy || 0));
+        doneCounts.set(r.colony_id, Number(r.done || 0));
+      }
+      const msgRows = store.db
+        .prepare(`SELECT colony_id, COUNT(*) AS total FROM messages WHERE colony_id IN (${placeholders}) GROUP BY colony_id`)
+        .all(...ids);
+      for (const r of msgRows) {
+        msgCounts.set(r.colony_id, Number(r.total || 0));
+      }
     }
   } catch {
     // Fallback gracefully if aggregate query fails
@@ -446,33 +542,36 @@ function queryColonyMessages(store, colonyId, { channel = "", limit = 200, since
   let rows;
   if (since > 0) {
     if (channel && channel !== "*" && channel !== "all") {
-      rows = store.db
-        .prepare("SELECT * FROM messages WHERE colony_id = ? AND channel = ? AND seq > ? ORDER BY seq ASC LIMIT ?")
-        .all(colonyId, channel, since, cap);
+      rows = prepareStoreStmt(
+        store,
+        "SELECT * FROM messages WHERE colony_id = ? AND channel = ? AND seq > ? ORDER BY seq ASC LIMIT ?"
+      ).all(colonyId, channel, since, cap);
     } else {
-      rows = store.db
-        .prepare("SELECT * FROM messages WHERE colony_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?")
-        .all(colonyId, since, cap);
+      rows = prepareStoreStmt(
+        store,
+        "SELECT * FROM messages WHERE colony_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?"
+      ).all(colonyId, since, cap);
     }
   } else if (channel && channel !== "*" && channel !== "all") {
-    rows = store.db
-      .prepare(
-        "SELECT * FROM (SELECT * FROM messages WHERE colony_id = ? AND channel = ? ORDER BY seq DESC LIMIT ?) ORDER BY seq ASC"
-      )
-      .all(colonyId, channel, cap);
+    rows = prepareStoreStmt(
+      store,
+      "SELECT * FROM (SELECT * FROM messages WHERE colony_id = ? AND channel = ? ORDER BY seq DESC LIMIT ?) ORDER BY seq ASC"
+    ).all(colonyId, channel, cap);
   } else {
-    rows = store.db
-      .prepare("SELECT * FROM (SELECT * FROM messages WHERE colony_id = ? ORDER BY seq DESC LIMIT ?) ORDER BY seq ASC")
-      .all(colonyId, cap);
+    rows = prepareStoreStmt(
+      store,
+      "SELECT * FROM (SELECT * FROM messages WHERE colony_id = ? ORDER BY seq DESC LIMIT ?) ORDER BY seq ASC"
+    ).all(colonyId, cap);
   }
   return rows.map(mapMessageRow);
 }
 
 function queryChannelCounts(store, colonyId) {
   try {
-    const rows = store.db
-      .prepare("SELECT channel, COUNT(*) AS count FROM messages WHERE colony_id = ? GROUP BY channel ORDER BY count DESC, channel ASC")
-      .all(colonyId);
+    const rows = prepareStoreStmt(
+      store,
+      "SELECT channel, COUNT(*) AS count FROM messages WHERE colony_id = ? GROUP BY channel ORDER BY count DESC, channel ASC"
+    ).all(colonyId);
     return rows.map((r) => ({
       name: r.channel || "main",
       count: Number(r.count || 0)
@@ -560,6 +659,25 @@ function queryColonyTasks(store, colonyId, ants = [], messages = []) {
 }
 
 function computeColonyProgress(store, colonyId, tasks = [], ants = []) {
+  // Compute directly in a single O(n) pass when tasks or ants are already hydrated, avoiding redundant SQL queries
+  if (Array.isArray(tasks) && tasks.length > 0) {
+    const total = tasks.length;
+    let completed = 0;
+    let working = 0;
+    let queued = 0;
+    let error = 0;
+    let blocked = 0;
+    for (const t of tasks) {
+      const st = String(t.status || "").toLowerCase();
+      if (st === "done" || st === "completed") completed += 1;
+      else if (st === "working" || st === "running") working += 1;
+      else if (st === "error" || st === "failed") error += 1;
+      else if (st === "blocked") blocked += 1;
+      else queued += 1;
+    }
+    return { total, completed, working, queued, error, blocked, pct: Math.round((completed / total) * 100) };
+  }
+
   try {
     if (typeof store.getProgress === "function") {
       const p = store.getProgress(colonyId);
@@ -574,8 +692,8 @@ function computeColonyProgress(store, colonyId, tasks = [], ants = []) {
           p.pct !== undefined && Number.isFinite(Number(p.pct))
             ? Math.max(0, Math.min(100, Math.round(Number(p.pct))))
             : total > 0
-            ? Math.round((completed / total) * 100)
-            : 0;
+              ? Math.round((completed / total) * 100)
+              : 0;
         return { total, completed, working, queued, error, blocked, pct };
       }
     }
@@ -583,30 +701,23 @@ function computeColonyProgress(store, colonyId, tasks = [], ants = []) {
     // Fall through to local derivation
   }
 
-  const list = tasks.length
-    ? tasks
-    : ants
-        .filter((a) => a.name !== "coordinator" && a.state !== "killed")
-        .map((a) => ({ status: a.state }));
-
-  const total = list.length;
+  let total = 0;
   let completed = 0;
   let working = 0;
   let queued = 0;
   let error = 0;
-  let blocked = 0;
-
-  for (const t of list) {
-    const st = String(t.status || "").toLowerCase();
+  for (const a of ants) {
+    if (a.name === "coordinator" || a.state === "killed") continue;
+    total += 1;
+    const st = String(a.state || "").toLowerCase();
     if (st === "done" || st === "completed") completed += 1;
     else if (st === "working" || st === "running") working += 1;
     else if (st === "error" || st === "failed") error += 1;
-    else if (st === "blocked") blocked += 1;
     else queued += 1;
   }
 
   const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
-  return { total, completed, working, queued, error, blocked, pct };
+  return { total, completed, working, queued, error, blocked: 0, pct };
 }
 
 function classifyAntEngine(ant) {
@@ -646,7 +757,8 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
     return {
       ok: true,
       timestamp: Date.now(),
-      pluginVersion: readLocalVersion(PLUGIN_ROOT) || "1.3.2",
+      uiMtime: getHtmlMtimeMs(),
+      pluginVersion: getCachedPluginVersion(),
       autoUpdateEnabled: readAutoUpdateEnabled(store),
       mode,
       dbPath: store.dbPath,
@@ -662,7 +774,7 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
       configStages: CONFIG_STAGES,
       recommendedPresets: RECOMMENDED_PRESETS,
       recommendedChoicesByMode: RECOMMENDED_CHOICES_BY_MODE,
-      modelCatalog: getConfigurableModelCatalog(),
+      modelCatalog: getCachedModelCatalog(),
       ants: [],
       tasks: [],
       progress: { total: 0, completed: 0, working: 0, queued: 0, error: 0, blocked: 0, pct: 0 },
@@ -743,7 +855,7 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
       ok: true,
       timestamp: Date.now(),
       uiMtime: getHtmlMtimeMs(),
-      pluginVersion: readLocalVersion(PLUGIN_ROOT) || "1.3.2",
+      pluginVersion: getCachedPluginVersion(),
       autoUpdateEnabled: readAutoUpdateEnabled(store),
       mode,
       dbPath: store.dbPath,
@@ -759,7 +871,7 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
       configStages: CONFIG_STAGES,
       recommendedPresets: RECOMMENDED_PRESETS,
       recommendedChoicesByMode: RECOMMENDED_CHOICES_BY_MODE,
-      modelCatalog: getConfigurableModelCatalog(),
+      modelCatalog: getCachedModelCatalog(),
       ants: [],
       tasks: [],
       progress: { total: 0, completed: 0, working: 0, queued: 0, error: 0, blocked: 0, pct: 0 },
@@ -865,14 +977,41 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
     1,
     Math.min(HARD_MAX_CODEX_CONCURRENCY, Number(activeColony.max_codex_concurrency) || DEFAULT_MAX_CODEX_CONCURRENCY)
   );
-  const workerAnts = ants.filter((a) => a.name !== "coordinator");
-  const activeNativeAnts = workerAnts.filter((a) => classifyAntEngine(a) === "native" && a.state === "working");
-  const activeCodexAnts = workerAnts.filter((a) => classifyAntEngine(a) === "codex" && a.state === "working");
-  const queuedCodexAnts = workerAnts.filter((a) => classifyAntEngine(a) === "codex" && a.state === "queued");
-  const activeDshAnts = workerAnts.filter((a) => classifyAntEngine(a) === "dsh" && a.state === "working");
 
-  const totalMessages = channels.reduce((acc, c) => acc + c.count, 0);
-  const totalTokens = ants.reduce((acc, a) => acc + Math.max(0, Number(a.total_tokens || 0)), 0);
+  // Single-pass aggregation over ants for slots, tokens, and state counters
+  const activeNativeNames = [];
+  const activeCodexNames = [];
+  const queuedCodexNames = [];
+  const activeDshNames = [];
+  let totalTokens = 0;
+  let workingAnts = 0;
+  let queuedAnts = 0;
+  let waitingAnts = 0;
+  let doneAnts = 0;
+  let errorAnts = 0;
+  let killedAnts = 0;
+
+  for (const a of ants) {
+    totalTokens += Math.max(0, Number(a.total_tokens || 0));
+    const st = a.state;
+    if (st === "working") workingAnts += 1;
+    else if (st === "queued") queuedAnts += 1;
+    else if (st === "waiting") waitingAnts += 1;
+    else if (st === "done") doneAnts += 1;
+    else if (st === "error") errorAnts += 1;
+    else if (st === "killed") killedAnts += 1;
+
+    if (a.name !== "coordinator") {
+      const eng = classifyAntEngine(a);
+      if (eng === "native" && st === "working") activeNativeNames.push(a.name);
+      else if (eng === "codex" && st === "working") activeCodexNames.push(a.name);
+      else if (eng === "codex" && st === "queued") queuedCodexNames.push(a.name);
+      else if (eng === "dsh" && st === "working") activeDshNames.push(a.name);
+    }
+  }
+
+  let totalMessages = 0;
+  for (const c of channels) totalMessages += c.count;
 
   const quotas = readCurrentQuotasNonBlocking(store, activeColony.id);
   const roleState = store.getColonyRoleConfig(activeColony.id);
@@ -882,7 +1021,7 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
     ok: true,
     timestamp: Date.now(),
     uiMtime: getHtmlMtimeMs(),
-    pluginVersion: readLocalVersion(PLUGIN_ROOT) || "1.3.2",
+    pluginVersion: getCachedPluginVersion(),
     autoUpdateEnabled: readAutoUpdateEnabled(store),
     mode,
     dbPath: store.dbPath,
@@ -898,7 +1037,7 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
     configStages: CONFIG_STAGES,
     recommendedPresets: RECOMMENDED_PRESETS,
     recommendedChoicesByMode: RECOMMENDED_CHOICES_BY_MODE,
-    modelCatalog: getConfigurableModelCatalog(),
+    modelCatalog: getCachedModelCatalog(),
     ants,
     tasks,
     progress,
@@ -913,41 +1052,41 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
     quotaRoutingAdvice,
     roleShortTags: ROLE_SHORT_TAGS || {},
     codexConcurrency: {
-      activeCodex: activeCodexAnts.length,
-      queuedCodex: queuedCodexAnts.length,
+      activeCodex: activeCodexNames.length,
+      queuedCodex: queuedCodexNames.length,
       maxCodexConcurrency,
       hardMax: HARD_MAX_CODEX_CONCURRENCY,
-      activeAnts: activeCodexAnts.map((a) => a.name),
-      queuedAnts: queuedCodexAnts.map((a) => a.name)
+      activeAnts: activeCodexNames,
+      queuedAnts: queuedCodexNames
     },
     engineSlots: {
       native: {
-        active: activeNativeAnts.length,
+        active: activeNativeNames.length,
         unlimited: true,
-        activeAnts: activeNativeAnts.map((a) => a.name)
+        activeAnts: activeNativeNames
       },
       codex: {
-        active: activeCodexAnts.length,
-        queued: queuedCodexAnts.length,
+        active: activeCodexNames.length,
+        queued: queuedCodexNames.length,
         max: maxCodexConcurrency,
         hardMax: HARD_MAX_CODEX_CONCURRENCY,
-        activeAnts: activeCodexAnts.map((a) => a.name),
-        queuedAnts: queuedCodexAnts.map((a) => a.name)
+        activeAnts: activeCodexNames,
+        queuedAnts: queuedCodexNames
       },
       dsh: {
-        active: activeDshAnts.length,
+        active: activeDshNames.length,
         unlimited: true,
-        activeAnts: activeDshAnts.map((a) => a.name)
+        activeAnts: activeDshNames
       }
     },
     summary: {
       totalAnts: ants.length,
-      workingAnts: ants.filter((a) => a.state === "working").length,
-      queuedAnts: ants.filter((a) => a.state === "queued").length,
-      waitingAnts: ants.filter((a) => a.state === "waiting").length,
-      doneAnts: ants.filter((a) => a.state === "done").length,
-      errorAnts: ants.filter((a) => a.state === "error").length,
-      killedAnts: ants.filter((a) => a.state === "killed").length,
+      workingAnts,
+      queuedAnts,
+      waitingAnts,
+      doneAnts,
+      errorAnts,
+      killedAnts,
       totalMessages,
       totalTokens
     }
@@ -1016,7 +1155,8 @@ export async function handleRefreshQuotas(data = {}, { mode = "standalone" } = {
   }
 
   const quotas = enrichQuotaPools(refreshed || getCachedQuotas(store, { colonyId }));
-  const quotaRoutingAdvice = buildQuotaRoutingAdvice(quotas);
+  const roleCfg = colonyId ? store.getColonyRoleConfig(colonyId).config : store.getGlobalRoleConfig();
+  const quotaRoutingAdvice = buildQuotaRoutingAdvice(quotas, roleCfg);
 
   return {
     ok: true,
@@ -1166,7 +1306,7 @@ export function handleRoleConfigUpdate(data = {}, { mode = "standalone", store: 
     configStages: CONFIG_STAGES,
     recommendedPresets: RECOMMENDED_PRESETS,
     recommendedChoicesByMode: RECOMMENDED_CHOICES_BY_MODE,
-    modelCatalog: getConfigurableModelCatalog(),
+    modelCatalog: getCachedModelCatalog(),
     quotaRoutingAdvice
   };
 }
@@ -1482,7 +1622,7 @@ export function createStandaloneServer() {
         sendJson(res, 200, {
           ok: true,
           mode: "standalone",
-          version: readLocalVersion(PLUGIN_ROOT) || "1.3.2",
+          version: getCachedPluginVersion(),
           autoUpdateEnabled: readAutoUpdateEnabled(getRuntimeStore()),
           dbPath: getRuntimeStore().dbPath
         });

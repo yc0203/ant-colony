@@ -11,7 +11,7 @@
 Zero third-party dependencies · Official CLIs & RPC only · Built-in Sidecar dashboard
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
-[![Version v1.3.2](https://img.shields.io/badge/Version-v1.3.2-f59e0b.svg)](plugin.json)
+[![Version v1.3.3](https://img.shields.io/badge/Version-v1.3.3-f59e0b.svg)](plugin.json)
 [![Node.js 22.16+ or 24+](https://img.shields.io/badge/Node.js-22.16%2B_(22.x)_or_24%2B-38bdf8.svg)](plugin.json)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-3b82f6.svg)](server/mcp-server.mjs)
 [![Official CLIs Only](https://img.shields.io/badge/Channel-Official%20CLI%20Only-22c55e.svg)](SECURITY.md)
@@ -87,7 +87,7 @@ Please install and configure the Ant Colony plugin from https://github.com/yc020
 3. Ask me whether I have (or want to configure custom paths for) `codex` CLI, `dsh` CLI (DeepSeek Flash), or other Agent CLIs (e.g. `CODEX_INSTALL_DIR` / `CODEX_HOME` / `DSH_INSTALL_DIR`; NEVER read any auth/credential files):
    - If a CLI is NOT installed on my machine, do NOT throw errors — simply inform me that Ant Colony automatically substitutes Antigravity native models (Gemini / Claude) seamlessly.
    - ONLY report an error and troubleshooting steps if a CLI binary IS detected on my machine yet fails to run or respond.
-4. Run `node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs` and confirm all 7 tests pass with 0-byte stderr.
+4. Run `node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs` and confirm all 8 tests pass with 0-byte stderr.
 5. Remind me to reload Antigravity so the `ant_colony` MCP server and `Ant Colony` sidecar activate.
 ```
 
@@ -107,7 +107,7 @@ git clone https://github.com/yc0203/ant-colony ~/.gemini/config/plugins/ant-colo
 node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs
 ```
 
-Expected output: **7/7 tests pass, exit code 0, 0-byte stderr**. Restart or reload Antigravity after installing.
+Expected output: **8/8 tests pass, exit code 0, 0-byte stderr**. Restart or reload Antigravity after installing.
 
 ---
 
@@ -161,7 +161,7 @@ Ant Colony automatically discovers official CLIs via standard `PATH` and `~/.cod
 
 ```text
 ant-colony/
-├── plugin.json                  # Plugin manifest (v1.3.2) & starter prompts
+├── plugin.json                  # Plugin manifest (v1.3.3) & starter prompts
 ├── mcp_config.json              # Zero-dependency stdio MCP config
 ├── SECURITY.md                  # Security & zero-credential policy
 ├── assets/                      # Logo, adaptive dark/light SVGs & demo video assets
@@ -178,7 +178,13 @@ ant-colony/
 ## Changelog
 
 <details>
-<summary><b>Release History — Latest v1.3.2 (click to expand)</b></summary>
+<summary><b>Release History — Latest v1.3.3 (click to expand)</b></summary>
+
+### v1.3.3
+- **Dark-Theme Model Config Portal Dropdown & Theme Switcher**: Replaces the fragile native `<select>` with a theme-adaptive, ARIA/keyboard-accessible portaled dropdown (`#cfgDropdownPortal`) immune to dark-theme 1-row clipping and polling DOM resets; adds a persistent **Auto / Light / Dark** switcher (`#themeSwitcher`) with `!important` host canvas overrides so forced Light/Dark themes cleanly override aggressive host preload backgrounds.
+- **0px-Aligned 1200px Responsive Layout**: Widens the board container (`--col: 1200px`) with pixel-exact alignment across header, tabs, hero, quota, and footer from narrow 360px sidebars to 1280px+ desktops with zero horizontal overflow.
+- **Role Identity Contracts with Prompt Cache Preservation**: Exports `ROLE_IDENTITY_PROFILES` and `buildRoleIdentityConstraint` from `server/routing.mjs` and wires them into `composeIsolatedPrompt` / `colony_spawn` / `colony_send` — prepending a compact 5-line Role Contract on cold Turn 1 spawns while injecting 0 boilerplate (or a 1-line sandbox/role delta) on warm resumptions to maximize Prompt Cache prefix hits; trims `skills/ant-colony/SKILL.md` by ~42%.
+- **Context Hygiene & Core Runtime Performance**: Switches MCP responses to compact JSON (~25–35% token savings), trims redundant config/quota blobs, and bounds unbounded message outputs (`colony_wait`, `colony_board` feed, sync `colony_spawn`/`colony_send`); adds SQLite performance `PRAGMA`s, 5 hot-path indexes, and prepared statement caching; introduces short-TTL env/mtime-validated CLI status caching, bounded head+tail stream buffers, and single-pass Sidecar polling.
 
 ### v1.3.2
 - **Dual-Mode Role Configuration Table (`Performance` / `Economy`) & One-Click Presets**: Adds the `模型配置 Config` tab (`/api/role-config`) and MCP `colony_configure` tool (13 tools total) with full model dropdowns across all 3 engines, `[推荐]` badges per mode, `high` reasoning effort defaults, and non-blocking pre-run visibility.

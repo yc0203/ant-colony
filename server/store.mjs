@@ -127,9 +127,23 @@ export class ColonyStore {
     fs.mkdirSync(path.dirname(dbPath), { recursive: true });
     this.db = new DatabaseSync(dbPath);
     this.db.exec("PRAGMA journal_mode = WAL;");
+    this.db.exec("PRAGMA synchronous = NORMAL;");
+    this.db.exec("PRAGMA temp_store = MEMORY;");
+    this.db.exec("PRAGMA cache_size = -16000;");
     this.db.exec("PRAGMA busy_timeout = 5000;");
+    this._stmts = new Map();
     this._initSchema();
     this._migrateSchema();
+    this._stmts.clear();
+  }
+
+  _stmt(sql) {
+    let stmt = this._stmts.get(sql);
+    if (!stmt) {
+      stmt = this.db.prepare(sql);
+      this._stmts.set(sql, stmt);
+    }
+    return stmt;
   }
 
   _initSchema() {
@@ -216,9 +230,14 @@ export class ColonyStore {
       );
 
       CREATE INDEX IF NOT EXISTS idx_messages_colony_seq ON messages(colony_id, seq);
+      CREATE INDEX IF NOT EXISTS idx_messages_colony_channel_seq ON messages(colony_id, channel, seq);
       CREATE INDEX IF NOT EXISTS idx_ants_colony_state ON ants(colony_id, state);
+      CREATE INDEX IF NOT EXISTS idx_ants_engine_state ON ants(engine, state);
+      CREATE INDEX IF NOT EXISTS idx_ants_colony_engine ON ants(colony_id, engine, updated_at);
       CREATE INDEX IF NOT EXISTS idx_tasks_colony_status ON tasks(colony_id, status);
       CREATE INDEX IF NOT EXISTS idx_tasks_colony_assignee ON tasks(colony_id, assignee);
+      CREATE INDEX IF NOT EXISTS idx_tasks_colony_assignee_updated ON tasks(colony_id, assignee, updated_at DESC, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_colonies_updated_at ON colonies(updated_at DESC);
     `);
   }
 
@@ -291,7 +310,14 @@ export class ColonyStore {
     if (!this._hasColumn("colonies", "role_config_json")) {
       this.db.exec("ALTER TABLE colonies ADD COLUMN role_config_json TEXT NOT NULL DEFAULT '';");
     }
-    this.db.exec("CREATE INDEX IF NOT EXISTS idx_colonies_conv ON colonies(conversation_id, updated_at);");
+    this.db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_colonies_conv ON colonies(conversation_id, updated_at);
+      CREATE INDEX IF NOT EXISTS idx_colonies_updated_at ON colonies(updated_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_messages_colony_channel_seq ON messages(colony_id, channel, seq);
+      CREATE INDEX IF NOT EXISTS idx_ants_engine_state ON ants(engine, state);
+      CREATE INDEX IF NOT EXISTS idx_ants_colony_engine ON ants(colony_id, engine, updated_at);
+      CREATE INDEX IF NOT EXISTS idx_tasks_colony_assignee_updated ON tasks(colony_id, assignee, updated_at DESC, created_at DESC);
+    `);
     if (!this._hasColumn("tasks", "group_id")) {
       this.db.exec("ALTER TABLE tasks ADD COLUMN group_id TEXT NOT NULL DEFAULT '';");
     }
@@ -304,6 +330,7 @@ export class ColonyStore {
   }
 
   close() {
+    this._stmts?.clear();
     try {
       this.db?.close();
     } catch {}
@@ -340,7 +367,7 @@ export class ColonyStore {
       ? JSON.stringify(roleConfig)
       : existingCol?.role_config_json || JSON.stringify(globalCfg);
 
-    this.db.prepare(`
+    this._stmt(`
       INSERT INTO colonies (id, title, goal, cwd, max_codex_concurrency, status, conversation_id, config_confirmed, role_config_json, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
@@ -357,18 +384,17 @@ export class ColonyStore {
 
   getColony(colonyId) {
     if (!colonyId) {
-      return this.db.prepare("SELECT * FROM colonies ORDER BY updated_at DESC LIMIT 1").get() || null;
+      return this._stmt("SELECT * FROM colonies ORDER BY updated_at DESC LIMIT 1").get() || null;
     }
-    return this.db.prepare("SELECT * FROM colonies WHERE id = ?").get(colonyId) || null;
+    return this._stmt("SELECT * FROM colonies WHERE id = ?").get(colonyId) || null;
   }
 
   getColonyByConversation(conversationId) {
     const cleanConv = typeof conversationId === "string" ? conversationId.trim() : "";
     if (!cleanConv) return null;
     return (
-      this.db
-        .prepare("SELECT * FROM colonies WHERE conversation_id = ? ORDER BY updated_at DESC LIMIT 1")
-        .get(cleanConv) || null
+      this._stmt("SELECT * FROM colonies WHERE conversation_id = ? ORDER BY updated_at DESC LIMIT 1").get(cleanConv) ||
+      null
     );
   }
 
@@ -376,15 +402,16 @@ export class ColonyStore {
     const cap = Math.max(1, Math.trunc(Number(limit) || 30));
     const cleanConv = typeof opts?.conversationId === "string" ? opts.conversationId.trim() : "";
     if (cleanConv) {
-      return this.db
-        .prepare("SELECT * FROM colonies WHERE conversation_id = ? ORDER BY updated_at DESC LIMIT ?")
-        .all(cleanConv, cap);
+      return this._stmt("SELECT * FROM colonies WHERE conversation_id = ? ORDER BY updated_at DESC LIMIT ?").all(
+        cleanConv,
+        cap
+      );
     }
-    return this.db.prepare("SELECT * FROM colonies ORDER BY updated_at DESC LIMIT ?").all(cap);
+    return this._stmt("SELECT * FROM colonies ORDER BY updated_at DESC LIMIT ?").all(cap);
   }
 
   updateColonyStatus(colonyId, status) {
-    this.db.prepare("UPDATE colonies SET status = ?, updated_at = ? WHERE id = ?").run(status, Date.now(), colonyId);
+    this._stmt("UPDATE colonies SET status = ?, updated_at = ? WHERE id = ?").run(status, Date.now(), colonyId);
   }
 
   updateColony(colonyId, patch = {}) {
@@ -415,7 +442,7 @@ export class ColonyStore {
         ? patch.conversationId.trim()
         : current.conversation_id;
 
-    this.db.prepare(`
+    this._stmt(`
       UPDATE colonies SET
         title = ?, goal = ?, cwd = ?, max_codex_concurrency = ?,
         status = ?, conversation_id = ?, updated_at = ?
@@ -427,25 +454,21 @@ export class ColonyStore {
   recoverOrphanedCliAnts() {
     const now = Date.now();
     const errMsg = "MCP 服务已重启，前序 CLI 进程已中止，可重新唤醒或派发";
-    const affected = this.db
-      .prepare(
-        "SELECT colony_id, name FROM ants WHERE engine IN ('codex', 'dsh') AND state IN ('working', 'queued')"
-      )
-      .all();
+    const affected = this._stmt(
+      "SELECT colony_id, name FROM ants WHERE engine IN ('codex', 'dsh') AND state IN ('working', 'queued')"
+    ).all();
     if (affected.length === 0) {
       return { recoveredAnts: 0, recoveredTasks: 0, ants: [] };
     }
 
-    this.db
-      .prepare(
-        "UPDATE ants SET state = 'error', last_error = ?, updated_at = ? WHERE engine IN ('codex', 'dsh') AND state IN ('working', 'queued')"
-      )
-      .run(errMsg, now);
+    this._stmt(
+      "UPDATE ants SET state = 'error', last_error = ?, updated_at = ? WHERE engine IN ('codex', 'dsh') AND state IN ('working', 'queued')"
+    ).run(errMsg, now);
 
-    const updateTaskStmt = this.db.prepare(
+    const updateTaskStmt = this._stmt(
       "UPDATE tasks SET status = 'error', updated_at = ? WHERE colony_id = ? AND assignee = ? AND status IN ('working', 'queued')"
     );
-    const touchColonyStmt = this.db.prepare("UPDATE colonies SET updated_at = ? WHERE id = ?");
+    const touchColonyStmt = this._stmt("UPDATE colonies SET updated_at = ? WHERE id = ?");
 
     let recoveredTasks = 0;
     const touchedColonies = new Set();
@@ -480,7 +503,7 @@ export class ColonyStore {
     sessionId = ""
   }) {
     const now = Date.now();
-    this.db.prepare(`
+    this._stmt(`
       INSERT INTO ants (colony_id, name, role, engine, model, effort, sandbox, cwd, worktree, channel, state, session_id, turns, last_duration_ms, last_error, total_tokens, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, '', 0, ?, ?)
       ON CONFLICT(colony_id, name) DO UPDATE SET
@@ -499,11 +522,11 @@ export class ColonyStore {
   }
 
   getAnt(colonyId, name) {
-    return this.db.prepare("SELECT * FROM ants WHERE colony_id = ? AND name = ?").get(colonyId, name) || null;
+    return this._stmt("SELECT * FROM ants WHERE colony_id = ? AND name = ?").get(colonyId, name) || null;
   }
 
   listAnts(colonyId) {
-    return this.db.prepare("SELECT * FROM ants WHERE colony_id = ? ORDER BY created_at ASC").all(colonyId);
+    return this._stmt("SELECT * FROM ants WHERE colony_id = ? ORDER BY created_at ASC").all(colonyId);
   }
 
   updateAntState(colonyId, name, patch = {}) {
@@ -525,7 +548,7 @@ export class ColonyStore {
         ? Math.max(0, Math.round(Number(patch.totalTokens) || 0))
         : currentTokens + addedTokens;
 
-    this.db.prepare(`
+    this._stmt(`
       UPDATE ants SET
         state = ?, model = ?, effort = ?, sandbox = ?, session_id = ?, turns = ?,
         last_duration_ms = ?, last_error = ?, total_tokens = ?, updated_at = ?
@@ -544,7 +567,7 @@ export class ColonyStore {
       colonyId,
       name
     );
-    this.db.prepare("UPDATE colonies SET updated_at = ? WHERE id = ?").run(now, colonyId);
+    this._stmt("UPDATE colonies SET updated_at = ? WHERE id = ?").run(now, colonyId);
     return this.getAnt(colonyId, name);
   }
 
@@ -571,7 +594,7 @@ export class ColonyStore {
     const cleanGroupTitle = String(groupTitle || "").trim();
     const cleanGroupDesc = String(groupDesc || "").trim();
 
-    this.db.prepare(`
+    this._stmt(`
       INSERT INTO tasks (colony_id, task_id, title, assignee, status, result_seq, group_id, group_title, group_desc, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(colony_id, task_id) DO UPDATE SET
@@ -598,18 +621,16 @@ export class ColonyStore {
       cleanTitle,
       cleanTitle
     );
-    this.db.prepare("UPDATE colonies SET updated_at = ? WHERE id = ?").run(now, colonyId);
+    this._stmt("UPDATE colonies SET updated_at = ? WHERE id = ?").run(now, colonyId);
     return this.getTask(colonyId, cleanTaskId);
   }
 
   getTask(colonyId, taskId) {
-    return this.db.prepare("SELECT * FROM tasks WHERE colony_id = ? AND task_id = ?").get(colonyId, taskId) || null;
+    return this._stmt("SELECT * FROM tasks WHERE colony_id = ? AND task_id = ?").get(colonyId, taskId) || null;
   }
 
   listTasks(colonyId) {
-    return this.db
-      .prepare("SELECT * FROM tasks WHERE colony_id = ? ORDER BY created_at ASC, task_id ASC")
-      .all(colonyId);
+    return this._stmt("SELECT * FROM tasks WHERE colony_id = ? ORDER BY created_at ASC, task_id ASC").all(colonyId);
   }
 
   updateTaskForAssignee(colonyId, assignee, { status, resultSeq = 0, taskId = "", onlyActive = false } = {}) {
@@ -624,58 +645,82 @@ export class ColonyStore {
     }
     if (!target && assignee) {
       target =
-        this.db
-          .prepare(
-            "SELECT * FROM tasks WHERE colony_id = ? AND assignee = ? ORDER BY updated_at DESC, created_at DESC LIMIT 1"
-          )
-          .get(colonyId, assignee) || null;
+        this._stmt(
+          "SELECT * FROM tasks WHERE colony_id = ? AND assignee = ? ORDER BY updated_at DESC, created_at DESC LIMIT 1"
+        ).get(colonyId, assignee) || null;
     }
     if (!target) return null;
     if (onlyActive && target.status !== "working" && target.status !== "queued") {
       return target;
     }
 
-    this.db.prepare(`
+    this._stmt(`
       UPDATE tasks SET
         status = ?,
         result_seq = CASE WHEN ? > 0 THEN ? ELSE result_seq END,
         updated_at = ?
       WHERE colony_id = ? AND task_id = ?
     `).run(cleanStatus, cleanResultSeq, cleanResultSeq, now, colonyId, target.task_id);
-    this.db.prepare("UPDATE colonies SET updated_at = ? WHERE id = ?").run(now, colonyId);
+    this._stmt("UPDATE colonies SET updated_at = ? WHERE id = ?").run(now, colonyId);
     return this.getTask(colonyId, target.task_id);
   }
 
   getProgress(colonyId) {
-    const tasks = this.listTasks(colonyId);
-    if (tasks.length > 0) {
-      const total = tasks.length;
-      const completed = tasks.filter((t) => t.status === "done").length;
-      const working = tasks.filter((t) => t.status === "working").length;
-      const queued = tasks.filter((t) => t.status === "queued").length;
-      const error = tasks.filter((t) => t.status === "error").length;
-      const blocked = tasks.filter((t) => t.status === "blocked").length;
-      const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
-      return { total, completed, working, queued, error, blocked, pct, derived: false };
+    const taskRow = this._stmt(`
+      SELECT
+        COUNT(*) AS total,
+        COALESCE(SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END), 0) AS completed,
+        COALESCE(SUM(CASE WHEN status = 'working' THEN 1 ELSE 0 END), 0) AS working,
+        COALESCE(SUM(CASE WHEN status = 'queued' THEN 1 ELSE 0 END), 0) AS queued,
+        COALESCE(SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END), 0) AS error,
+        COALESCE(SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END), 0) AS blocked
+      FROM tasks WHERE colony_id = ?
+    `).get(colonyId);
+
+    const taskTotal = Number(taskRow?.total || 0);
+    if (taskTotal > 0) {
+      const completed = Number(taskRow.completed || 0);
+      return {
+        total: taskTotal,
+        completed,
+        working: Number(taskRow.working || 0),
+        queued: Number(taskRow.queued || 0),
+        error: Number(taskRow.error || 0),
+        blocked: Number(taskRow.blocked || 0),
+        pct: Math.round((completed / taskTotal) * 100),
+        derived: false
+      };
     }
 
     // Backward-compatible fallback: derive progress from non-killed ants when no explicit tasks exist
-    const ants = this.listAnts(colonyId).filter((a) => a.state !== "killed");
-    const total = ants.length;
-    const completed = ants.filter((a) => a.state === "done").length;
-    const working = ants.filter((a) => a.state === "working").length;
-    const queued = ants.filter((a) => a.state === "queued").length;
-    const error = ants.filter((a) => a.state === "error").length;
-    const blocked = 0;
-    const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
-    return { total, completed, working, queued, error, blocked, pct, derived: true };
+    const antRow = this._stmt(`
+      SELECT
+        COUNT(*) AS total,
+        COALESCE(SUM(CASE WHEN state = 'done' THEN 1 ELSE 0 END), 0) AS completed,
+        COALESCE(SUM(CASE WHEN state = 'working' THEN 1 ELSE 0 END), 0) AS working,
+        COALESCE(SUM(CASE WHEN state = 'queued' THEN 1 ELSE 0 END), 0) AS queued,
+        COALESCE(SUM(CASE WHEN state = 'error' THEN 1 ELSE 0 END), 0) AS error
+      FROM ants WHERE colony_id = ? AND state != 'killed'
+    `).get(colonyId);
+    const total = Number(antRow?.total || 0);
+    const completed = Number(antRow?.completed || 0);
+    return {
+      total,
+      completed,
+      working: Number(antRow?.working || 0),
+      queued: Number(antRow?.queued || 0),
+      error: Number(antRow?.error || 0),
+      blocked: 0,
+      pct: total > 0 ? Math.round((completed / total) * 100) : 0,
+      derived: true
+    };
   }
 
   setQuotaCache(provider, payload, updatedAt = Date.now()) {
     const cleanProvider = String(provider || "").trim();
     if (!cleanProvider) return null;
     const ts = Number.isFinite(Number(updatedAt)) ? Math.trunc(Number(updatedAt)) : Date.now();
-    this.db.prepare(`
+    this._stmt(`
       INSERT INTO quota_cache (provider, payload_json, updated_at)
       VALUES (?, ?, ?)
       ON CONFLICT(provider) DO UPDATE SET
@@ -686,7 +731,7 @@ export class ColonyStore {
   }
 
   getQuotaCache(provider) {
-    const row = this.db.prepare("SELECT * FROM quota_cache WHERE provider = ?").get(String(provider || "").trim());
+    const row = this._stmt("SELECT * FROM quota_cache WHERE provider = ?").get(String(provider || "").trim());
     if (!row) return null;
     try {
       return {
@@ -700,7 +745,7 @@ export class ColonyStore {
   }
 
   getAllQuotaCache() {
-    const rows = this.db.prepare("SELECT * FROM quota_cache").all();
+    const rows = this._stmt("SELECT * FROM quota_cache").all();
     const result = {};
     for (const row of rows) {
       try {
@@ -718,11 +763,9 @@ export class ColonyStore {
   getEngineUsageStats(engine, colonyId = null) {
     const eng = String(engine || "").trim();
     const totalRow =
-      this.db
-        .prepare(
-          "SELECT COALESCE(SUM(turns), 0) AS calls, COALESCE(SUM(total_tokens), 0) AS tokens FROM ants WHERE engine = ?"
-        )
-        .get(eng) || {};
+      this._stmt(
+        "SELECT COALESCE(SUM(turns), 0) AS calls, COALESCE(SUM(total_tokens), 0) AS tokens FROM ants WHERE engine = ?"
+      ).get(eng) || {};
     let colonyCalls = 0;
     let colonyTokens = 0;
     let lastError = "";
@@ -730,20 +773,16 @@ export class ColonyStore {
 
     if (colonyId) {
       const colRow =
-        this.db
-          .prepare(
-            "SELECT COALESCE(SUM(turns), 0) AS calls, COALESCE(SUM(total_tokens), 0) AS tokens, MAX(updated_at) AS updated_at FROM ants WHERE colony_id = ? AND engine = ?"
-          )
-          .get(colonyId, eng) || {};
+        this._stmt(
+          "SELECT COALESCE(SUM(turns), 0) AS calls, COALESCE(SUM(total_tokens), 0) AS tokens, MAX(updated_at) AS updated_at FROM ants WHERE colony_id = ? AND engine = ?"
+        ).get(colonyId, eng) || {};
       colonyCalls = Number(colRow.calls || 0);
       colonyTokens = Number(colRow.tokens || 0);
       lastUpdatedAt = Number(colRow.updated_at || 0);
       const errRow =
-        this.db
-          .prepare(
-            "SELECT last_error, updated_at FROM ants WHERE colony_id = ? AND engine = ? ORDER BY updated_at DESC LIMIT 1"
-          )
-          .get(colonyId, eng) || null;
+        this._stmt(
+          "SELECT last_error, updated_at FROM ants WHERE colony_id = ? AND engine = ? ORDER BY updated_at DESC LIMIT 1"
+        ).get(colonyId, eng) || null;
       if (errRow) {
         lastError = String(errRow.last_error || "");
         lastUpdatedAt = Math.max(lastUpdatedAt, Number(errRow.updated_at || 0));
@@ -752,9 +791,9 @@ export class ColonyStore {
       colonyCalls = Number(totalRow.calls || 0);
       colonyTokens = Number(totalRow.tokens || 0);
       const errRow =
-        this.db
-          .prepare("SELECT last_error, updated_at FROM ants WHERE engine = ? ORDER BY updated_at DESC LIMIT 1")
-          .get(eng) || null;
+        this._stmt("SELECT last_error, updated_at FROM ants WHERE engine = ? ORDER BY updated_at DESC LIMIT 1").get(
+          eng
+        ) || null;
       if (errRow) {
         lastError = String(errRow.last_error || "");
         lastUpdatedAt = Number(errRow.updated_at || 0);
@@ -791,14 +830,15 @@ export class ColonyStore {
     const durMs = Math.max(0, Math.round(Number(durationMs) || 0));
     const tokCount = Math.max(0, Math.round(Number(totalTokens) || 0));
 
+    const cleanContent = String(content || "");
     this.db.exec("BEGIN IMMEDIATE;");
     let nextSeq = 1;
     try {
-      const maxRow = this.db
-        .prepare("SELECT COALESCE(MAX(seq), 0) AS max_seq FROM messages WHERE colony_id = ?")
-        .get(colonyId);
+      const maxRow = this._stmt("SELECT COALESCE(MAX(seq), 0) AS max_seq FROM messages WHERE colony_id = ?").get(
+        colonyId
+      );
       nextSeq = Number(maxRow?.max_seq || 0) + 1;
-      this.db.prepare(`
+      this._stmt(`
         INSERT INTO messages (colony_id, seq, channel, sender, sender_engine, sender_model, recipient, kind, summary, content, refs_json, duration_ms, total_tokens, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
@@ -811,13 +851,13 @@ export class ColonyStore {
         recipient,
         kind,
         cleanSummary,
-        String(content || ""),
+        cleanContent,
         refsJson,
         durMs,
         tokCount,
         now
       );
-      this.db.prepare("UPDATE colonies SET updated_at = ? WHERE id = ?").run(now, colonyId);
+      this._stmt("UPDATE colonies SET updated_at = ? WHERE id = ?").run(now, colonyId);
       this.db.exec("COMMIT;");
     } catch (err) {
       try {
@@ -825,14 +865,29 @@ export class ColonyStore {
       } catch {}
       throw err;
     }
-    return this.getMessageBySeq(colonyId, nextSeq);
+    return {
+      colony_id: colonyId,
+      seq: nextSeq,
+      channel,
+      sender,
+      sender_engine: senderEngine,
+      sender_model: senderModel,
+      recipient,
+      kind,
+      summary: cleanSummary,
+      content: cleanContent,
+      refs_json: refsJson,
+      duration_ms: durMs,
+      total_tokens: tokCount,
+      created_at: now
+    };
   }
 
   getMessageBySeq(colonyId, seq) {
     if (seq === undefined) {
-      return this.db.prepare("SELECT * FROM messages WHERE seq = ? ORDER BY created_at DESC LIMIT 1").get(colonyId) || null;
+      return this._stmt("SELECT * FROM messages WHERE seq = ? ORDER BY created_at DESC LIMIT 1").get(colonyId) || null;
     }
-    return this.db.prepare("SELECT * FROM messages WHERE colony_id = ? AND seq = ?").get(colonyId, seq) || null;
+    return this._stmt("SELECT * FROM messages WHERE colony_id = ? AND seq = ?").get(colonyId, seq) || null;
   }
 
   getMessagesBySeqs(colonyId, seqs = []) {
@@ -847,24 +902,26 @@ export class ColonyStore {
   readBoard(colonyId, { since = 0, channel = "", limit = 30 } = {}) {
     const cap = Math.max(1, Math.min(100, Number(limit) || 30));
     if (channel && channel !== "*") {
-      return this.db
-        .prepare("SELECT * FROM messages WHERE colony_id = ? AND seq > ? AND channel = ? ORDER BY seq ASC LIMIT ?")
-        .all(colonyId, Number(since) || 0, channel, cap);
+      return this._stmt(
+        "SELECT * FROM messages WHERE colony_id = ? AND seq > ? AND channel = ? ORDER BY seq ASC LIMIT ?"
+      ).all(colonyId, Number(since) || 0, channel, cap);
     }
-    return this.db
-      .prepare("SELECT * FROM messages WHERE colony_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?")
-      .all(colonyId, Number(since) || 0, cap);
+    return this._stmt("SELECT * FROM messages WHERE colony_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?").all(
+      colonyId,
+      Number(since) || 0,
+      cap
+    );
   }
 
   getLatestSeq(colonyId) {
-    const row = this.db.prepare("SELECT MAX(seq) AS max_seq FROM messages WHERE colony_id = ?").get(colonyId);
+    const row = this._stmt("SELECT MAX(seq) AS max_seq FROM messages WHERE colony_id = ?").get(colonyId);
     return Number(row?.max_seq || 0);
   }
 
   getSetting(key, fallback = null) {
     const k = String(key || "").trim();
     if (!k) return fallback;
-    const row = this.db.prepare("SELECT value FROM settings WHERE key = ?").get(k);
+    const row = this._stmt("SELECT value FROM settings WHERE key = ?").get(k);
     return row ? row.value : fallback;
   }
 
@@ -872,13 +929,12 @@ export class ColonyStore {
     const k = String(key || "").trim();
     if (!k) throw new Error("Setting key must not be empty");
     const now = Date.now();
-    this.db
-      .prepare(
-        `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
-      )
-      .run(k, String(value ?? ""), now);
-    return this.getSetting(k);
+    const valStr = String(value ?? "");
+    this._stmt(
+      `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+    ).run(k, valStr, now);
+    return valStr;
   }
 
   getGlobalRoleConfig() {
@@ -903,11 +959,10 @@ export class ColonyStore {
 
   getColonyRoleConfig(colonyId) {
     const col = this.getColony(colonyId);
-    const globalCfg = this.getGlobalRoleConfig();
     if (!col) {
       return {
         confirmed: false,
-        config: globalCfg
+        config: this.getGlobalRoleConfig()
       };
     }
     let parsed = null;
@@ -918,7 +973,7 @@ export class ColonyStore {
         parsed = null;
       }
     }
-    const config = parsed ? normalizeRoleConfig(parsed) : globalCfg;
+    const config = parsed ? normalizeRoleConfig(parsed) : this.getGlobalRoleConfig();
     return {
       confirmed: Number(col.config_confirmed || 0) === 1,
       config
@@ -928,13 +983,16 @@ export class ColonyStore {
   confirmColonyRoleConfig(colonyId, cfg = null, { confirmed = true } = {}) {
     const col = this.getColony(colonyId);
     if (!col) return null;
-    const baseCfg = cfg ? normalizeRoleConfig({ ...cfg, configuredOnce: true, updatedAt: Date.now() }) : this.getColonyRoleConfig(colonyId).config;
+    const baseCfg = cfg
+      ? normalizeRoleConfig({ ...cfg, configuredOnce: true, updatedAt: Date.now() })
+      : this.getColonyRoleConfig(colonyId).config;
     const now = Date.now();
-    this.db
-      .prepare(
-        `UPDATE colonies SET config_confirmed = ?, role_config_json = ?, updated_at = ? WHERE id = ?`
-      )
-      .run(confirmed ? 1 : 0, JSON.stringify(baseCfg), now, col.id);
+    this._stmt("UPDATE colonies SET config_confirmed = ?, role_config_json = ?, updated_at = ? WHERE id = ?").run(
+      confirmed ? 1 : 0,
+      JSON.stringify(baseCfg),
+      now,
+      col.id
+    );
     return {
       colony: this.getColony(col.id),
       confirmed: Boolean(confirmed),

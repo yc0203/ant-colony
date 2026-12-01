@@ -1,7 +1,7 @@
 {
   "name": "ant-colony",
   "displayName": "Ant Colony",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "description": "Multi-model agent colony orchestrator (v1.3): 1-conversation = 1-accumulating-colony with strict per-conversation isolation, mandatory dormant ant reuse (colony_send with Prompt Cache preservation & sandbox/effort upgrade), DeepSeek Flash prompt refinement, Gemini 4 Carbon planning, quota-aware parallel Codex (gpt-6.2-sol) + Gemini 4 Neon/Hydrogen execution via official CLIs, live 3-engine quota & unified concurrency slot strips, always-lit gold Queen, and point-to-point ant-to-ant @ directed arrows.",
   "logo": "assets/logo.svg",
   "author": {

@@ -3,12 +3,45 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { EventEmitter } from "node:events";
-import { DEFAULT_MAX_CODEX_CONCURRENCY, HARD_MAX_CODEX_CONCURRENCY } from "./routing.mjs";
+import {
+  DEFAULT_MAX_CODEX_CONCURRENCY,
+  HARD_MAX_CODEX_CONCURRENCY,
+  buildRoleIdentityConstraint
+} from "./routing.mjs";
 
 export const EFFORT_PATTERN = /^[a-z0-9_-]+$/i;
 export const VALID_SANDBOXES = Object.freeze(["read-only", "workspace-write"]);
+export const CLI_STATUS_CACHE_TTL_MS = 15_000;
+const CLI_STATUS_NEGATIVE_TTL_MS = 3_000;
 const QUOTA_ERROR_PATTERN = /ACCOUNT_QUOTA_EXCEEDED|\b429\b|quota[_ ]?exceeded|rate[_ ]?limit/i;
 const DSH_WIN_CMD_MAX_PROMPT_CHARS = 6000;
+const DEFAULT_MAX_STDOUT_CHARS = 4 * 1024 * 1024;
+const DEFAULT_MAX_STDERR_CHARS = 1 * 1024 * 1024;
+const STREAM_HEAD_RESERVE_CHARS = 16 * 1024;
+const MAX_JSONL_CARRY_CHARS = 64 * 1024;
+
+const _cliStatusCache = new Map();
+
+export function clearCliStatusCache() {
+  _cliStatusCache.clear();
+}
+
+function getCliEnvFingerprint(eng) {
+  const pathVal = process.env.Path || process.env.PATH || "";
+  if (eng === "codex") {
+    return `${process.env.CODEX_INSTALL_DIR || ""}\0${pathVal}`;
+  }
+  return `${process.env.DSH_INSTALL_DIR || ""}\0${pathVal}`;
+}
+
+function safeFileMtimeMs(filePath) {
+  if (!filePath) return -1;
+  try {
+    return fs.statSync(filePath).mtimeMs;
+  } catch {
+    return -1;
+  }
+}
 
 export function assertValidEffort(effort) {
   if (effort === undefined || effort === null || effort === "") return "";
@@ -337,9 +370,32 @@ function runQuickVersionCheck(bin, args = ["--version"], timeoutMs = 2500) {
  * Inspect whether Codex or DSH CLI is genuinely installed on disk/PATH and usable.
  * Missing CLIs are reported calmly (`installed: false`, no error) so callers can
  * substitute Antigravity native models; present-but-broken CLIs surface `usable: false` + `error`.
+ * Uses a short-TTL env-fingerprinted cache (validated by binary mtime) to avoid re-scanning PATH
+ * or re-spawning `--version` on every tool call and polling cycle.
  */
-export function detectCliStatus(engine, { checkHealth = true } = {}) {
+export function detectCliStatus(engine, { checkHealth = true, force = false } = {}) {
   const eng = String(engine || "").trim().toLowerCase();
+  if (eng !== "codex" && eng !== "dsh") {
+    throw new Error(`Unsupported CLI engine '${engine}'`);
+  }
+
+  const now = Date.now();
+  const cacheKey = `${eng}:${getCliEnvFingerprint(eng)}`;
+  if (!force) {
+    const cached = _cliStatusCache.get(cacheKey);
+    if (cached && now - cached.at < cached.ttl && (!checkHealth || cached.checkedHealth)) {
+      if (!cached.status.installed) {
+        return { ...cached.status };
+      }
+      const curMtime = safeFileMtimeMs(cached.status.binPath);
+      if (curMtime >= 0 && curMtime === cached.binMtimeMs) {
+        return { ...cached.status };
+      }
+      _cliStatusCache.delete(cacheKey);
+    }
+  }
+
+  let status;
   if (eng === "codex") {
     const nativeExe = resolveNativeCodexExe();
     const resolvedBin = nativeExe || resolveCodexBin();
@@ -348,7 +404,7 @@ export function detectCliStatus(engine, { checkHealth = true } = {}) {
         (resolvedBin && path.isAbsolute(resolvedBin) && fs.existsSync(resolvedBin))
     );
     if (!installed) {
-      return {
+      status = {
         engine: "codex",
         installed: false,
         usable: false,
@@ -357,27 +413,25 @@ export function detectCliStatus(engine, { checkHealth = true } = {}) {
         error: "",
         fallback: "未检测到 Codex CLI，将使用 Antigravity 原生模型（Gemini / Claude）替代，无需报错。"
       };
+    } else if (!checkHealth) {
+      status = { engine: "codex", installed: true, usable: true, binPath: resolvedBin, version: "", error: "", fallback: "" };
+    } else {
+      const chk = runQuickVersionCheck(resolvedBin, ["--version"]);
+      status = {
+        engine: "codex",
+        installed: true,
+        usable: chk.ok,
+        binPath: resolvedBin,
+        version: chk.version,
+        error: chk.ok ? "" : `检测到已安装 Codex CLI (${path.basename(resolvedBin)}) 但无法正常运行: ${chk.error}`,
+        fallback: ""
+      };
     }
-    if (!checkHealth) {
-      return { engine: "codex", installed: true, usable: true, binPath: resolvedBin, version: "", error: "", fallback: "" };
-    }
-    const chk = runQuickVersionCheck(resolvedBin, ["--version"]);
-    return {
-      engine: "codex",
-      installed: true,
-      usable: chk.ok,
-      binPath: resolvedBin,
-      version: chk.version,
-      error: chk.ok ? "" : `检测到已安装 Codex CLI (${path.basename(resolvedBin)}) 但无法正常运行: ${chk.error}`,
-      fallback: ""
-    };
-  }
-
-  if (eng === "dsh") {
+  } else {
     const resolvedBin = resolveDshBin();
     const installed = Boolean(resolvedBin && path.isAbsolute(resolvedBin) && fs.existsSync(resolvedBin));
     if (!installed) {
-      return {
+      status = {
         engine: "dsh",
         installed: false,
         usable: false,
@@ -386,25 +440,37 @@ export function detectCliStatus(engine, { checkHealth = true } = {}) {
         error: "",
         fallback: "未检测到 DSH CLI，阶段 1 提示词润色将由 Antigravity 原生协调者/模型直接结构化替代。"
       };
+    } else if (!checkHealth) {
+      status = { engine: "dsh", installed: true, usable: true, binPath: resolvedBin, version: "", error: "", fallback: "" };
+    } else {
+      const directJs = resolveDshJsEntryFromShim(resolvedBin);
+      const probeTarget = directJs || resolvedBin;
+      const chk = runQuickVersionCheck(probeTarget, ["--version"]);
+      status = {
+        engine: "dsh",
+        installed: true,
+        usable: chk.ok,
+        binPath: resolvedBin,
+        version: chk.version,
+        error: chk.ok ? "" : `检测到已安装 DSH CLI (${path.basename(resolvedBin)}) 但无法正常运行: ${chk.error}`,
+        fallback: ""
+      };
     }
-    if (!checkHealth) {
-      return { engine: "dsh", installed: true, usable: true, binPath: resolvedBin, version: "", error: "", fallback: "" };
-    }
-    const directJs = resolveDshJsEntryFromShim(resolvedBin);
-    const probeTarget = directJs || resolvedBin;
-    const chk = runQuickVersionCheck(probeTarget, ["--version"]);
-    return {
-      engine: "dsh",
-      installed: true,
-      usable: chk.ok,
-      binPath: resolvedBin,
-      version: chk.version,
-      error: chk.ok ? "" : `检测到已安装 DSH CLI (${path.basename(resolvedBin)}) 但无法正常运行: ${chk.error}`,
-      fallback: ""
-    };
   }
 
-  throw new Error(`Unsupported CLI engine '${engine}'`);
+  // Keep cache bounded in long-lived processes with varying env vars
+  if (_cliStatusCache.size > 32) {
+    _cliStatusCache.clear();
+  }
+  const ttl = status.installed && status.usable ? CLI_STATUS_CACHE_TTL_MS : CLI_STATUS_NEGATIVE_TTL_MS;
+  _cliStatusCache.set(cacheKey, {
+    status,
+    checkedHealth: Boolean(checkHealth),
+    binMtimeMs: status.installed ? safeFileMtimeMs(status.binPath) : -1,
+    at: now,
+    ttl
+  });
+  return { ...status };
 }
 
 export function detectInstalledCliSummary(opts = {}) {
@@ -472,8 +538,44 @@ function buildSpawnEnv() {
   };
 }
 
-export function composeIsolatedPrompt(brief, refMessages = [], { maxRefChars = 3600 } = {}) {
+export function composeIsolatedPrompt(
+  brief,
+  refMessages = [],
+  {
+    maxRefChars = 3600,
+    role = "",
+    name = "",
+    sandbox = "",
+    channel = "",
+    taskTitle = "",
+    isWarmResume = false,
+    previousSandbox = "",
+    previousRole = "",
+    roleIdentity = undefined
+  } = {}
+) {
   const parts = [];
+  const cleanBrief = String(brief || "").trim();
+
+  // Inject compact Role Contract on cold spawn; on warm resume, preserve Prompt Cache (0 lines unless sandbox/role changed)
+  const hasRoleContext = Boolean(role || name || sandbox || isWarmResume);
+  const shouldApplyIdentity = roleIdentity === false ? false : roleIdentity === true || hasRoleContext;
+  if (shouldApplyIdentity && !cleanBrief.startsWith("【角色身份契约")) {
+    const identityBlock = buildRoleIdentityConstraint({
+      role,
+      name,
+      sandbox,
+      channel,
+      taskTitle,
+      isWarmResume: Boolean(isWarmResume),
+      previousSandbox,
+      previousRole
+    });
+    if (identityBlock) {
+      parts.push(identityBlock);
+    }
+  }
+
   if (Array.isArray(refMessages) && refMessages.length > 0) {
     parts.push("【精准引用的看板前置信息（仅注入与你任务直接相关的条目，保持上下文精简）】");
     let used = 0;
@@ -490,7 +592,9 @@ export function composeIsolatedPrompt(brief, refMessages = [], { maxRefChars = 3
     }
     parts.push("---\n【你的具体任务】");
   }
-  parts.push(String(brief || "").trim());
+  if (cleanBrief) {
+    parts.push(cleanBrief);
+  }
   return parts.join("\n\n");
 }
 
@@ -639,6 +743,64 @@ export function parseDshJsonlOutput(stdout, stderr) {
   return { sessionId, finalText, totalTokens, quotaExceeded, errorMessage };
 }
 
+function createBoundedStreamBuffer(maxChars, headReserveChars = STREAM_HEAD_RESERVE_CHARS) {
+  const cap = Math.max(4096, Number(maxChars) || DEFAULT_MAX_STDOUT_CHARS);
+  const headReserve = Math.min(headReserveChars, Math.floor(cap / 4));
+  let headChunks = [];
+  let headChars = 0;
+  let headFrozen = "";
+  let tailChunks = [];
+  let tailChars = 0;
+  let overflowed = false;
+
+  return {
+    push(chunk) {
+      if (!chunk) return;
+      const len = chunk.length;
+      if (!overflowed) {
+        if (headChars < headReserve) {
+          headChunks.push(chunk);
+          headChars += len;
+        } else {
+          tailChunks.push(chunk);
+          tailChars += len;
+        }
+        if (headChars + tailChars > cap) {
+          overflowed = true;
+          const combined = headChunks.join("") + tailChunks.join("");
+          headFrozen = combined.slice(0, headReserve);
+          const tailKeep = cap - headReserve;
+          const keptTail = combined.slice(-tailKeep);
+          headChunks = [];
+          tailChunks = keptTail ? [keptTail] : [];
+          tailChars = keptTail.length;
+        }
+        return;
+      }
+
+      tailChunks.push(chunk);
+      tailChars += len;
+      const tailLimit = cap - headReserve;
+      while (tailChars > tailLimit && tailChunks.length > 1) {
+        const dropped = tailChunks.shift();
+        tailChars -= dropped.length;
+      }
+      if (tailChars > tailLimit && tailChunks.length === 1) {
+        tailChunks[0] = tailChunks[0].slice(-tailLimit);
+        tailChars = tailChunks[0].length;
+      }
+    },
+    toString() {
+      if (!overflowed) {
+        if (tailChunks.length === 0) return headChunks.join("");
+        if (headChunks.length === 0) return tailChunks.join("");
+        return headChunks.join("") + tailChunks.join("");
+      }
+      return `${headFrozen}\n${tailChunks.join("")}`;
+    }
+  };
+}
+
 export function spawnCliWithStdin(
   bin,
   args,
@@ -648,6 +810,8 @@ export function spawnCliWithStdin(
     timeoutMs = 300000,
     idleTimeoutMs = null,
     maxTimeoutMs = null,
+    maxStdoutChars = DEFAULT_MAX_STDOUT_CHARS,
+    maxStderrChars = DEFAULT_MAX_STDERR_CHARS,
     onChild = null,
     onActivity = null
   } = {}
@@ -677,8 +841,8 @@ export function spawnCliWithStdin(
 
     if (typeof onChild === "function") onChild(child);
 
-    let stdout = "";
-    let stderr = "";
+    const stdoutBuf = createBoundedStreamBuffer(maxStdoutChars);
+    const stderrBuf = createBoundedStreamBuffer(maxStderrChars);
     let settled = false;
     let connected = false;
     let idleTimer = null;
@@ -695,12 +859,20 @@ export function spawnCliWithStdin(
       }
     }
 
+    function cleanupStreams() {
+      try {
+        child.stdout?.removeAllListeners("data");
+        child.stderr?.removeAllListeners("data");
+      } catch {}
+    }
+
     function armIdleTimer() {
       if (idleTimer) clearTimeout(idleTimer);
       idleTimer = setTimeout(() => {
         if (settled) return;
         settled = true;
         clearTimers();
+        cleanupStreams();
         killChildProcess(child);
         const sec = Math.round(effectiveIdleMs / 1000);
         reject(
@@ -719,14 +891,16 @@ export function spawnCliWithStdin(
       if (settled) return;
       settled = true;
       clearTimers();
+      cleanupStreams();
       killChildProcess(child);
       reject(new Error(`CLI exceeded max active runtime (${Math.round(effectiveMaxMs / 1000)}s)`));
     }, effectiveMaxMs);
     hardTimer.unref?.();
 
     const handleStreamData = (streamName, chunk) => {
-      if (streamName === "stdout") stdout += chunk;
-      else stderr += chunk;
+      if (settled) return;
+      if (streamName === "stdout") stdoutBuf.push(chunk);
+      else stderrBuf.push(chunk);
       if (chunk && chunk.length > 0) {
         connected = true;
         armIdleTimer();
@@ -738,6 +912,7 @@ export function spawnCliWithStdin(
       }
     };
 
+    child.stdin.on("error", () => {});
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (chunk) => handleStreamData("stdout", chunk));
@@ -747,6 +922,7 @@ export function spawnCliWithStdin(
       if (settled) return;
       settled = true;
       clearTimers();
+      cleanupStreams();
       reject(err);
     });
 
@@ -754,7 +930,13 @@ export function spawnCliWithStdin(
       if (settled) return;
       settled = true;
       clearTimers();
-      resolve({ code: code ?? (signal ? 1 : 0), signal: signal || "", stdout, stderr });
+      cleanupStreams();
+      resolve({
+        code: code ?? (signal ? 1 : 0),
+        signal: signal || "",
+        stdout: stdoutBuf.toString(),
+        stderr: stderrBuf.toString()
+      });
     });
 
     try {
@@ -980,6 +1162,9 @@ export class ColonyRunner extends EventEmitter {
         const handleCodexActivity = (chunk, streamName) => {
           if (streamName !== "stdout" || liveSessionId) return;
           jsonlCarry += chunk;
+          if (jsonlCarry.length > MAX_JSONL_CARRY_CHARS) {
+            jsonlCarry = jsonlCarry.slice(-MAX_JSONL_CARRY_CHARS);
+          }
           const lines = jsonlCarry.split(/\r?\n/);
           jsonlCarry = lines.pop() ?? "";
           for (const line of lines) {
@@ -996,6 +1181,7 @@ export class ColonyRunner extends EventEmitter {
               if (found) {
                 liveSessionId = found;
                 nextSessionId = found;
+                jsonlCarry = "";
                 this.store.updateAntState(colonyId, name, { sessionId: found });
                 break;
               }

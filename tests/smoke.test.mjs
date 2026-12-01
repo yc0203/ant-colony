@@ -32,7 +32,14 @@ const SIDECAR_HTML_PATH = path.join(PLUGIN_ROOT, "sidecars", "colony-board", "in
 const { ColonyStore, sanitizeTaskTitle } = await import(
   pathToFileURL(path.join(PLUGIN_ROOT, "server", "store.mjs")).href
 );
-const { ROLE_ROUTING_TABLE, ROLE_SHORT_TAGS, computeQuotaAwareRouting } = await import(
+const {
+  ROLE_IDENTITY_PROFILES,
+  ROLE_ROUTING_TABLE,
+  ROLE_SHORT_TAGS,
+  buildRoleIdentityConstraint,
+  computeQuotaAwareRouting,
+  resolveRoleIdentityProfile
+} = await import(
   pathToFileURL(path.join(PLUGIN_ROOT, "server", "routing.mjs")).href
 );
 const {
@@ -46,9 +53,12 @@ const {
   resetQuotaMemoryCache
 } = await import(pathToFileURL(path.join(PLUGIN_ROOT, "server", "quota.mjs")).href);
 const {
+  CLI_STATUS_CACHE_TTL_MS,
   ColonyRunner,
   VALID_SANDBOXES,
   assertValidSandbox,
+  clearCliStatusCache,
+  composeIsolatedPrompt,
   detectCliStatus,
   parseCodexJsonlOutput,
   parseDshJsonlOutput,
@@ -251,7 +261,7 @@ process.exit(0);
 test("1. Static v1.3 manifest, portable binary resolution, routing defaults, security redlines, NTFS junction fix & v1.3 UI checks", () => {
   const pluginJson = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, "plugin.json"), "utf8"));
   assert.equal(pluginJson.name, "ant-colony");
-  assert.equal(pluginJson.version, "1.3.2");
+  assert.equal(pluginJson.version, "1.3.3");
   assert.equal(pluginJson.logo, "assets/logo.svg");
   assert.ok(Array.isArray(pluginJson.suggestedPrompts) && pluginJson.suggestedPrompts.length >= 1);
 
@@ -322,7 +332,7 @@ test("1. Static v1.3 manifest, portable binary resolution, routing defaults, sec
   assert.equal(QUOTA_TTL_MS, 300_000, "QUOTA_TTL_MS must be 300000ms (5 minutes)");
   const quotaSrc = fs.readFileSync(path.join(PLUGIN_ROOT, "server", "quota.mjs"), "utf8");
   const runnersSrc = fs.readFileSync(path.join(PLUGIN_ROOT, "server", "runners.mjs"), "utf8");
-  assert.match(quotaSrc, /version:\s*"1\.3\.2"/, "quota.mjs clientInfo.version must be 1.3.2");
+  assert.match(quotaSrc, /version:\s*"1\.3\.3"/, "quota.mjs clientInfo.version must be 1.3.3");
   const uiHtml = fs.readFileSync(path.join(PLUGIN_ROOT, "sidecars", "colony-board", "index.html"), "utf8");
   assert.match(uiHtml, /<span class="q-name-text">Antigravity<\/span>/, "Antigravity quota card title must be concise");
   assert.match(uiHtml, /class="q-models-row"/, "Quota model breakdown must render wrapping pool rows");
@@ -1098,7 +1108,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     const initResp = await client.request("initialize", { protocolVersion: "2024-11-05" });
     assert.equal(initResp.jsonrpc, "2.0");
     assert.equal(initResp.result.serverInfo.name, "ant-colony");
-    assert.equal(initResp.result.serverInfo.version, "1.3.2");
+    assert.equal(initResp.result.serverInfo.version, "1.3.3");
     assert.equal(initResp.result.protocolVersion, "2024-11-05");
     assert.ok(initResp.result.capabilities.tools);
 
@@ -1126,7 +1136,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     // Verify startup P0-1 recovery marked pre-restart orphaned CLI ant & task as error
     const preStatus = await client.callTool("colony_status", { colonyId: "pre-restart", conversationId: "conv-pre" });
     assert.equal(preStatus.isError, false);
-    assert.equal(preStatus.data.serverVersion, "1.3.2");
+    assert.equal(preStatus.data.serverVersion, "1.3.3");
     assert.equal(preStatus.data.ants.find((a) => a.name === "stale-codex").state, "error");
     assert.equal(preStatus.data.tasks.find((t) => t.task_id === "task-stale-codex").status, "error");
 
@@ -1134,7 +1144,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     const modelsRes = await client.callTool("colony_models", {});
     assert.equal(modelsRes.isError, false);
     assert.equal(modelsRes.data.ok, true);
-    assert.equal(modelsRes.data.serverVersion, "1.3.2");
+    assert.equal(modelsRes.data.serverVersion, "1.3.3");
     assert.ok(modelsRes.data.codexConcurrency && typeof modelsRes.data.codexConcurrency.maxCodexConcurrency === "number");
     assert.equal(modelsRes.data.hardMaxCodexConcurrency, 4);
     assert.equal(modelsRes.data.roleRouting.architect.engine, "native");
@@ -1156,7 +1166,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
       maxCodexConcurrency: 99
     });
     assert.equal(initRound1.isError, false);
-    assert.equal(initRound1.data.serverVersion, "1.3.2");
+    assert.equal(initRound1.data.serverVersion, "1.3.3");
     assert.equal(initRound1.data.reusedColony, false);
     assert.equal(initRound1.data.configConfirmed, false, "New colony must start unconfirmed before role config gate");
     assert.equal(initRound1.data.roleConfig?.mode, "economy", "Default roleConfig mode should be economy");
@@ -1714,7 +1724,7 @@ test("5. Sidecar v1.3 (strict missingConversationId refusal, 3-engine engineSlot
     const healthJson = await healthRes.json();
     assert.equal(healthJson.ok, true);
     assert.equal(healthJson.mode, "standalone");
-    assert.equal(healthJson.version, "1.3.2");
+    assert.equal(healthJson.version, "1.3.3");
 
     // HTTP Security checks
     assert.equal((await fetch(`${baseUrl}/api/state`)).status, 405);
@@ -1780,7 +1790,7 @@ test("5. Sidecar v1.3 (strict missingConversationId refusal, 3-engine engineSlot
     assert.equal(standaloneAll.status, 200);
     assert.equal(standaloneAll.json.isolatedByConversation, false);
     assert.equal(standaloneAll.json.colonies.length, 2);
-    assert.equal(standaloneAll.json.pluginVersion, "1.3.2");
+    assert.equal(standaloneAll.json.pluginVersion, "1.3.3");
     assert.equal(standaloneAll.json.autoUpdateEnabled, false);
 
     // /api/auto-update persistence
@@ -1917,8 +1927,8 @@ test("7. Updater SemVer/GitHub check, merged LS GetUserStatus quota & missing-vs
 
   try {
     // 7a. Updater SemVer & release/manifest check
-    assert.equal(readLocalVersion(PLUGIN_ROOT), "1.3.2");
-    assert.equal(compareVersions("1.3.2", "1.3.1"), 1);
+    assert.equal(readLocalVersion(PLUGIN_ROOT), "1.3.3");
+    assert.equal(compareVersions("1.3.3", "1.3.2"), 1);
     assert.equal(compareVersions("v1.3.1", "1.3.1"), 0);
     assert.equal(parseVersion("1.3.1-beta.1")?.pre[0], "beta");
 
@@ -2113,6 +2123,409 @@ test("7. Updater SemVer/GitHub check, merged LS GetUserStatus quota & missing-vs
     else process.env.ANTIGRAVITY_LS_ADDRESS = prevLsAddr;
     if (prevCsrf === undefined) delete process.env.ANTIGRAVITY_CSRF_TOKEN;
     else process.env.ANTIGRAVITY_CSRF_TOKEN = prevCsrf;
+    cleanupTempDir(tmpDir);
+  }
+});
+
+test("8. Dark-theme dropdown & Day/Night/Auto switcher, Role Identity cold-vs-warm cache, Store indexes, CLI cache & MCP context hygiene", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ant-colony-v13-reg-"));
+  const dbPath = path.join(tmpDir, "reg.db");
+  const { codexDir, dshDir } = createMockCliInstallDirs(tmpDir);
+  const prevCodexInstall = process.env.CODEX_INSTALL_DIR;
+  const prevDshInstall = process.env.DSH_INSTALL_DIR;
+
+  try {
+    // 8a. Dark-theme model config dropdown fix + Day/Night/Auto adaptive theme switcher in index.html
+    const html = fs.readFileSync(SIDECAR_HTML_PATH, "utf8");
+    assert.match(html, /--ac-surface-1:/, "index.html must define --ac-surface-1 token (fixes transparent dark select)");
+    assert.match(html, /--ac-surface-2:/, "index.html must define --ac-surface-2 token");
+    assert.match(html, /--ac-elevated:/, "index.html must define --ac-elevated token for opaque dropdown panels");
+    assert.match(html, /:root\[data-theme="dark"\]/, "index.html must define dark theme surface overrides");
+    assert.match(html, /:root\[data-theme-mode="light"\]/, "index.html must allow explicit Light mode to override dark host vars");
+    assert.match(html, /:root\[data-theme-mode="dark"\]/, "index.html must allow explicit Dark mode to override light host vars");
+    assert.match(html, /select,\s*input,\s*textarea\s*\{\s*color-scheme:\s*var\(--ac-scheme\);/, "Native controls must bind color-scheme");
+    assert.match(html, /select option,\s*select optgroup\s*\{[\s\S]*?background-color:\s*var\(--ac-elevated\)/, "Native options must set opaque dark-safe bg");
+    assert.match(html, /id="themeSwitcher"/, "index.html header must render Day/Night/Auto theme switcher");
+    assert.match(html, /data-theme-set="auto"/, "themeSwitcher must include Auto button");
+    assert.match(html, /data-theme-set="light"/, "themeSwitcher must include Light button");
+    assert.match(html, /data-theme-set="dark"/, "themeSwitcher must include Dark button");
+    assert.match(html, /THEME_STORAGE_KEY\s*=\s*"ant-colony-theme-mode"/, "Theme switcher must persist in localStorage");
+    assert.match(html, /id="cfgDropdownPortal"[^>]*role="listbox"/, "Model config dropdown must render via portaled ARIA listbox");
+    assert.match(html, /cfg-dd-trigger/, "Model config must expose custom combobox triggers");
+    assert.match(html, /lastConfigSig/, "renderConfig must memoize DOM signature to prevent 2.5s poll clobbering");
+    assert.match(html, /ui\.cfgOpenStage/, "renderConfig must protect an open model config dropdown across polls");
+    assert.match(html, /--col:\s*1200px;/, "Unified single-column width --col must be 1200px for crisp alignment across IDE panes");
+    assert.match(
+      html,
+      /html\[data-theme-mode="dark"\][\s\S]*?background:\s*var\(--ac-bg\)\s*!important/,
+      "Explicit dark/light mode must override host-injected html/body canvas background with !important"
+    );
+    assert.match(html, /function\s+applyCanvasThemeOverride\(/, "index.html must enforce html/body inline canvas background override via applyCanvasThemeOverride");
+    assert.match(html, /themeObserver\?\.takeRecords\(\)/, "applyCanvasThemeOverride must flush MutationObserver records to prevent loops");
+
+    // 8b. Role Identity Constraints: compact cold contract vs zero-bloat warm-cache resumption
+    const expectedProfiles = [
+      "prompt-refiner",
+      "architect",
+      "coder-sol",
+      "coder-neon",
+      "deep-solver",
+      "vision-ui",
+      "verifier",
+      "light-task",
+      "default"
+    ];
+    for (const key of expectedProfiles) {
+      const p = ROLE_IDENTITY_PROFILES[key];
+      assert.ok(p && p.persona && p.scope && p.qualityBar && p.outputContract, `Missing profile fields for '${key}'`);
+    }
+    assert.equal(resolveRoleIdentityProfile("coder-codex").id, "coder-sol");
+    assert.equal(resolveRoleIdentityProfile("verifier-native").id, "verifier");
+    assert.equal(resolveRoleIdentityProfile("frontend-tweaker").id, "vision-ui");
+    assert.equal(resolveRoleIdentityProfile("custom-quant-researcher").id, "default");
+    assert.equal(resolveRoleIdentityProfile("build-master").id, "default");
+    assert.equal(resolveRoleIdentityProfile("console-operator").id, "default");
+
+    const coldContract = buildRoleIdentityConstraint({
+      role: "coder-sol",
+      name: "worker-1",
+      sandbox: "workspace-write",
+      channel: "code",
+      taskTitle: "实现缓存优化",
+      isWarmResume: false
+    });
+    assert.match(coldContract, /^【角色身份契约（代号 @worker-1 \| 角色 coder-sol \| 频道 #code \| 目标「实现缓存优化」）】/);
+    assert.equal(coldContract.split("\n").length, 5, "Cold role contract must be compact 5 lines");
+    assert.match(coldContract, /workspace-write/);
+
+    const customCold = buildRoleIdentityConstraint({ role: "data-pipeline", isWarmResume: false });
+    assert.match(customCold, /自定义角色：data-pipeline/);
+
+    // Warm resume with unchanged sandbox & role => empty string (0 extra tokens, preserves Prompt Cache)
+    assert.equal(
+      buildRoleIdentityConstraint({
+        role: "coder-sol",
+        name: "worker-1",
+        sandbox: "workspace-write",
+        isWarmResume: true,
+        previousSandbox: "workspace-write",
+        previousRole: "coder-sol"
+      }),
+      ""
+    );
+
+    // Warm resume with sandbox upgrade => 1-line delta only
+    const warmDelta = buildRoleIdentityConstraint({
+      role: "coder-sol",
+      name: "worker-1",
+      sandbox: "workspace-write",
+      isWarmResume: true,
+      previousSandbox: "read-only",
+      previousRole: "coder-sol"
+    });
+    assert.match(warmDelta, /^【增量状态更新（延续既有角色约束与热缓存）】/);
+    assert.equal(warmDelta.split("\n").length, 1);
+    assert.match(warmDelta, /read-only → 已升权为 workspace-write/);
+
+    // composeIsolatedPrompt cold vs warm + idempotency + opt-out
+    const coldPrompt = composeIsolatedPrompt("实现功能 X", [], {
+      role: "coder-sol",
+      name: "c1",
+      sandbox: "workspace-write",
+      isWarmResume: false
+    });
+    assert.match(coldPrompt, /^【角色身份契约/);
+    assert.match(coldPrompt, /实现功能 X$/);
+
+    const optOutPrompt = composeIsolatedPrompt("实现功能 X", [], {
+      role: "coder-sol",
+      name: "c1",
+      sandbox: "workspace-write",
+      roleIdentity: false
+    });
+    assert.equal(optOutPrompt, "实现功能 X");
+
+    const idempotentPrompt = composeIsolatedPrompt(coldPrompt, [], {
+      role: "coder-sol",
+      name: "c1",
+      sandbox: "workspace-write"
+    });
+    assert.equal(idempotentPrompt.match(/【角色身份契约/g)?.length, 1, "composeIsolatedPrompt must not duplicate existing role contract");
+
+    const warmUnchangedPrompt = composeIsolatedPrompt("继续补测", [], {
+      role: "coder-sol",
+      name: "c1",
+      sandbox: "workspace-write",
+      isWarmResume: true,
+      previousSandbox: "workspace-write",
+      previousRole: "coder-sol"
+    });
+    assert.equal(warmUnchangedPrompt, "继续补测", "Warm resume without changes must send zero boilerplate");
+
+    const warmUpgradedPrompt = composeIsolatedPrompt("原地修复 bug", [], {
+      role: "coder-sol",
+      name: "c1",
+      sandbox: "workspace-write",
+      isWarmResume: true,
+      previousSandbox: "read-only",
+      previousRole: "coder-sol"
+    });
+    assert.match(warmUpgradedPrompt, /^【增量状态更新/);
+    assert.doesNotMatch(warmUpgradedPrompt, /【角色身份契约/);
+
+    // 8c. SQLite PRAGMAs + 5 new hot-path indexes, CLI status caching, and bounded stream buffer
+    const store = new ColonyStore(dbPath);
+    try {
+      const jm = String(store.db.prepare("PRAGMA journal_mode").get()?.journal_mode || "").toLowerCase();
+      const syncMode = Number(store.db.prepare("PRAGMA synchronous").get()?.synchronous);
+      const tempStore = Number(store.db.prepare("PRAGMA temp_store").get()?.temp_store);
+      const cacheSize = Number(store.db.prepare("PRAGMA cache_size").get()?.cache_size);
+      assert.equal(jm, "wal");
+      assert.equal(syncMode, 1, "PRAGMA synchronous must be NORMAL (1)");
+      assert.equal(tempStore, 2, "PRAGMA temp_store must be MEMORY (2)");
+      assert.ok(cacheSize <= -16000, `PRAGMA cache_size must be <= -16000, got ${cacheSize}`);
+
+      const allIndexes = store.db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'index'")
+        .all()
+        .map((r) => r.name);
+      for (const idxName of [
+        "idx_messages_colony_channel_seq",
+        "idx_ants_engine_state",
+        "idx_ants_colony_engine",
+        "idx_tasks_colony_assignee_updated",
+        "idx_colonies_updated_at"
+      ]) {
+        assert.ok(allIndexes.includes(idxName), `Missing hot-path SQLite index: ${idxName}`);
+      }
+    } finally {
+      store.close();
+    }
+
+    // CLI status short-TTL cache (hit, force refresh)
+    assert.equal(CLI_STATUS_CACHE_TTL_MS, 15_000);
+    const cacheTestCodexDir = path.join(tmpDir, "cache-codex");
+    const cacheCodexJs = path.join(cacheTestCodexDir, "bin", "codex.js");
+    const counterFile = path.join(tmpDir, "version-hits.txt");
+    fs.mkdirSync(path.dirname(cacheCodexJs), { recursive: true });
+    fs.writeFileSync(
+      cacheCodexJs,
+      `#!/usr/bin/env node\nconst fs=require("node:fs");\nfs.appendFileSync(${JSON.stringify(counterFile)}, "1");\nconsole.log("codex-mock 1.0.0");\n`,
+      "utf8"
+    );
+    process.env.CODEX_INSTALL_DIR = cacheTestCodexDir;
+    clearCliStatusCache();
+    const s1 = detectCliStatus("codex", { checkHealth: true });
+    const s2 = detectCliStatus("codex", { checkHealth: true });
+    assert.equal(s1.usable, true);
+    assert.equal(s2.usable, true);
+    assert.equal(fs.readFileSync(counterFile, "utf8").length, 1, "Second detectCliStatus within TTL must hit cache without re-spawning --version");
+    const s3 = detectCliStatus("codex", { checkHealth: true, force: true });
+    assert.equal(s3.usable, true);
+    assert.equal(fs.readFileSync(counterFile, "utf8").length, 2, "detectCliStatus(force:true) must bypass cache");
+
+    // Bounded stream buffer caps huge stdout while preserving head + tail
+    const boundedStream = await spawnCliWithStdin(
+      process.execPath,
+      [
+        "-e",
+        "process.stdout.write('HEAD_MARKER_123\\n'); for (let i=0;i<200;i++) process.stdout.write('X'.repeat(500)+'\\n'); process.stdout.write('TAIL_MARKER_999\\n');"
+      ],
+      { cwd: tmpDir, stdinText: "", timeoutMs: 5000, maxStdoutChars: 32 * 1024 }
+    );
+    assert.equal(boundedStream.code, 0);
+    assert.ok(boundedStream.stdout.length <= 32 * 1024 + 64, `Bounded stdout exceeded cap: ${boundedStream.stdout.length}`);
+    assert.match(boundedStream.stdout, /HEAD_MARKER_123/, "Bounded buffer must preserve head marker");
+    assert.match(boundedStream.stdout, /TAIL_MARKER_999/, "Bounded buffer must preserve tail marker");
+
+    // 8d. Live MCP E2E: roleConstraint / cold vs warm prompt delivery + MCP context hygiene
+    const mcpDbPath = path.join(tmpDir, "mcp-hygiene.db");
+    const client = new McpTestClient(mcpDbPath, {
+      CODEX_INSTALL_DIR: codexDir,
+      DSH_INSTALL_DIR: dshDir
+    });
+    try {
+      await client.request("initialize", { protocolVersion: "2024-11-05" });
+
+      // Compact JSON serialization (no pretty-print indentation bloat)
+      const initRaw = await client.request("tools/call", {
+        name: "colony_init",
+        arguments: { conversationId: "conv-hygiene-1", title: "Context Hygiene Test", cwd: tmpDir }
+      });
+      const initRawText = initRaw.result.content[0].text;
+      assert.doesNotMatch(initRawText, /^\{\n  "/, "MCP tool responses must use compact JSON serialization");
+      const initData = JSON.parse(initRawText);
+      assert.equal(initData.colony.role_config_json, undefined, "formatColonyForMcp must strip duplicated role_config_json");
+      assert.ok(Array.isArray(initData.modelCatalog), "Unconfirmed colony_init must still provide modelCatalog");
+
+      // Confirm config, then re-init same conversation => redundant static catalog omitted
+      const cfg = await client.callTool("colony_configure", {
+        conversationId: "conv-hygiene-1",
+        mode: "economy",
+        applyPreset: true,
+        confirm: true
+      });
+      assert.equal(cfg.isError, false);
+      assert.equal(cfg.data.modelCatalog, undefined, "colony_configure must omit redundant static modelCatalog");
+
+      const reInit = await client.callTool("colony_init", {
+        conversationId: "conv-hygiene-1",
+        title: "Round 2 Confirmed",
+        cwd: tmpDir
+      });
+      assert.equal(reInit.data.reusedColony, true);
+      assert.equal(reInit.data.configConfirmed, true);
+      assert.equal(reInit.data.modelCatalog, undefined, "Confirmed colony_init must omit redundant modelCatalog");
+      assert.equal(reInit.data.configStages, undefined, "Confirmed colony_init must omit redundant configStages");
+
+      // Native spawn returns compact roleConstraint (and respects roleIdentity: false)
+      const nativeSpawn = await client.callTool("colony_spawn", {
+        conversationId: "conv-hygiene-1",
+        name: "native-dev",
+        role: "coder-neon",
+        engine: "native",
+        model: "gemini-4-neon-high",
+        sandbox: "workspace-write",
+        taskTitle: "测试原生角色契约",
+        brief: "实现模块 A"
+      });
+      assert.equal(nativeSpawn.isError, false);
+      assert.match(nativeSpawn.data.roleConstraint || "", /^【角色身份契约/);
+
+      const nativeOptOut = await client.callTool("colony_spawn", {
+        conversationId: "conv-hygiene-1",
+        name: "native-raw",
+        role: "coder-neon",
+        engine: "native",
+        model: "gemini-4-neon-high",
+        roleIdentity: false,
+        taskTitle: "测试关闭角色契约",
+        brief: "原始指令"
+      });
+      assert.equal(nativeOptOut.isError, false);
+      assert.equal(nativeOptOut.data.roleConstraint, undefined);
+
+      // Mark native-dev done with sessionId, then send sandbox change => promptCachePreserved + roleDelta
+      await client.callTool("colony_post", {
+        conversationId: "conv-hygiene-1",
+        sender: "native-dev",
+        channel: "code",
+        kind: "done",
+        content: "Done round 1",
+        markAntState: "done",
+        sessionId: "native-sess-1"
+      });
+      const nativeWarm = await client.callTool("colony_send", {
+        conversationId: "conv-hygiene-1",
+        to: "native-dev",
+        sandbox: "read-only",
+        message: "Now review only"
+      });
+      assert.equal(nativeWarm.isError, false);
+      assert.equal(nativeWarm.data.promptCachePreserved, true);
+      assert.match(nativeWarm.data.roleDelta || "", /^【增量状态更新/);
+      assert.equal(nativeWarm.data.roleConstraint, undefined);
+
+      // Codex cold spawn injects Role Identity Contract into Turn 1 prompt
+      const codexCold = await client.callTool("colony_spawn", {
+        conversationId: "conv-hygiene-1",
+        name: "codex-cache-ant",
+        role: "coder-sol",
+        engine: "codex",
+        model: "gpt-6.2-sol",
+        sandbox: "read-only",
+        taskTitle: "验证冷派角色契约",
+        brief: "Audit auth flow MOCK_SESSION=thr-cache-1 MOCK_SLEEP_MS=15",
+        wait: true
+      });
+      assert.equal(codexCold.isError, false);
+      const coldPayload = JSON.parse(codexCold.data.content);
+      assert.match(coldPayload.promptPreview, /^【角色身份契约/, "Turn 1 Codex prompt must begin with Role Identity Contract");
+
+      // Codex warm send (unchanged sandbox) preserves Prompt Cache with ZERO role boilerplate
+      const codexWarmSame = await client.callTool("colony_send", {
+        conversationId: "conv-hygiene-1",
+        to: "codex-cache-ant",
+        message: "FOLLOWUP_ONLY_CHECK MOCK_SESSION=thr-cache-1 MOCK_SLEEP_MS=15",
+        wait: true
+      });
+      assert.equal(codexWarmSame.isError, false);
+      assert.equal(codexWarmSame.data.promptCachePreserved, true);
+      assert.equal(codexWarmSame.data.resumedSession, true);
+      const warmSamePayload = JSON.parse(codexWarmSame.data.content);
+      assert.match(warmSamePayload.promptPreview, /^FOLLOWUP_ONLY_CHECK/, "Unchanged warm resume must NOT re-inject role boilerplate");
+
+      // Codex warm send (sandbox upgrade read-only -> workspace-write) injects 1-line delta only
+      const codexWarmUpgrade = await client.callTool("colony_send", {
+        conversationId: "conv-hygiene-1",
+        to: "codex-cache-ant",
+        sandbox: "workspace-write",
+        message: "APPLY_FIX_NOW MOCK_SESSION=thr-cache-1 MOCK_SLEEP_MS=15",
+        wait: true
+      });
+      assert.equal(codexWarmUpgrade.isError, false);
+      assert.equal(codexWarmUpgrade.data.promptCachePreserved, true);
+      const warmUpgradePayload = JSON.parse(codexWarmUpgrade.data.content);
+      assert.match(warmUpgradePayload.promptPreview, /^【增量状态更新/, "Sandbox upgrade on warm resume must prepend 1-line delta");
+      assert.doesNotMatch(warmUpgradePayload.promptPreview, /【角色身份契约/, "Warm resume must NOT re-inject full 5-line role contract");
+
+      // Bounded board feed (>2400 chars) vs full explicit seqs fetch + compact colony_wait
+      const hugeBody = "BIG_REPORT_" + "Z".repeat(3200);
+      const bigPost = await client.callTool("colony_post", {
+        conversationId: "conv-hygiene-1",
+        sender: "coordinator",
+        channel: "code",
+        kind: "post",
+        content: hugeBody
+      });
+      assert.equal(bigPost.isError, false);
+      const bigSeq = bigPost.data.seq;
+
+      const boardFeed = await client.callTool("colony_board", {
+        conversationId: "conv-hygiene-1",
+        since: bigSeq - 1
+      });
+      const feedMsg = boardFeed.data.messages.find((m) => m.seq === bigSeq);
+      assert.equal(feedMsg.truncated, true, "colony_board feed mode must truncate oversized message >2400 chars");
+      assert.equal(feedMsg.fullLength, hugeBody.length);
+      assert.match(feedMsg.content, /colony_board\(seqs:\[/);
+
+      const boardFull = await client.callTool("colony_board", {
+        conversationId: "conv-hygiene-1",
+        seqs: [bigSeq]
+      });
+      assert.equal(boardFull.data.messages[0].content, hugeBody, "colony_board(seqs:[n]) must return full untruncated content");
+      assert.equal(boardFull.data.messages[0].truncated, undefined);
+
+      const waitCompact = await client.callTool("colony_wait", {
+        conversationId: "conv-hygiene-1",
+        since: bigSeq - 1,
+        compact: true,
+        timeoutSec: 5
+      });
+      const waitCompactMsg = waitCompact.data.newMessages.find((m) => m.seq === bigSeq);
+      assert.ok(waitCompactMsg && waitCompactMsg.summary, "colony_wait(compact:true) must preserve summary");
+      assert.equal(waitCompactMsg.content, undefined, "colony_wait(compact:true) must omit full content");
+
+      const waitBounded = await client.callTool("colony_wait", {
+        conversationId: "conv-hygiene-1",
+        since: bigSeq - 1,
+        timeoutSec: 5
+      });
+      const waitBoundedMsg = waitBounded.data.newMessages.find((m) => m.seq === bigSeq);
+      assert.equal(waitBoundedMsg.truncated, true, "colony_wait default mode must bound oversized messages >1600 chars");
+      assert.equal(waitBoundedMsg.fullLength, hugeBody.length);
+
+      assert.equal(Buffer.byteLength(client.stderrText, "utf8"), 0, `Unexpected MCP stderr: ${client.stderrText}`);
+    } finally {
+      await client.close();
+    }
+  } finally {
+    clearCliStatusCache();
+    if (prevCodexInstall === undefined) delete process.env.CODEX_INSTALL_DIR;
+    else process.env.CODEX_INSTALL_DIR = prevCodexInstall;
+    if (prevDshInstall === undefined) delete process.env.DSH_INSTALL_DIR;
+    else process.env.DSH_INSTALL_DIR = prevDshInstall;
     cleanupTempDir(tmpDir);
   }
 });
