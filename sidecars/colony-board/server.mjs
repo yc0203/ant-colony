@@ -142,7 +142,7 @@ function getCachedPluginVersion() {
   } catch {
     // fall through to readLocalVersion
   }
-  _cachedPluginVersion = readLocalVersion(PLUGIN_ROOT) || "1.3.3";
+  _cachedPluginVersion = readLocalVersion(PLUGIN_ROOT) || "1.3.4";
   return _cachedPluginVersion;
 }
 

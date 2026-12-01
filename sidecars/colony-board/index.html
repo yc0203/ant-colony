@@ -1624,60 +1624,209 @@
       padding: 11px 14px 12px;
     }
 
-    /* Welcoming Swarm-Grade Isolated Empty State */
-    .empty-hero {
+    /* Welcoming Swarm-Grade Standby Landing Screen (Shown whenever no colony is active) */
+    body.is-standby .header {
+      padding-bottom: 10px;
+    }
+    body.is-standby .tabs,
+    body.is-standby #colonySelectWrap,
+    body.is-standby #autoRefreshBtn,
+    body.is-standby .tab-body,
+    body.is-standby .footer-meta {
+      display: none !important;
+    }
+    body:not(.is-standby) .standby-screen {
+      display: none !important;
+    }
+
+    .standby-screen {
       width: 100%;
-      padding: 36px 22px 30px;
+      max-width: 540px;
+      margin: 12px auto 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      animation: ac-fade 0.16s ease-out;
+    }
+    .standby-hero {
+      width: 100%;
+      padding: 24px 18px 20px;
       text-align: center;
       border-radius: var(--r-xl);
       background: var(--ac-card);
       border: 1px solid var(--ac-card-border);
       box-shadow: var(--ac-shadow-sm);
-      margin-bottom: 10px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
     }
     .empty-hero-emblem {
-      width: 54px;
-      height: 54px;
-      border-radius: 16px;
+      width: 52px;
+      height: 52px;
+      border-radius: 15px;
       display: grid;
       place-items: center;
-      background: color-mix(in srgb, var(--eng-queen) 11%, var(--ac-field));
-      border: 1px solid color-mix(in srgb, var(--eng-queen) 28%, var(--ac-card-border));
+      background: color-mix(in srgb, var(--eng-queen) 12%, var(--ac-field));
+      border: 1px solid color-mix(in srgb, var(--eng-queen) 32%, var(--ac-card-border));
+      box-shadow: var(--ac-shadow-sm);
     }
     .empty-hero-title {
       margin: 2px 0 0;
-      font-size: 15px;
-      font-weight: 600;
+      font-size: 16px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
       color: var(--ac-fg);
     }
     .empty-hero-sub {
       margin: 0;
-      max-width: 440px;
+      max-width: 420px;
       font-size: var(--text-xs);
-      line-height: 1.65;
+      line-height: 1.6;
       color: var(--ac-fg-muted);
     }
-    .empty-hero-sub code {
+    .empty-hero-sub code,
+    .standby-item-body code {
       padding: 1px 6px;
       border-radius: var(--r-sm);
-      background: color-mix(in srgb, var(--ac-primary) 12%, var(--ac-fill));
+      background: color-mix(in srgb, var(--ac-primary) 13%, var(--ac-fill));
       color: var(--ac-primary);
       font-weight: 600;
     }
-    .empty-hero-pill {
+    .standby-cmd-row {
       margin-top: 4px;
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      height: 24px;
-      padding: 0 10px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .standby-cmd-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 28px;
+      padding: 0 11px;
       border-radius: 999px;
-      background: var(--ac-fill);
+      border: 1px solid color-mix(in srgb, var(--ac-primary) 38%, var(--ac-card-border));
+      background: color-mix(in srgb, var(--ac-primary) 10%, var(--ac-card));
+      color: var(--ac-primary);
+      font-family: var(--ac-mono);
+      font-size: var(--text-xs);
+      font-weight: 600;
+      transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+    }
+    .standby-cmd-btn:hover {
+      background: color-mix(in srgb, var(--ac-primary) 16%, var(--ac-card));
+      border-color: color-mix(in srgb, var(--ac-primary) 58%, var(--ac-card-border));
+    }
+    .standby-cmd-btn:active {
+      transform: translateY(1px);
+    }
+    .standby-cmd-copy {
+      font-family: var(--ac-font);
+      font-size: 11px;
+      font-weight: 500;
+      opacity: 0.85;
+    }
+    .standby-guide {
+      width: 100%;
+      background: var(--ac-card);
+      border: 1px solid var(--ac-card-border);
+      border-radius: var(--r-xl);
+      box-shadow: var(--ac-shadow-sm);
+      overflow: hidden;
+    }
+    .standby-item {
+      display: grid;
+      grid-template-columns: 26px minmax(0, 1fr);
+      gap: 10px;
+      align-items: start;
+      padding: 12px 14px;
+      border-top: 1px solid var(--ac-line);
+    }
+    .standby-item:first-child {
+      border-top: 0;
+    }
+    .standby-item-ico {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      font-size: 13px;
+      line-height: 1;
+      background: var(--ac-surface-2);
       border: 1px solid var(--ac-line);
+      flex: none;
+    }
+    .standby-item-ico.use {
+      background: color-mix(in srgb, var(--ac-primary) 12%, var(--ac-card));
+      border-color: color-mix(in srgb, var(--ac-primary) 28%, transparent);
+    }
+    .standby-item-ico.cfg {
+      background: color-mix(in srgb, var(--eng-queen) 13%, var(--ac-card));
+      border-color: color-mix(in srgb, var(--eng-queen) 30%, transparent);
+    }
+    .standby-item-ico.fx {
+      background: color-mix(in srgb, var(--ac-ok) 12%, var(--ac-card));
+      border-color: color-mix(in srgb, var(--ac-ok) 28%, transparent);
+    }
+    .standby-item-title {
+      margin: 0 0 3px;
+      font-size: var(--text-xs);
+      font-weight: 650;
+      color: var(--ac-fg);
+      line-height: 1.35;
+    }
+    .standby-item-body {
+      margin: 0;
+      font-size: var(--text-xs);
+      line-height: 1.55;
+      color: var(--ac-fg-muted);
+    }
+    .standby-fx-list {
+      list-style: none;
+      margin: 3px 0 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: var(--text-xs);
+      line-height: 1.5;
+      color: var(--ac-fg-muted);
+    }
+    .standby-fx-list li {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+    }
+    .standby-fx-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      flex: none;
+      transform: translateY(-1px);
+      background: var(--ac-ok);
+    }
+    .standby-fx-list b {
+      color: var(--ac-fg-2);
+      font-weight: 600;
+    }
+    .standby-status-wrap {
+      display: flex;
+      justify-content: center;
+      padding-top: 2px;
+    }
+    .empty-hero-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 24px;
+      padding: 0 11px;
+      border-radius: 999px;
+      background: var(--ac-card);
+      border: 1px solid var(--ac-line-strong);
       font-size: 11px;
       color: var(--ac-fg-muted);
     }
@@ -1687,6 +1836,10 @@
       border-radius: 50%;
       background: var(--ac-ok);
       animation: ac-ping 2.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+    .empty-hero-pill.is-waiting .eh-dot {
+      background: var(--ac-warn);
+      animation: none;
     }
 
     /* Total Tasks Progress Card */
@@ -3979,6 +4132,9 @@
       .cfg-gate-banner { padding: 10px 11px; }
       .cfg-options-row { padding: 7px 9px; gap: 6px 10px; }
       .q-sub-windows { grid-template-columns: 1fr; }
+      .standby-screen { margin-top: 6px; }
+      .standby-hero { padding: 18px 13px 16px; }
+      .standby-item { padding: 10px 11px; gap: 8px; }
     }
 
     @media (max-width: 350px) {
@@ -3996,7 +4152,7 @@
     }
   </style>
 </head>
-<body>
+<body class="is-standby">
   <!-- Sticky Top Header -->
   <header id="appHeader" class="header">
     <div class="header-row">
@@ -4018,7 +4174,7 @@
           <h1 class="brand-title">Ant Colony</h1>
         </span>
         <div class="version-controls">
-          <span id="pluginVersionTag" class="hdr-chip version-chip" title="当前 Ant Colony 插件版本">v1.3.3</span>
+          <span id="pluginVersionTag" class="hdr-chip version-chip" title="当前 Ant Colony 插件版本">v1.3.4</span>
           <button id="checkUpdateBtn" class="hdr-chip" type="button" title="检查 GitHub 最新版本">
             <span id="updateDot" class="upd-dot hidden" aria-hidden="true"></span>
             <span id="checkUpdateLabel">检查更新</span>
@@ -4100,6 +4256,9 @@
   <div id="errorBanner" class="error-banner hidden" role="alert"></div>
 
   <main class="main">
+    <!-- Standby Landing Screen (Visible only when no Ant Colony is active in this conversation) -->
+    <section id="standbyScreen" class="standby-screen" aria-live="polite"></section>
+
     <!-- Tab 1: Overview -->
     <section id="tab-overview" class="tab-body active" role="tabpanel"></section>
 
@@ -4312,6 +4471,7 @@
         lastChannelBarSig: "",
         lastConfigSig: "",
         lastVersionUiSig: "",
+        lastStandbySig: "",
         themeMode: "auto",
         cfgOpenStage: null,
         cfgFocusIdx: -1,
@@ -4358,7 +4518,7 @@
         nestReplayTimer: null,
         nestReplaySpeed: 1,
         nestExpandAll: false,
-        pluginVersion: "1.3.3",
+        pluginVersion: "1.3.4",
         autoUpdateEnabled: false,
         autoUpdateToggling: false,
         updateChecking: false,
@@ -4389,6 +4549,7 @@
         runUpdateBtn: $("runUpdateBtn"),
         dismissUpdateBtn: $("dismissUpdateBtn"),
         errorBanner: $("errorBanner"),
+        standbyScreen: $("standbyScreen"),
         tabOverview: $("tab-overview"),
         tabNest: $("tab-nest"),
         tabBoard: $("tab-board"),
@@ -5485,36 +5646,101 @@
         </section>`;
       }
 
-      function renderIsolatedEmptyHero(state) {
-        if (state.missingConversationId) {
-          return `<section class="empty-hero">
+      function renderStandbyScreen(state, force = false) {
+        if (!el.standbyScreen) return;
+        const missingConv = Boolean(state?.missingConversationId);
+        const isolated = Boolean(state?.isolatedByConversation);
+        const convId = String(state?.conversationId || "");
+        const sig = `${state ? "1" : "0"}|${missingConv ? "M" : "B"}|${isolated ? "I" : "G"}|${convId}`;
+        if (!force && sig === ui.lastStandbySig) return;
+        ui.lastStandbySig = sig;
+
+        const shortConv = convId ? convId.slice(0, 8) : "";
+        const subHtml = !state
+          ? `输入 <code>/ant-colony</code> 开启当前对话的多模型蚁群协作`
+          : missingConv
+            ? `请先打开一个对话窗口，再在对话中输入 <code>/ant-colony</code> 开启蚁群`
+            : `当前对话尚未开启蚁群 · 在对话框输入 <code>/ant-colony</code> 即可自动唤醒`;
+
+        const configTipHtml = missingConv
+          ? `当前未关联对话，暂不可保存配置。打开对话并输入 <code>/ant-colony</code> 后，将解锁 <b>模型配置</b>，支持一键切换 <b>🚀 性能优先 / 💰 节省优先</b> 与各角色微调。`
+          : `触发 <code>/ant-colony</code> 后将解锁 <b>模型配置</b> 面板，可按当前三家实时额度一键确认 <b>🚀 性能优先 / 💰 节省优先</b> 或自定义各环节模型。`;
+
+        const statusClass = missingConv ? "empty-hero-pill is-waiting" : "empty-hero-pill";
+        const statusText = !state
+          ? "正在连接本地蚁群服务…"
+          : missingConv
+            ? "等待打开对话窗口 · 开启蚁群后自动进入主看板"
+            : isolated
+              ? `当前对话隔离就绪${shortConv ? ` · #${shortConv}` : ""} · 等待 /ant-colony 启动`
+              : "等待启动蚁群 · 开启后自动进入主看板";
+
+        el.standbyScreen.innerHTML = `
+          <div class="standby-hero">
             <div class="empty-hero-emblem" aria-hidden="true">
               ${antSvgHtml({ name: "coordinator", engine: "queen", state: "idle", width: 38, height: 30 })}
             </div>
-            <h2 class="empty-hero-title">等待宿主绑定当前对话</h2>
-            <p class="empty-hero-sub">
-              Sidecar 已启用严格对话隔离模式，正在等待宿主注入当前对话标识（<code>conversationId</code>），绝不会回退或混入历史对话的蚁群记录。
-            </p>
-            <span class="empty-hero-pill">
-              <span class="eh-dot" aria-hidden="true"></span>
-              <span>安全隔离 · 等待对话上下文注入…</span>
-            </span>
-          </section>`;
-        }
-        const shortConv = state.conversationId ? state.conversationId.slice(0, 8) : "";
-        return `<section class="empty-hero">
-          <div class="empty-hero-emblem" aria-hidden="true">
-            ${antSvgHtml({ name: "coordinator", engine: "queen", state: "idle", width: 38, height: 30 })}
+            <h2 class="empty-hero-title">Ant Colony · 多模型蚁群</h2>
+            <p class="empty-hero-sub">${subHtml}</p>
+            <div class="standby-cmd-row">
+              <button type="button" class="standby-cmd-btn" data-copy-cmd="/ant-colony " title="点击复制启动命令">
+                <span>/ant-colony</span>
+                <span class="standby-cmd-copy" data-copy-label>复制指令</span>
+              </button>
+            </div>
           </div>
-          <h2 class="empty-hero-title">当前对话尚未启动蚁群</h2>
-          <p class="empty-hero-sub">
-            当前对话尚未启动蚁群 · 输入 <code>/ant-colony</code> 开启全新独立蚁群会话 · 与历史对话完全隔离
-          </p>
-          <span class="empty-hero-pill">
-            <span class="eh-dot" aria-hidden="true"></span>
-            <span>对话隔离监听中${shortConv ? ` · #${esc(shortConv)}` : ""}</span>
-          </span>
-        </section>`;
+
+          <div class="standby-guide">
+            <div class="standby-item">
+              <span class="standby-item-ico use" aria-hidden="true">▶</span>
+              <div>
+                <h3 class="standby-item-title">使用方法</h3>
+                <p class="standby-item-body">在对话框输入 <code>/ant-colony</code> + 你的任务描述；开启后本面板自动切换为总览、蚁巢与公告板主视图。</p>
+              </div>
+            </div>
+
+            <div class="standby-item">
+              <span class="standby-item-ico cfg" aria-hidden="true">⚙</span>
+              <div>
+                <h3 class="standby-item-title">配置提醒</h3>
+                <p class="standby-item-body">${configTipHtml}</p>
+              </div>
+            </div>
+
+            <div class="standby-item">
+              <span class="standby-item-ico fx" aria-hidden="true">✦</span>
+              <div>
+                <h3 class="standby-item-title">协作效果</h3>
+                <ul class="standby-fx-list">
+                  <li><i class="standby-fx-dot" aria-hidden="true"></i><span><b>三引擎分工</b>：DeepSeek 润色需求，Gemini / Claude / Codex 并行编码与交叉核验</span></li>
+                  <li><i class="standby-fx-dot" aria-hidden="true"></i><span><b>省额防爆</b>：周额度 &lt;5% 或 5h &lt;15% 自动切健康池，休眠工蚁热缓存复用</span></li>
+                  <li><i class="standby-fx-dot" aria-hidden="true"></i><span><b>独立可视</b>：1 对话 = 1 独立蚁群，实时呈现六边形蚁巢交接与时间轴回放</span></li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <div class="standby-status-wrap">
+            <span class="${statusClass}">
+              <span class="eh-dot" aria-hidden="true"></span>
+              <span>${esc(statusText)}</span>
+            </span>
+          </div>
+        `;
+      }
+
+      function syncStandbyMode(state) {
+        const isStandby = !state || !state.colony;
+        const wasStandby = document.body.classList.contains("is-standby");
+        document.body.classList.toggle("is-standby", isStandby);
+        if (isStandby) {
+          if (ui.cfgOpenStage) closeConfigDropdown();
+          if (ui.nestReplayPlaying) stopNestReplay();
+          renderStandbyScreen(state, !wasStandby);
+        } else if (wasStandby) {
+          ui.lastStandbySig = "";
+        }
+        return { isStandby, unlocked: wasStandby && !isStandby };
       }
 
       function renderOverview(state, force = false) {
@@ -5548,17 +5774,7 @@
         const tasks = state.tasks || [];
 
         if (!col) {
-          if (state.isolatedByConversation) {
-            el.tabOverview.innerHTML = renderIsolatedEmptyHero(state) + renderQuotaPanelHtml(state, { collapsible: true });
-          } else {
-            el.tabOverview.innerHTML = `
-              <div class="empty-box" style="margin-bottom:10px;">
-                <b>Ant Colony 已就绪</b>
-                <p>当前尚无活跃蚁群记录。输入 <code>/ant-colony</code> 或调用 MCP 工具 <code>colony_init</code> 启动多模型蚁群后，此处将实时呈现目标进度、分类任务工作流与工蚁成员状态。</p>
-              </div>
-              ${renderQuotaPanelHtml(state, { collapsible: false })}
-            `;
-          }
+          el.tabOverview.innerHTML = "";
           return;
         }
 
@@ -7982,6 +8198,11 @@
 
       async function saveRoleConfigPayload(payloadExtras = {}) {
         if (ui.cfgSaving) return;
+        if (ui.state?.missingConversationId || !ui.state?.colony) {
+          ui.cfgStatusMsg = "请先在对话中输入 /ant-colony 开启蚁群后再保存模型配置";
+          if (ui.activeTab === "config" && ui.state) renderConfig(ui.state, true);
+          return;
+        }
         ui.cfgSaving = true;
         ui.cfgStatusMsg = "";
         if (ui.activeTab === "config" && ui.state) renderConfig(ui.state, true);
@@ -8070,23 +8291,28 @@
          Polling Loop (Incremental sinceHead + 8s Timeout Guard)
          ======================================================================= */
       function renderAll(state, { switched = false, newlyAdded = [] } = {}) {
-        renderColonySelector(state);
-        renderCountsAndFooter(state);
-        renderChannelBar(state);
-        appendNewMessagesIncremental(newlyAdded);
-
-        if (ui.activeTab === "overview" || switched) renderOverview(state, switched);
-        if (ui.activeTab === "members" || switched) renderMembers(state, switched);
-        if (ui.activeTab === "config" || switched) {
-          if (!ui.cfgDirty) ui.cfgDraft = cloneRoleConfig(state.roleConfig);
-          if (ui.activeTab === "config") renderConfig(state, switched);
-        }
-        if (ui.activeTab === "nest") drawNest(switched);
         if (state.pluginVersion) ui.pluginVersion = state.pluginVersion;
         if (typeof state.autoUpdateEnabled === "boolean" && !ui.autoUpdateToggling) {
           ui.autoUpdateEnabled = state.autoUpdateEnabled;
         }
         renderVersionHeaderUi();
+
+        const { isStandby, unlocked } = syncStandbyMode(state);
+        if (isStandby) return;
+
+        const forcePaint = switched || unlocked;
+        renderColonySelector(state);
+        renderCountsAndFooter(state);
+        renderChannelBar(state);
+        appendNewMessagesIncremental(newlyAdded);
+
+        if (ui.activeTab === "overview" || forcePaint) renderOverview(state, forcePaint);
+        if (ui.activeTab === "members" || forcePaint) renderMembers(state, forcePaint);
+        if (ui.activeTab === "config" || forcePaint) {
+          if (!ui.cfgDirty) ui.cfgDraft = cloneRoleConfig(state.roleConfig);
+          if (ui.activeTab === "config") renderConfig(state, forcePaint);
+        }
+        if (ui.activeTab === "nest") drawNest(forcePaint);
       }
 
       async function fetchState(fullReset = false, { isCatchUp = false } = {}) {
@@ -8203,7 +8429,7 @@
         ui.lastVersionUiSig = vSig;
 
         if (el.pluginVersionTag) {
-          const v = String(ui.pluginVersion || "1.3.3").replace(/^v/, "");
+          const v = String(ui.pluginVersion || "1.3.4").replace(/^v/, "");
           el.pluginVersionTag.textContent = `v${v}`;
         }
         if (el.autoUpdateToggleBtn && el.autoUpdateLabel) {
@@ -8998,6 +9224,40 @@
         }
       });
 
+      el.standbyScreen?.addEventListener("click", async (ev) => {
+        const copyBtn = ev.target.closest("[data-copy-cmd]");
+        if (!copyBtn) return;
+        const cmd = copyBtn.getAttribute("data-copy-cmd") || "/ant-colony ";
+        const lbl = copyBtn.querySelector("[data-copy-label]");
+        let ok = false;
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+            await navigator.clipboard.writeText(cmd);
+            ok = true;
+          }
+        } catch {}
+        if (!ok) {
+          try {
+            const ta = document.createElement("textarea");
+            ta.value = cmd;
+            ta.setAttribute("readonly", "");
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            ok = document.execCommand("copy");
+            ta.remove();
+          } catch {}
+        }
+        if (lbl) {
+          lbl.textContent = ok ? "已复制 ✓" : "请手动输入";
+          clearTimeout(copyBtn._copyTimer);
+          copyBtn._copyTimer = setTimeout(() => {
+            if (lbl.isConnected) lbl.textContent = "复制指令";
+          }, 1600);
+        }
+      });
+
       document.addEventListener("visibilitychange", refreshOnBecomeVisible);
       window.addEventListener("resize", refreshOnBecomeVisible);
       window.addEventListener("focus", refreshOnBecomeVisible);
@@ -9014,6 +9274,7 @@
       }
       syncAutoRefreshTimer();
       renderVersionHeaderUi();
+      renderStandbyScreen(null, true);
       if (!isBoardHidden()) {
         void fetchState(true);
       } else {

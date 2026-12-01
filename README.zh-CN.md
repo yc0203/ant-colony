@@ -11,7 +11,7 @@
 零第三方依赖 · 仅走官方 CLI 与原生 RPC · 内置实时 Sidecar 看板
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
-[![Version v1.3.3](https://img.shields.io/badge/Version-v1.3.3-f59e0b.svg)](plugin.json)
+[![Version v1.3.4](https://img.shields.io/badge/Version-v1.3.4-f59e0b.svg)](plugin.json)
 [![Node.js 22.16+ or 24+](https://img.shields.io/badge/Node.js-22.16%2B_(22.x)_or_24%2B-38bdf8.svg)](plugin.json)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-3b82f6.svg)](server/mcp-server.mjs)
 [![Official CLIs Only](https://img.shields.io/badge/Channel-Official%20CLI%20Only-22c55e.svg)](SECURITY.md)
@@ -161,7 +161,7 @@ node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs
 
 ```text
 ant-colony/
-├── plugin.json                  # 插件清单（v1.3.3）与推荐提示词
+├── plugin.json                  # 插件清单（v1.3.4）与推荐提示词
 ├── mcp_config.json              # 零依赖 stdio MCP 服务配置
 ├── SECURITY.md                  # 安全境界与零凭据红线说明
 ├── assets/                      # Logo、深浅色自适应架构 SVG 与演示视频资源
@@ -178,7 +178,11 @@ ant-colony/
 ## 更新日志
 
 <details>
-<summary><b>查看完整版本更新记录（当前最新 v1.3.3，点击展开）</b></summary>
+<summary><b>查看完整版本更新记录（当前最新 v1.3.4，点击展开）</b></summary>
+
+### v1.3.4
+- **Swarm 风格待机引导页（`is-standby`）**：当前对话尚未开启蚁群时默认进入简洁待机态（`#standbyScreen`、`syncStandbyMode`），自动隐藏主标签栏、工作区与页脚；在对话框输入 `/ant-colony` 激活蚁群后自动解锁并切换至总览、蚁巢与公告板主视图。
+- **一键复制 `/ant-colony` 启动指令与使用指引**：待机页新增一键复制 `/ant-colony` 按钮（支持 Clipboard API 与降级回退）、三栏快捷指南（使用方法 / 配置提醒 / 协作效果）与实时对话隔离状态胶囊，并拦截未关联对话时的误保存模型配置操作。
 
 ### v1.3.3
 - **深色主题模型配置 Portal 下拉修复与明暗主题切换器**：以自适应主题、支持键盘无障碍导航的 Portal 下拉菜单（`#cfgDropdownPortal`）替代原生 `<select>`，彻底根治黑色主题仅显示一行与轮询重绘收起问题；顶部新增持久化的 **自动 / 白天 / 黑夜** 切换器（`#themeSwitcher`）与宿主画布背景强覆盖，反色切换无残留伪影。

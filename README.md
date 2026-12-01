@@ -11,7 +11,7 @@
 Zero third-party dependencies · Official CLIs & RPC only · Built-in Sidecar dashboard
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
-[![Version v1.3.3](https://img.shields.io/badge/Version-v1.3.3-f59e0b.svg)](plugin.json)
+[![Version v1.3.4](https://img.shields.io/badge/Version-v1.3.4-f59e0b.svg)](plugin.json)
 [![Node.js 22.16+ or 24+](https://img.shields.io/badge/Node.js-22.16%2B_(22.x)_or_24%2B-38bdf8.svg)](plugin.json)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-3b82f6.svg)](server/mcp-server.mjs)
 [![Official CLIs Only](https://img.shields.io/badge/Channel-Official%20CLI%20Only-22c55e.svg)](SECURITY.md)
@@ -161,7 +161,7 @@ Ant Colony automatically discovers official CLIs via standard `PATH` and `~/.cod
 
 ```text
 ant-colony/
-├── plugin.json                  # Plugin manifest (v1.3.3) & starter prompts
+├── plugin.json                  # Plugin manifest (v1.3.4) & starter prompts
 ├── mcp_config.json              # Zero-dependency stdio MCP config
 ├── SECURITY.md                  # Security & zero-credential policy
 ├── assets/                      # Logo, adaptive dark/light SVGs & demo video assets
@@ -178,7 +178,11 @@ ant-colony/
 ## Changelog
 
 <details>
-<summary><b>Release History — Latest v1.3.3 (click to expand)</b></summary>
+<summary><b>Release History — Latest v1.3.4 (click to expand)</b></summary>
+
+### v1.3.4
+- **Swarm-Style Standby Landing Screen (`is-standby`)**: Boots the Sidecar board in a clean standby view (`#standbyScreen`, `syncStandbyMode`) whenever no colony is active in the current conversation — hiding main tabs, workspace panels, and footer until `/ant-colony` activates a colony, then seamlessly unlocking and rendering the live workspace.
+- **One-Click `/ant-colony` Copy & Quick Onboarding Guide**: Displays a welcoming standby hero with a one-click copy `/ant-colony` command button (Clipboard API + fallback), concise 3-part quick guide (Usage, Role Configuration tips, Multi-Engine Benefits), live per-conversation isolation status pill, and a guard preventing premature config saves while unattached.
 
 ### v1.3.3
 - **Dark-Theme Model Config Portal Dropdown & Theme Switcher**: Replaces the fragile native `<select>` with a theme-adaptive, ARIA/keyboard-accessible portaled dropdown (`#cfgDropdownPortal`) immune to dark-theme 1-row clipping and polling DOM resets; adds a persistent **Auto / Light / Dark** switcher (`#themeSwitcher`) with `!important` host canvas overrides so forced Light/Dark themes cleanly override aggressive host preload backgrounds.
