@@ -1,0 +1,89 @@
+name: "🐛 Bug 反馈 / Bug Report"
+description: "反馈界面显示异常、额度统计偏差、更新失败或运行报错 / Report a UI glitch, quota issue, updater error, or crash"
+title: "[Bug]: "
+labels:
+  - "bug"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈问题！提交前请先搜索 [已有 Issues](https://github.com/yc0203/ant-colony/issues) 避免重复；如附带日志或截图，**请务必脱敏，切勿包含任何 API Key、Token 或本地凭据路径内容**。
+        Thanks for reporting! Please search existing issues first and redact any credentials/tokens before submitting.
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: "涉及模块 / Component"
+      description: "请选择最相关的问题模块"
+      options:
+        - "看板 UI 与主题 / Dashboard UI & Themes"
+        - "模型配置下拉 / Model Config"
+        - "三引擎额度采集 / Quota Collection"
+        - "自动更新器 / Auto Updater"
+        - "CLI 调度与会话复用 / CLI Runner & Resume"
+        - "MCP 工具与提示词 / MCP Tools & Prompts"
+        - "安装与环境 / Installation & Setup"
+        - "其他 / Other"
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: "插件版本与运行环境 / Plugin Version & Environment"
+      description: "请填写 Ant Colony 版本、操作系统与 Node.js 版本（如使用 Codex / DSH CLI 可一并注明）"
+      placeholder: "Ant Colony v1.3.4 / Windows 11 / Node v22.16.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: theme_mode
+    attributes:
+      label: "当前主题模式 / Theme Mode"
+      description: "若涉及界面或样式问题，请选择看板当前的主题模式（非 UI 问题可留空）"
+      options:
+        - "自动跟随宿主 / Auto"
+        - "白天 / Light"
+        - "黑夜 / Dark"
+    validations:
+      required: false
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: "问题描述与复现步骤 / Description & Steps to Reproduce"
+      description: "请清晰描述问题现象及最小复现步骤"
+      placeholder: |
+        1. 打开 Antigravity 侧边栏 Ant Colony 面板...
+        2. 切换到... / 执行 `/ant-colony ...`
+        3. 出现异常...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected_vs_actual
+    attributes:
+      label: "期望表现 vs 实际表现 / Expected vs Actual Behavior"
+      description: "简要对比预期结果与当前实际表现"
+      placeholder: |
+        - 期望表现：
+        - 实际表现：
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs_or_screenshots
+    attributes:
+      label: "报错日志或截图 / Error Logs or Screenshots"
+      description: "可直接拖拽或粘贴截图到此处；粘贴日志前请确保已剔除任何 API Key、CSRF Token 或隐私信息。"
+      placeholder: "粘贴脱敏后的报错信息，或直接粘贴截图..."
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: redaction_check
+    attributes:
+      label: "安全与脱敏确认 / Security & Redaction Check"
+      options:
+        - label: "我已确认提交内容与截图中不包含任何 API Key、Token、账号凭据或敏感隐私信息 / I confirm no API keys, tokens, or credentials are included"
+          required: true

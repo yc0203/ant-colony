@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "🛡️ 安全策略与零凭据红线 / Security Policy"
+    url: "https://github.com/yc0203/ant-colony/blob/main/SECURITY.md"
+    about: "安全漏洞反馈渠道与 Ant Colony 零凭据读取安全政策 / Report security concerns & review our zero-credential policy"
+  - name: "📖 中文文档与常见问题 / Documentation & FAQ"
+    url: "https://github.com/yc0203/ant-colony/blob/main/README.zh-CN.md"
+    about: "安装指引、使用示例、环境变量配置与常见问题说明 / Setup guide, usage examples, and FAQ"
