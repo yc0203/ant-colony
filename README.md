@@ -69,7 +69,7 @@ Every Antigravity conversation owns **one accumulating colony** strictly bound t
 
 ---
 
-## How to Install
+## How to Instal
 
 **Prerequisites**:
 - **Google Antigravity** (App, IDE, or `agy` CLI)
