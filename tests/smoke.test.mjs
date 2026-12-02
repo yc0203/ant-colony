@@ -507,11 +507,17 @@ test("2. Store migration, Zombie CLI Recovery (P0-1), Quota safe degradation, ro
   const dbPath = path.join(tmpDir, "legacy.db");
   const emptyCodexHome = path.join(tmpDir, "empty-codex-home");
   fs.mkdirSync(emptyCodexHome, { recursive: true });
+  const { codexDir, dshDir } = createMockCliInstallDirs(tmpDir);
 
   const prevSkipLive = process.env.ANT_COLONY_SKIP_LIVE_QUOTA;
   const prevCodexHome = process.env.CODEX_HOME;
+  const prevCodexInstall = process.env.CODEX_INSTALL_DIR;
+  const prevDshInstall = process.env.DSH_INSTALL_DIR;
   const prevLsAddr = process.env.ANTIGRAVITY_LS_ADDRESS;
   const prevCsrf = process.env.ANTIGRAVITY_CSRF_TOKEN;
+
+  process.env.CODEX_INSTALL_DIR = codexDir;
+  process.env.DSH_INSTALL_DIR = dshDir;
 
   try {
     // 2a. Simulate pre-v1.1 database
@@ -894,6 +900,10 @@ test("2. Store migration, Zombie CLI Recovery (P0-1), Quota safe degradation, ro
     else process.env.ANT_COLONY_SKIP_LIVE_QUOTA = prevSkipLive;
     if (prevCodexHome === undefined) delete process.env.CODEX_HOME;
     else process.env.CODEX_HOME = prevCodexHome;
+    if (prevCodexInstall === undefined) delete process.env.CODEX_INSTALL_DIR;
+    else process.env.CODEX_INSTALL_DIR = prevCodexInstall;
+    if (prevDshInstall === undefined) delete process.env.DSH_INSTALL_DIR;
+    else process.env.DSH_INSTALL_DIR = prevDshInstall;
     if (prevLsAddr === undefined) delete process.env.ANTIGRAVITY_LS_ADDRESS;
     else process.env.ANTIGRAVITY_LS_ADDRESS = prevLsAddr;
     if (prevCsrf === undefined) delete process.env.ANTIGRAVITY_CSRF_TOKEN;
