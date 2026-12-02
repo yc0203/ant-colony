@@ -2546,3 +2546,284 @@ test("8. Dark-theme dropdown & Day/Night/Auto switcher, Role Identity cold-vs-wa
     cleanupTempDir(tmpDir);
   }
 });
+
+test("9. Style C (Frosted Tactile Dock) visual contract, workspace cards, micro-interactions & CSP zero-external-resource checks", () => {
+  const html = fs.readFileSync(SIDECAR_HTML_PATH, "utf8");
+
+  // 9a. Dual-theme tokens: Pearl Frosted Light (#f1f2ee) & Dark Studio (#0e1013) + Acid Lime (#d4ff33)
+  const lightRootMatch = html.match(/:root\s*\{([\s\S]*?)\}/);
+  assert.ok(lightRootMatch, "index.html must define light :root token block");
+  const lightRootCss = lightRootMatch[1];
+  assert.match(lightRootCss, /--ac-bg:\s*#f1f2ee;/i, "Light theme must define pearl frosted --ac-bg: #f1f2ee");
+  assert.match(lightRootCss, /--ac-glass:\s*rgba\(/, "Light theme must define frosted --ac-glass surface token");
+  assert.match(lightRootCss, /--ac-glass-line:\s*rgba\(/, "Light theme must define --ac-glass-line border token");
+  assert.match(lightRootCss, /--ac-float:\s*#ffffff;/i, "Light theme must define --ac-float token");
+  assert.match(lightRootCss, /--ac-lime:\s*#d4ff33;/i, "Light theme must define acid-lime accent --ac-lime: #d4ff33");
+  assert.match(lightRootCss, /--ac-lime-ink:\s*#0e1013;/i, "Light theme must pair --ac-lime with high-contrast --ac-lime-ink: #0e1013");
+  assert.match(lightRootCss, /--ac-ring:\s*var\(--ac-lime\);/, "Focus ring --ac-ring must bind to var(--ac-lime)");
+  assert.match(lightRootCss, /--ac-card-rim:\s*inset\s+0\s+1px\s+0\s+rgba\(/, "Light theme must define top-edge --ac-card-rim highlight");
+  assert.match(lightRootCss, /--ac-card-shadow:\s*var\(--ac-card-rim\),\s*var\(--ac-shadow-sm\);/, "--ac-card-shadow must compose --ac-card-rim with --ac-shadow-sm");
+
+  const darkRootMatch = html.match(
+    /:root\[data-theme="dark"\]:not\(\[data-theme-mode="light"\]\),\s*:root\[data-theme-mode="dark"\]\s*\{([\s\S]*?)\}/
+  );
+  assert.ok(darkRootMatch, "index.html must define dark theme token block");
+  const darkRootCss = darkRootMatch[1];
+  assert.match(darkRootCss, /--ac-bg:\s*#0e1013;/i, "Dark theme must define --ac-bg: #0e1013");
+  assert.match(darkRootCss, /--ac-glass:\s*rgba\(/, "Dark theme must define frosted --ac-glass surface token");
+  assert.match(darkRootCss, /--ac-glass-line:\s*rgba\(/, "Dark theme must define --ac-glass-line border token");
+  assert.match(darkRootCss, /--ac-cta-bg:\s*#d4ff33;/i, "Dark theme CTA background --ac-cta-bg must be acid-lime #d4ff33");
+  assert.match(darkRootCss, /--ac-cta-fg:\s*#0e1013;/i, "Dark theme CTA foreground --ac-cta-fg must be #0e1013");
+  assert.match(darkRootCss, /--ac-primary:\s*var\(--ac-lime\);/, "Dark theme --ac-primary must bind to var(--ac-lime)");
+  assert.match(darkRootCss, /--ac-card-rim:\s*inset\s+0\s+1px\s+0\s+rgba\(/, "Dark theme must define subtle --ac-card-rim highlight");
+
+  // 9b. Bottom floating frosted navigation dock (.tabs), #tabsIndicator + central glowing '+' hub button
+  assert.match(
+    html,
+    /\.tabs\s*\{[\s\S]*?position:\s*fixed;[\s\S]*?bottom:\s*max\(16px,\s*env\(safe-area-inset-bottom\)\);[\s\S]*?grid-template-columns:\s*repeat\(5,\s*minmax\(0,\s*1fr\)\);[\s\S]*?border:\s*1\.5px\s+solid\s+var\(--ac-glass-line\);[\s\S]*?border-radius:\s*999px;[\s\S]*?background:\s*var\(--ac-glass\);[\s\S]*?backdrop-filter:\s*blur\(24px\)\s+saturate\(160%\);/,
+    "Bottom floating frosted dock (.tabs) must use fixed 5-column frosted pill layout with blur(24px) saturate(160%)"
+  );
+  assert.match(html, /<span\s+id="tabsIndicator"\s+aria-hidden="true"><\/span>/, "Dock .tabs must include decorative #tabsIndicator element");
+  assert.match(
+    html,
+    /#tabsIndicator\s*\{[\s\S]*?width:\s*var\(--tab-indicator-width,\s*0px\);[\s\S]*?transform:\s*translateX\(var\(--tab-indicator-x,\s*0px\)\);[\s\S]*?border-radius:\s*999px;/,
+    "#tabsIndicator must animate via --tab-indicator-width / --tab-indicator-x CSS vars in capsule shape"
+  );
+  assert.match(
+    html,
+    /\.tabs\[data-animate-indicator\]\s+#tabsIndicator\s*\{[\s\S]*?transition:\s*transform\b[\s\S]*?width\b/,
+    ".tabs[data-animate-indicator] #tabsIndicator must transition transform and width"
+  );
+  assert.match(
+    html,
+    /\.tab\.tab-hub\s*\{[\s\S]*?border-radius:\s*50%;[\s\S]*?color:\s*var\(--ac-lime-ink\);[\s\S]*?background:\s*var\(--ac-lime\);[\s\S]*?box-shadow:\s*0\s+0\s+28px\s+rgba\(212,\s*255,\s*51,\s*0\.62\);/,
+    "Central dock hub button (.tab.tab-hub) must render glowing acid-lime circle"
+  );
+  assert.match(
+    html,
+    /<button\s+type="button"\s+class="tab tab-hub"\s+role="tab"\s+data-tab="members"[^>]*>[\s\S]*?<path\s+d="M12 5v14M5 12h14"\/>[\s\S]*?<span\s+class="tab-tooltip"[^>]*>Hub<\/span>/,
+    "Dock DOM must include central glowing '+' hub button (.tab.tab-hub) with Hub tooltip"
+  );
+  assert.match(
+    html,
+    /function\s+syncTabIndicator\([\s\S]*?--tab-indicator-x[\s\S]*?--tab-indicator-width/,
+    "index.html must define syncTabIndicator() updating --tab-indicator-x and --tab-indicator-width"
+  );
+  assert.match(
+    html,
+    /new\s+ResizeObserver\(\(\)\s*=>\s*syncTabIndicator\(\{\s*immediate:\s*true\s*\}\)\)/,
+    "tabsObserver ResizeObserver must keep #tabsIndicator aligned on layout changes"
+  );
+
+  // 9c. Circular progress SVG (.goal-ring) in Colony Goal card
+  assert.match(html, /\.goal-ring\s*\{[\s\S]*?width:\s*74px;[\s\S]*?height:\s*74px;/, "Colony Goal card must style 74x74 .goal-ring SVG");
+  assert.match(html, /\.goal-ring\s+\.track\s*\{\s*stroke:\s*var\(--ac-surface-2\);\s*\}/, ".goal-ring .track must bind to --ac-surface-2");
+  assert.match(
+    html,
+    /\.goal-ring\s+\.fill\s*\{[\s\S]*?stroke:\s*var\(--ac-lime\);[\s\S]*?stroke-linecap:\s*round;[\s\S]*?transform:\s*rotate\(-90deg\);/,
+    ".goal-ring .fill must stroke in var(--ac-lime) starting at 12 o'clock"
+  );
+  assert.match(
+    html,
+    /<svg\s+class="goal-ring"\s+width="74"\s+height="74"\s+viewBox="0 0 74 74"\s+aria-hidden="true">[\s\S]*?<circle\s+class="track"[\s\S]*?<circle\s+class="fill"[^>]*pathLength="100"\s+stroke-dasharray="\$\{donePct\} 100"\/>/,
+    "renderOverview must render circular progress SVG (.goal-ring) driven by donePct"
+  );
+
+  // 9d. Hive Workspace: 4-segment channel filter, 3-layer stacked ACTIVE WORKER card & 3D tilted channel cards
+  assert.match(
+    html,
+    /\.workspace-filters\s*\{[\s\S]*?grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\);/,
+    "Hive Workspace must define 4-column segmented filter bar (.workspace-filters)"
+  );
+  assert.match(
+    html,
+    /\.workspace-filter\[aria-pressed="true"\]\s*\{[\s\S]*?background:\s*var\(--ac-float\);/,
+    "Active workspace filter pill must elevate with var(--ac-float)"
+  );
+  assert.match(
+    html,
+    /const\s+WORKSPACE_FILTERS\s*=\s*\[[\s\S]*?id:\s*"all"[\s\S]*?id:\s*"plan"[\s\S]*?id:\s*"code"[\s\S]*?id:\s*"verify"[\s\S]*?\];/,
+    "WORKSPACE_FILTERS must define the 4 channel filter segments (all, plan, code, verify)"
+  );
+  assert.match(
+    html,
+    /<h2\s+id="overviewWorkspaceTitle"\s+class="workspace-title">Hive Workspace<\/h2>[\s\S]*?<div\s+class="workspace-filters"\s+role="group"/,
+    "renderWorkspaceHtml must render Hive Workspace heading with .workspace-filters group"
+  );
+  assert.match(
+    html,
+    /\.workspace-worker-stack::before,\s*\.workspace-worker-stack::after\s*\{[\s\S]*?z-index:\s*-1;[\s\S]*?background:\s*var\(--ac-card\);/,
+    ".workspace-worker-stack must render tactile 3-layer stacked card depth via ::before and ::after"
+  );
+  assert.match(
+    html,
+    /\.workspace-worker-stack::after\s*\{\s*z-index:\s*-2;/,
+    ".workspace-worker-stack::after must form the deepest third stack layer (z-index: -2)"
+  );
+  assert.match(
+    html,
+    /<div\s+class="workspace-worker-stack">[\s\S]*?<article\s+class="workspace-worker"[\s\S]*?ACTIVE WORKER[\s\S]*?class="cfg-btn-primary workspace-inspect"\s+data-magnetic/,
+    "renderWorkspaceHtml must render 3-layer stacked ACTIVE WORKER card with magnetic Inspect button"
+  );
+  assert.match(
+    html,
+    /\.workspace-channel-stack::before\s*\{[\s\S]*?background:\s*var\(--ac-glass\);[\s\S]*?transform:\s*rotate\(1deg\);/,
+    ".workspace-channel-stack::before must provide frosted tilted backing layer"
+  );
+  assert.match(
+    html,
+    /\.workspace-channel-stack:nth-child\(1\)\s*\{\s*--channel-tilt:\s*-2\.6deg;\s*\}[\s\S]*?\.workspace-channel-stack:nth-child\(2\)\s*\{\s*--channel-tilt:\s*1\.8deg;\s*\}[\s\S]*?\.workspace-channel-stack:nth-child\(3\)\s*\{\s*--channel-tilt:\s*-1deg;\s*\}/,
+    "Channel cards must define staggered --channel-tilt angles (-2.6deg, 1.8deg, -1deg)"
+  );
+  assert.match(
+    html,
+    /\.workspace-channel\s*\{[\s\S]*?transform:\s*rotate\(var\(--channel-tilt,\s*0deg\)\);/,
+    ".workspace-channel must rotate by var(--channel-tilt)"
+  );
+  assert.match(
+    html,
+    /\.workspace-channel:is\(:hover,\s*:focus-visible\)\s*\{\s*transform:\s*translateY\(-2px\)\s+rotate\(0deg\);\s*\}/,
+    ".workspace-channel must straighten on hover/focus-visible"
+  );
+  assert.match(
+    html,
+    /<div\s+class="workspace-channel-stack">[\s\S]*?<button\s+type="button"\s+class="workspace-channel"\s+data-jump-channel="\$\{id\}"/,
+    "renderWorkspaceHtml must render tilted .workspace-channel-stack cards"
+  );
+
+  // 9d-2. Style C v2 pixel-precision typography, dual-weight worker title & hover-expanding worker deck
+  assert.doesNotMatch(
+    html,
+    /font-variation-settings:\s*[^;]*(?:wdth|ROND)/i,
+    "Style C v2 must NOT apply squeezed wdth/ROND font-variation-settings"
+  );
+  assert.match(html, /\.goal-kpi\s*\{[\s\S]*?font-size:\s*42px;/, "Style C v2 .goal-kpi must use 42px proportional font size");
+  assert.match(html, /\.workspace-title\s*\{[^}]*font-size:\s*18\.5px;/, "Style C v2 .workspace-title must use 18.5px proportional font size");
+  assert.match(html, /\.workspace-worker\s+h3\s*\{[\s\S]*?font-size:\s*24px;/, "Style C v2 .workspace-worker h3 must use 24px proportional font size");
+  assert.match(html, /\.workspace-channel\s+strong\s*\{[^}]*font-size:\s*19px;/, "Style C v2 .workspace-channel strong must use 19px proportional font size");
+  assert.match(html, /\.q-metric-kpi\s*\{[\s\S]*?font-size:\s*36px;/, "Style C v2 .q-metric-kpi must use 36px proportional font size");
+
+  assert.match(html, /\.worker-title-name\s*\{\s*font-weight:\s*700;\s*\}/, "Style C v2 .worker-title-name must render in bold (700)");
+  assert.match(html, /\.worker-title-sep,\s*\.worker-title-model\s*\{\s*font-weight:\s*400;\s*\}/, "Style C v2 .worker-title-model must contrast in regular weight (400)");
+  assert.match(
+    html,
+    /<h3><strong\s+class="worker-title-name">\$\{esc\(worker\.name\)\}<\/strong>[\s\S]*?<span\s+class="worker-title-model">\$\{esc\(worker\.model\)\}<\/span>/,
+    "renderWorkspaceHtml must render dual-weight worker-title-name / worker-title-model heading"
+  );
+
+  assert.match(
+    html,
+    /\.workspace-worker-deck\s*\{[\s\S]*?--deck-spread:/,
+    "Style C v2 must define .workspace-worker-deck container with --deck-spread"
+  );
+  assert.match(
+    html,
+    /\.worker-deck-card\[data-deck-idx="1"\][\s\S]*?\.worker-deck-card\[data-deck-idx="2"\][\s\S]*?\.worker-deck-card\[data-deck-idx="3"\]/,
+    "Style C v2 must define stacked & fanned .worker-deck-card offsets for data-deck-idx 1..3"
+  );
+  assert.match(
+    html,
+    /\.workspace-worker-deck:has\(\.worker-deck-card:nth-child\(2\)\):not\(\.is-settling\):hover\s*\{[\s\S]*?--deck-expand:\s*1;[\s\S]*?padding-bottom:\s*var\(--deck-spread\);/,
+    "Style C v2 .workspace-worker-deck must fan out multi-card stack on hover"
+  );
+  assert.match(
+    html,
+    /<div\s+class="workspace-worker-deck[\s\S]*?data-card-count="\$\{backCards\.length \+ 1\}"[\s\S]*?<article\s+class="worker-deck-card"\s+data-deck-idx="0"/,
+    "renderWorkspaceHtml must render .workspace-worker-deck with front .worker-deck-card data-deck-idx='0'"
+  );
+  assert.match(
+    html,
+    /<article\s+class="worker-deck-card"\s+data-deck-idx="\$\{index \+ 1\}"[\s\S]*?class="worker-deck-pick"/,
+    "renderWorkspaceHtml must render selectable back .worker-deck-card items with dynamic data-deck-idx"
+  );
+
+  // 9e. Dynamic quota vertical bar metric card (.q-metric-card & peak highlighting)
+  assert.match(html, /\.q-metric-card\s*\{[\s\S]*?box-shadow:\s*var\(--ac-card-rim\);/, ".q-metric-card must define card surface with --ac-card-rim");
+  assert.match(html, /\.q-metric-priority\s*\{[\s\S]*?background:\s*var\(--ac-lime\);[\s\S]*?color:\s*var\(--ac-lime-ink\);/, ".q-metric-priority badge must highlight in acid-lime");
+  assert.match(html, /\.q-metric-chart\s*\{/, "index.html must define .q-metric-chart bar layout");
+  assert.match(html, /\.q-bar-col\.is-peak\s+\.q-bar-fill\s*\{\s*background:\s*var\(--ac-lime\);\s*\}/, "Peak quota bar (.q-bar-col.is-peak .q-bar-fill) must highlight in var(--ac-lime)");
+  assert.match(
+    html,
+    /\.q-bar-peak\s*\{[\s\S]*?background:\s*var\(--ac-lime-ink\);[\s\S]*?color:\s*var\(--ac-lime\);/,
+    "Peak quota badge (.q-bar-peak) must style acid-lime text on --ac-lime-ink pill"
+  );
+  assert.match(html, /<div class="q-metric-card">[\s\S]*?<div class="q-metric-kpi"[\s\S]*?<ul class="q-metric-chart">/, "renderQuotaPanel must render .q-metric-card with KPI summary and .q-metric-chart");
+  assert.match(html, /class="q-bar-col\$\{isPeak\s*\?\s*" is-peak"\s*:\s*""\}"/, "renderQuotaPanel must toggle .is-peak class on peak quota column");
+  assert.match(html, /<span class="q-bar-peak">\$\{value\}<\/span>/, "renderQuotaPanel must render .q-bar-peak callout on the peak column");
+
+  // 9f. Command-palette acid-lime dropdown shortcut hint bar & delegated magnetic primary buttons
+  assert.match(
+    html,
+    /\.cfg-dd-opt:is\(:hover,\s*:focus-visible,\s*\.is-focused,\s*\[aria-selected="true"\]\)\s*\{[\s\S]*?background:\s*var\(--ac-lime\);[\s\S]*?color:\s*var\(--ac-lime-ink\);/,
+    "Command-palette dropdown options (.cfg-dd-opt) must highlight active/hovered rows in --ac-lime / --ac-lime-ink"
+  );
+  assert.match(html, /\.cfg-dd-options\s*\{/, "Dropdown portal must style scrollable .cfg-dd-options wrapper");
+  assert.match(html, /\.cfg-dd-kbd-bar\s*\{/, "Dropdown portal must style .cfg-dd-kbd-bar keyboard hint footer");
+  assert.match(html, /\.cfg-dd-kbd-bar\s+kbd\s*\{/, "Dropdown keyboard hint footer must style <kbd> keycaps");
+  assert.match(
+    html,
+    /<div class="cfg-dd-kbd-bar"[^>]*>[\s\S]*?<kbd>↑↓<\/kbd>[\s\S]*?<kbd>↵<\/kbd>[\s\S]*?<kbd>ESC<\/kbd>[\s\S]*?<\/div>/,
+    "openConfigDropdown must render .cfg-dd-kbd-bar with ↑↓, ↵, and ESC shortcut hints"
+  );
+
+  assert.match(
+    html,
+    /\[data-magnetic\]\s*\{[\s\S]*?translate:\s*var\(--magnetic-x,\s*0px\)\s+var\(--magnetic-y,\s*0px\);/,
+    "CSS must bind [data-magnetic] translation to --magnetic-x and --magnetic-y"
+  );
+  assert.match(
+    html,
+    /@media\s*\(prefers-reduced-motion:\s*reduce\),\s*\(pointer:\s*coarse\)\s*\{\s*\[data-magnetic\]\s*\{\s*translate:\s*none;\s*\}\s*\}/,
+    "CSS must disable [data-magnetic] motion for reduced-motion and coarse pointers"
+  );
+  assert.match(
+    html,
+    /function\s+bindMagneticButtons\(\)\s*\{[\s\S]*?document\.addEventListener\("pointermove"[\s\S]*?closest\?\.\("\[data-magnetic\]:enabled"\)[\s\S]*?--magnetic-x[\s\S]*?--magnetic-y[\s\S]*?document\.addEventListener\("pointerout"[\s\S]*?document\.addEventListener\("pointercancel"/,
+    "index.html must implement delegated bindMagneticButtons() on document pointermove/pointerout/pointercancel"
+  );
+  assert.match(html, /\bbindMagneticButtons\(\);/, "index.html must invoke bindMagneticButtons() during initialization");
+  const magneticButtonMatches = html.match(/<button\b[^>]*\bdata-magnetic\b/g) || [];
+  assert.ok(
+    magneticButtonMatches.length >= 4,
+    `Primary CTA buttons must carry data-magnetic attribute (expected >= 4, found ${magneticButtonMatches.length})`
+  );
+
+  // 9g. CSP zero-external-resource check (<head> and <style> must not load external http(s) styles/scripts/fonts)
+  const headMatch = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i);
+  assert.ok(headMatch, "index.html must contain a <head> block");
+  const headContent = headMatch[1];
+  assert.doesNotMatch(
+    headContent,
+    /https?:\/\//i,
+    "CSP violation: <head> must NOT reference any external http(s):// stylesheets, scripts, or fonts"
+  );
+  assert.doesNotMatch(
+    headContent,
+    /<link\b[^>]*href=["'](?:https?:)?\/\//i,
+    "CSP violation: <head> must NOT contain external or protocol-relative <link> resources"
+  );
+  assert.doesNotMatch(
+    headContent,
+    /<script\b[^>]*src=["'](?:https?:)?\/\//i,
+    "CSP violation: <head> must NOT contain external or protocol-relative <script> tags"
+  );
+
+  const styleBlocks = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]);
+  assert.ok(styleBlocks.length >= 1, "index.html must contain inline <style> block");
+  const allStyles = styleBlocks.join("\n");
+  assert.doesNotMatch(
+    allStyles,
+    /https?:\/\//i,
+    "CSP violation: <style> must NOT reference any external http(s):// resources"
+  );
+  assert.doesNotMatch(
+    allStyles,
+    /@import\b/i,
+    "CSP violation: <style> must NOT use @import rules"
+  );
+  assert.doesNotMatch(
+    allStyles,
+    /url\(\s*['"]?(?:https?:)?\/\//i,
+    "CSP violation: <style> must NOT load external or protocol-relative url() assets/fonts"
+  );
+});
