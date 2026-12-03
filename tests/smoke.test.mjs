@@ -62,12 +62,16 @@ const {
   detectCliStatus,
   parseCodexJsonlOutput,
   parseDshJsonlOutput,
+  readLocalPluginConfig,
   resolveCodexBin,
   resolveDshBin,
+  resolveLocalConfigPath,
   resolveNativeCodexExe,
   spawnCliWithStdin
 } = await import(pathToFileURL(path.join(PLUGIN_ROOT, "server", "runners.mjs")).href);
 const {
+  applyPluginUpdate,
+  classifyReloadMode,
   compareVersions,
   createVersionChecker,
   parseVersion,
@@ -261,7 +265,7 @@ process.exit(0);
 test("1. Static v1.3 manifest, portable binary resolution, routing defaults, security redlines, NTFS junction fix & v1.3 UI checks", () => {
   const pluginJson = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, "plugin.json"), "utf8"));
   assert.equal(pluginJson.name, "ant-colony");
-  assert.equal(pluginJson.version, "1.3.5");
+  assert.equal(pluginJson.version, "1.3.6");
   assert.equal(pluginJson.logo, "assets/logo.svg");
   assert.ok(Array.isArray(pluginJson.suggestedPrompts) && pluginJson.suggestedPrompts.length >= 1);
 
@@ -332,10 +336,11 @@ test("1. Static v1.3 manifest, portable binary resolution, routing defaults, sec
   assert.equal(QUOTA_TTL_MS, 300_000, "QUOTA_TTL_MS must be 300000ms (5 minutes)");
   const quotaSrc = fs.readFileSync(path.join(PLUGIN_ROOT, "server", "quota.mjs"), "utf8");
   const runnersSrc = fs.readFileSync(path.join(PLUGIN_ROOT, "server", "runners.mjs"), "utf8");
-  assert.match(quotaSrc, /version:\s*"1\.3\.5"/, "quota.mjs clientInfo.version must be 1.3.5");
+  assert.match(quotaSrc, /version:\s*"1\.3\.6"/, "quota.mjs clientInfo.version must be 1.3.6");
   const uiHtml = fs.readFileSync(path.join(PLUGIN_ROOT, "sidecars", "colony-board", "index.html"), "utf8");
   assert.match(uiHtml, /<span class="q-name-text">Antigravity<\/span>/, "Antigravity quota card title must be concise");
-  assert.match(uiHtml, /class="q-models-row"/, "Quota model breakdown must render wrapping pool rows");
+  assert.doesNotMatch(uiHtml, /class="q-models-row"/, "Antigravity quota card omits redundant model breakdown rows");
+  assert.doesNotMatch(uiHtml, /<span class="goal-ring-center"/, "Colony Goal progress ring omits redundant center text");
   assert.match(uiHtml, /--ac-line-strong:/, "--ac-line-strong CSS token must be defined");
   assert.match(runnersSrc, /windowsHide:\s*true/, "runners.mjs must spawn with windowsHide: true");
   assert.match(quotaSrc, /windowsHide:\s*true/, "quota.mjs must spawn with windowsHide: true");
@@ -1125,7 +1130,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     const initResp = await client.request("initialize", { protocolVersion: "2024-11-05" });
     assert.equal(initResp.jsonrpc, "2.0");
     assert.equal(initResp.result.serverInfo.name, "ant-colony");
-    assert.equal(initResp.result.serverInfo.version, "1.3.5");
+    assert.equal(initResp.result.serverInfo.version, "1.3.6");
     assert.equal(initResp.result.protocolVersion, "2024-11-05");
     assert.ok(initResp.result.capabilities.tools);
 
@@ -1153,7 +1158,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     // Verify startup P0-1 recovery marked pre-restart orphaned CLI ant & task as error
     const preStatus = await client.callTool("colony_status", { colonyId: "pre-restart", conversationId: "conv-pre" });
     assert.equal(preStatus.isError, false);
-    assert.equal(preStatus.data.serverVersion, "1.3.5");
+    assert.equal(preStatus.data.serverVersion, "1.3.6");
     assert.equal(preStatus.data.ants.find((a) => a.name === "stale-codex").state, "error");
     assert.equal(preStatus.data.tasks.find((t) => t.task_id === "task-stale-codex").status, "error");
 
@@ -1161,7 +1166,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     const modelsRes = await client.callTool("colony_models", {});
     assert.equal(modelsRes.isError, false);
     assert.equal(modelsRes.data.ok, true);
-    assert.equal(modelsRes.data.serverVersion, "1.3.5");
+    assert.equal(modelsRes.data.serverVersion, "1.3.6");
     assert.ok(modelsRes.data.codexConcurrency && typeof modelsRes.data.codexConcurrency.maxCodexConcurrency === "number");
     assert.equal(modelsRes.data.hardMaxCodexConcurrency, 4);
     assert.equal(modelsRes.data.roleRouting.architect.engine, "native");
@@ -1183,7 +1188,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
       maxCodexConcurrency: 99
     });
     assert.equal(initRound1.isError, false);
-    assert.equal(initRound1.data.serverVersion, "1.3.5");
+    assert.equal(initRound1.data.serverVersion, "1.3.6");
     assert.equal(initRound1.data.reusedColony, false);
     assert.equal(initRound1.data.configConfirmed, false, "New colony must start unconfirmed before role config gate");
     assert.equal(initRound1.data.roleConfig?.mode, "economy", "Default roleConfig mode should be economy");
@@ -1741,7 +1746,7 @@ test("5. Sidecar v1.3 (strict missingConversationId refusal, 3-engine engineSlot
     const healthJson = await healthRes.json();
     assert.equal(healthJson.ok, true);
     assert.equal(healthJson.mode, "standalone");
-    assert.equal(healthJson.version, "1.3.5");
+    assert.equal(healthJson.version, "1.3.6");
 
     // HTTP Security checks
     assert.equal((await fetch(`${baseUrl}/api/state`)).status, 405);
@@ -1807,7 +1812,7 @@ test("5. Sidecar v1.3 (strict missingConversationId refusal, 3-engine engineSlot
     assert.equal(standaloneAll.status, 200);
     assert.equal(standaloneAll.json.isolatedByConversation, false);
     assert.equal(standaloneAll.json.colonies.length, 2);
-    assert.equal(standaloneAll.json.pluginVersion, "1.3.5");
+    assert.equal(standaloneAll.json.pluginVersion, "1.3.6");
     assert.equal(standaloneAll.json.autoUpdateEnabled, false);
 
     // /api/auto-update persistence
@@ -1944,8 +1949,8 @@ test("7. Updater SemVer/GitHub check, merged LS GetUserStatus quota & missing-vs
 
   try {
     // 7a. Updater SemVer & release/manifest check
-    assert.equal(readLocalVersion(PLUGIN_ROOT), "1.3.5");
-    assert.equal(compareVersions("1.3.5", "1.3.4"), 1);
+    assert.equal(readLocalVersion(PLUGIN_ROOT), "1.3.6");
+    assert.equal(compareVersions("1.3.6", "1.3.5"), 1);
     assert.equal(compareVersions("v1.3.1", "1.3.1"), 0);
     assert.equal(parseVersion("1.3.1-beta.1")?.pre[0], "beta");
 
@@ -2964,4 +2969,276 @@ test("9. Style C (Frosted Tactile Dock) visual contract, workspace cards, micro-
     /\.overview-dock-slot\s+\.tabs\s*\{[\s\S]*?position:\s*absolute/,
     "Floating bottom dock (.tabs) must remain viewport-fixed and NEVER be downgraded to position: absolute"
   );
+});
+
+test("10. Update reload modes, Git config preservation, external paths & Token usage", async (t) => {
+  // 10a. Reload classification and precedence, including Windows path separators
+  for (const [files, mode] of [
+    [["sidecars/colony-board/index.html", "plugin.json"], "hot_ui"],
+    [["sidecars/colony-board/server.mjs"], "hot_sidecar"],
+    [["server/updater.mjs"], "hot_sidecar"],
+    [["server/mcp-server.mjs"], "reload_window"],
+    [["mcp_config.json", "server/updater.mjs"], "reload_window"],
+    [["sidecars\\colony-board\\sidecar.json"], "reload_window"]
+  ]) {
+    assert.equal(classifyReloadMode(files), mode, files.join(", "));
+  }
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ant-colony-update-token-"));
+  const configPath = path.join(tmpDir, "local-config.json");
+  const dbPath = path.join(tmpDir, "token-usage.db");
+  const envOverrides = {
+    ANT_COLONY_LOCAL_CONFIG_PATH: configPath,
+    ANT_COLONY_DB_PATH: dbPath,
+    ANT_COLONY_SKIP_LIVE_QUOTA: "1",
+    CODEX_INSTALL_DIR: undefined,
+    DSH_INSTALL_DIR: undefined,
+    CODEX_HOME: undefined,
+    GIT_CONFIG_GLOBAL: path.join(tmpDir, "empty-gitconfig"),
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_ALLOW_PROTOCOL: "file",
+    GIT_DIR: undefined,
+    GIT_WORK_TREE: undefined
+  };
+  const previousEnv = Object.keys(envOverrides).map((key) => [key, process.env[key]]);
+  t.after(() => {
+    closeRuntimeStore();
+    resetQuotaMemoryCache();
+    for (const [key, value] of previousEnv) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    cleanupTempDir(tmpDir);
+  });
+  for (const [key, value] of Object.entries(envOverrides)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+
+  // 10b. External config allowlist and process environment precedence
+  const fileCli = createMockCliInstallDirs(path.join(tmpDir, "file-config"));
+  const envCli = createMockCliInstallDirs(path.join(tmpDir, "env-config"));
+  const fileHome = path.join(tmpDir, "file-codex-home");
+  const envHome = path.join(tmpDir, "env-codex-home");
+  const pathConfig = {
+    DSH_INSTALL_DIR: fileCli.dshDir,
+    CODEX_INSTALL_DIR: fileCli.codexDir,
+    CODEX_HOME: fileHome
+  };
+  fs.writeFileSync(configPath, JSON.stringify({ ...pathConfig, SECRET_KEY: "ignored-fixture-value" }));
+  assert.equal(resolveLocalConfigPath(), configPath);
+  assert.deepEqual(readLocalPluginConfig(), pathConfig);
+  assert.equal(resolveDshBin(), fileCli.dshJsPath);
+  assert.equal(resolveCodexBin(), fileCli.codexJsPath);
+  process.env.DSH_INSTALL_DIR = envCli.dshDir;
+  process.env.CODEX_INSTALL_DIR = envCli.codexDir;
+  assert.equal(resolveDshBin(), envCli.dshJsPath);
+  assert.equal(resolveCodexBin(), envCli.codexJsPath);
+
+  // 10c. Real SQLite sidecar payload: recent task usage, fallback, colony and all-colony totals
+  process.env.CODEX_HOME = envHome;
+  const store = new ColonyStore(dbPath);
+  try {
+    store.createColony({ id: "tokens", title: "Token usage", conversationId: "conv-tokens" });
+    store.createColony({ id: "other", title: "Other colony", conversationId: "conv-other" });
+    for (const [colonyId, engine, model, turns] of [
+      ["tokens", "native", "gemini-4-neon-high", [11]],
+      ["tokens", "codex", "gpt-6.2-sol", [75, 25]],
+      ["tokens", "dsh", "deepseek-flash", [60]],
+      ["other", "dsh", "deepseek-flash", [40]]
+    ]) {
+      store.upsertAnt({ colonyId, name: engine, role: "worker", engine, model });
+      for (const addTokens of turns) store.updateAntState(colonyId, engine, { incrementTurn: true, addTokens });
+    }
+    for (const totalTokens of [75, 25, 0]) {
+      store.postMessage({ colonyId: "tokens", sender: "codex", content: "Fixture turn", totalTokens });
+    }
+    store.setQuotaCache("codex", { available: true });
+    store.setQuotaCache("antigravity", { available: true });
+  } finally {
+    store.close();
+  }
+  resetQuotaMemoryCache();
+  const payload = getStatePayload({ conversationId: "conv-tokens" }, { mode: "sidecar" });
+  assert.equal(payload.colony?.id, "tokens");
+  assert.deepEqual(payload.engineTokenStats, {
+    native: { colonyTokens: 11, colonyCalls: 1, totalTokens: 11 },
+    codex: { colonyTokens: 100, colonyCalls: 2, totalTokens: 100 },
+    dsh: { colonyTokens: 60, colonyCalls: 1, totalTokens: 100 }
+  });
+  assert.deepEqual(
+    Object.fromEntries(payload.ants.filter((ant) => ant.name !== "coordinator").map((ant) =>
+      [ant.name, [ant.currentTaskTokens, ant.colonyTokens]]
+    )),
+    { native: [11, 11], codex: [25, 100], dsh: [60, 60] }
+  );
+  closeRuntimeStore();
+
+  // 10d. Dashboard gradients, Token KPIs, local fonts and update reload handling
+  const html = fs.readFileSync(SIDECAR_HTML_PATH, "utf8");
+  const head = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i)?.[1];
+  const styles = [...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((match) => match[1]).join("\n");
+  assert.ok(head, "Dashboard must have a <head> block");
+  assert.ok(styles, "Dashboard must have inline styles");
+  assert.match(styles, /\.m-row\s*\{[^}]*background:\s*linear-gradient\(\s*135deg,\s*color-mix\(in srgb,\s*var\(--m-eng-color\)/);
+  assert.match(html, /class="m-row eng-\$\{engKey\}[^"\r\n]*"[\s\S]*?class="m-tok-kpi\$\{[^}]+\}"[\s\S]*?<strong>\$\{esc\(tokMainVal\)\}<\/strong>/);
+  assert.match(html, /a\.currentTaskTokens[\s\S]*?a\.colonyTokens[\s\S]*?a\.total_tokens[\s\S]*?const taskTokens\s*=\s*hasExplicitCur\s*\?\s*rawCurTok[\s\S]*?\?\s*rawColTok[\s\S]*?\?\s*rawAntTok/);
+  assert.match(html, /isNativeHostPool\s*\?\s*"宿主计入"/);
+  assert.match(styles, /\.msg-row\s*\{[^}]*background:\s*linear-gradient\(\s*135deg,\s*color-mix\(in srgb,\s*var\(--msg-eng-color\)/);
+  assert.match(html, /\bart\.className\s*=\s*\x60msg-row\s+\$\{chCls\}\s+eng-\$\{engKey\}/);
+  for (const engine of ["queen", "native", "codex", "dsh"]) {
+    assert.match(styles, new RegExp("\\.msg-row\\.eng-" + engine + "\\s*\\{\\s*--msg-eng-color:\\s*var\\(--eng-" + engine + "\\);"));
+  }
+  assert.match(html, /const aggregateEngineStats\s*=\s*\(key\)\s*=>\s*\{\s*const serverStat\s*=\s*state\.engineTokenStats\?\.\[key\];[\s\S]*?matchedAnts\.reduce/);
+  assert.match(html, /class="q-token-stat"[^>]*>[\s\S]*?class="q-token-stat-val"><b>\$\{esc\(mainTxt\)\}<\/b>\$\{callsTxt\}/);
+  const quotaEngines = ["native", "codex", "dsh"];
+  assert.deepEqual([...html.matchAll(/const (\w+)TokStat\s*=\s*aggregateEngineStats\("\1"\)/g)].map((match) => match[1]), quotaEngines);
+  assert.deepEqual([...html.matchAll(/\$\{renderTokenStatHtml\((\w+)TokStat,/g)].map((match) => match[1]), quotaEngines);
+  assert.match(styles, /--ac-font-display:\s*[^;]*"HarmonyOS Sans SC"[^;]*"Noto Sans CJK SC"[^;]*;/);
+  assert.match(styles, /--ac-font-ui:\s*[^;]*"HarmonyOS Sans SC"[^;]*"Noto Sans CJK SC"[^;]*;/);
+  assert.match(styles, /font-family:\s*var\(--ac-font-display\);/);
+  assert.match(styles, /font-family:\s*var\(--ac-font-ui\);/);
+  assert.doesNotMatch(styles, /["'](?:wdth|ROND)["']/i);
+  assert.doesNotMatch(head, /https?:\/\/|<(?:link|script)\b[^>]*\b(?:href|src)=["']\/\//i);
+  assert.doesNotMatch(styles, /https?:\/\/|@import\b|url\(\s*["']?\/\//i);
+
+  const hotReload = html.match(/\bfunction scheduleHotReloadForUpdate\(res\)\s*\{[\s\S]*?^ {6}\}/m)?.[0];
+  assert.ok(hotReload, "Dashboard must define scheduleHotReloadForUpdate");
+  const timers = [];
+  let reloads = 0;
+  let sidecarReady = false;
+  const scheduleReload = vm.runInNewContext(hotReload + "\nscheduleHotReloadForUpdate", {
+    ui: { bootUiMtime: 1 },
+    setTimeout: (callback, delay) => timers.push({ callback, delay }),
+    setInterval: (callback) => timers.push({ callback }),
+    clearInterval: () => {},
+    apiGet: async (url) => {
+      assert.equal(url, "/api/state?since=0");
+      if (!sidecarReady) throw new Error("Sidecar restarting");
+      return { uiMtime: 1 };
+    },
+    window: { location: { reload: () => { reloads += 1; } } }
+  });
+  scheduleReload({ status: "updated", reloadMode: "reload_window" });
+  assert.equal(timers.length, 0);
+  assert.equal(reloads, 0);
+  scheduleReload({ status: "updated", reloadMode: "hot_ui" });
+  assert.equal(timers.length, 1);
+  const uiReload = timers.shift();
+  assert.equal(uiReload.delay, 600);
+  assert.equal(reloads, 0);
+  uiReload.callback();
+  assert.equal(reloads, 1);
+  scheduleReload({ status: "updated", reloadMode: "hot_sidecar" });
+  assert.equal(timers.length, 1);
+  const sidecarProbe = timers.shift().callback;
+  await sidecarProbe();
+  assert.equal(reloads, 1);
+  sidecarReady = true;
+  await sidecarProbe();
+  assert.equal(reloads, 2);
+  assert.match(html, /st\.reloadMode === "reload_window"\)\s*\{\s*el\.updateBannerText\.textContent\s*=[^\r\n]*请重载一次 Antigravity 窗口/);
+  assert.match(html, /Array\.isArray\(st\.preservedLocalConfigs\)[\s\S]*?（已自动保留本机路径配置）/);
+  assert.match(html, /\bscheduleHotReloadForUpdate\(res\);/);
+  assert.ok(fs.existsSync(path.join(PLUGIN_ROOT, ".gitattributes")), "Plugin must contain .gitattributes");
+
+  // 10e. Real Git update against a local bare origin, with no network or user Git config
+  const git = (cwd, ...args) => {
+    const res = spawnSync("git", args, { cwd, encoding: "utf8", windowsHide: true, timeout: 10_000 });
+    assert.ifError(res.error);
+    assert.equal(res.status, 0, "git " + args.join(" ") + ": " + res.stderr);
+    return res.stdout.trimEnd();
+  };
+  const configureAuthor = (repo) => {
+    git(repo, "config", "user.name", "Ant Colony smoke test");
+    git(repo, "config", "user.email", "smoke@example.invalid");
+  };
+  const origin = path.join(tmpDir, "origin.git");
+  const publisher = path.join(tmpDir, "publisher");
+  const install = path.join(tmpDir, "install");
+  const mcpConfig = "mcp_config.json";
+  const sidecarConfig = "sidecars/colony-board/sidecar.json";
+  const uiFile = "sidecars/colony-board/index.html";
+  const routingFile = "server/routing.mjs";
+  const writeJson = (root, file, value) => fs.writeFileSync(path.join(root, file), JSON.stringify(value, null, 2) + "\n");
+  git(tmpDir, "init", "--bare", "--initial-branch=main", origin);
+  git(tmpDir, "init", "--initial-branch=main", publisher);
+  configureAuthor(publisher);
+  git(publisher, "remote", "add", "origin", origin);
+  fs.mkdirSync(path.dirname(path.join(publisher, sidecarConfig)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(publisher, routingFile)), { recursive: true });
+  writeJson(publisher, mcpConfig, { mcpServers: { ant_colony: { command: "node" } } });
+  writeJson(publisher, sidecarConfig, { command: "node" });
+  fs.writeFileSync(path.join(publisher, uiFile), "<p>Before</p>\n");
+  fs.writeFileSync(path.join(publisher, routingFile), "export const route = 1;\n");
+  const publish = (version) => {
+    writeJson(publisher, "plugin.json", { version });
+    git(publisher, "add", "--all");
+    git(publisher, "commit", "-m", "Fixture release " + version);
+    git(publisher, "push", "origin", "main");
+  };
+  publish("1.0.0");
+  git(tmpDir, "clone", origin, install);
+  configureAuthor(install);
+  const applyUpdate = () => applyPluginUpdate({
+    pluginRoot: install,
+    fetchImpl: () => assert.fail("A local Git update must not fetch an archive")
+  });
+
+  const strayPath = path.join(install, "stray.tmp");
+  fs.writeFileSync(strayPath, "Local untracked content\n");
+  assert.equal(git(install, "status", "--short"), "?? stray.tmp");
+  fs.writeFileSync(path.join(publisher, uiFile), "<p>After</p>\n");
+  publish("1.0.1");
+  const uiUpdate = await applyUpdate();
+  assert.equal(uiUpdate.status, "updated", uiUpdate.error);
+  assert.equal(uiUpdate.version, "1.0.1");
+  assert.equal(uiUpdate.reloadMode, "hot_ui");
+  assert.deepEqual(uiUpdate.changedFiles.sort(), ["plugin.json", uiFile]);
+  assert.deepEqual(uiUpdate.preservedLocalConfigs, []);
+  assert.equal(uiUpdate.retriedDirect, false);
+  assert.equal(fs.readFileSync(strayPath, "utf8"), "Local untracked content\n");
+
+  const localMcp = { mcpServers: { ant_colony: { command: "node", env: { DSH_INSTALL_DIR: envCli.dshDir } } } };
+  const localSidecar = { command: path.join(tmpDir, "local-node", "node.exe") };
+  writeJson(install, mcpConfig, localMcp);
+  writeJson(install, sidecarConfig, localSidecar);
+  git(install, "add", "--", mcpConfig);
+  fs.writeFileSync(path.join(publisher, routingFile), "export const route = 2;\n");
+  publish("1.0.2");
+  const serverUpdate = await applyUpdate();
+  assert.equal(serverUpdate.status, "updated", serverUpdate.error);
+  assert.equal(serverUpdate.version, "1.0.2");
+  assert.equal(serverUpdate.reloadMode, "hot_sidecar");
+  assert.deepEqual(serverUpdate.changedFiles.sort(), ["plugin.json", routingFile]);
+  assert.deepEqual(serverUpdate.preservedLocalConfigs.sort(), [mcpConfig, sidecarConfig]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(install, mcpConfig), "utf8")), localMcp);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(install, sidecarConfig), "utf8")), localSidecar);
+  assert.equal(git(install, "diff", "--cached", "--name-only"), mcpConfig);
+  assert.equal(git(install, "stash", "list"), "");
+
+  const dirtyPath = path.join(install, routingFile);
+  fs.writeFileSync(dirtyPath, "export const route = 99;\n");
+  publish("1.0.3");
+  const blockedUpdate = await applyUpdate();
+  assert.equal(blockedUpdate.ok, false);
+  assert.equal(blockedUpdate.reason, "dirtyWorktree");
+  assert.match(blockedUpdate.error, /server\/routing\.mjs/);
+  assert.equal(readLocalVersion(install), "1.0.2");
+  assert.equal(fs.readFileSync(dirtyPath, "utf8"), "export const route = 99;\n");
+
+  // 10f. CODEX_HOME precedence in the CLI subprocess environment
+  const readSpawnedHome = async () => {
+    const res = await spawnCliWithStdin(process.execPath, ["-e", "process.stdout.write(process.env.CODEX_HOME || '')"], {
+      cwd: tmpDir,
+      stdinText: "",
+      timeoutMs: 5_000
+    });
+    assert.equal(res.code, 0, res.stderr);
+    return res.stdout;
+  };
+  delete process.env.CODEX_HOME;
+  assert.equal(await readSpawnedHome(), fileHome);
+  process.env.CODEX_HOME = envHome;
+  assert.equal(await readSpawnedHome(), envHome);
 });

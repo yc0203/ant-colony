@@ -32,7 +32,7 @@ body:
     attributes:
       label: "插件版本与运行环境 / Plugin Version & Environment"
       description: "请填写 Ant Colony 版本、操作系统与 Node.js 版本（如使用 Codex / DSH CLI 可一并注明）"
-      placeholder: "Ant Colony v1.3.5 / Windows 11 / Node v22.16.0"
+      placeholder: "Ant Colony v1.3.6 / Windows 11 / Node v22.16.0"
     validations:
       required: true
 

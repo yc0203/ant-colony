@@ -1,6 +1,7 @@
 // Official CLI Runner Engine for Ant Colony v1.3 (Codex CLI + DSH CLI only — NEVER reverse proxy)
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { EventEmitter } from "node:events";
 import {
@@ -19,6 +20,7 @@ const DEFAULT_MAX_STDOUT_CHARS = 4 * 1024 * 1024;
 const DEFAULT_MAX_STDERR_CHARS = 1 * 1024 * 1024;
 const STREAM_HEAD_RESERVE_CHARS = 16 * 1024;
 const MAX_JSONL_CARRY_CHARS = 64 * 1024;
+const LOCAL_PATH_KEYS = ["CODEX_INSTALL_DIR", "CODEX_HOME", "DSH_INSTALL_DIR"];
 
 const _cliStatusCache = new Map();
 
@@ -26,12 +28,39 @@ export function clearCliStatusCache() {
   _cliStatusCache.clear();
 }
 
+export function resolveLocalConfigPath() {
+  const override = process.env.ANT_COLONY_LOCAL_CONFIG_PATH?.trim();
+  return override
+    ? path.resolve(override)
+    : path.join(os.homedir(), ".gemini", "antigravity", "plugin_data", "ant-colony", "local-config.json");
+}
+
+export function readLocalPluginConfig() {
+  const config = {};
+  try {
+    const source = JSON.parse(fs.readFileSync(resolveLocalConfigPath(), "utf8").replace(/^\uFEFF/, ""));
+    for (const key of LOCAL_PATH_KEYS) {
+      const value = source?.[key];
+      if (typeof value === "string" && value.trim()) config[key] = value.trim();
+    }
+  } catch {}
+  return config;
+}
+
+function getConfiguredCliPath(key, localConfig) {
+  return process.env[key]?.trim() || localConfig[key] || "";
+}
+
 function getCliEnvFingerprint(eng) {
-  const pathVal = process.env.Path || process.env.PATH || "";
-  if (eng === "codex") {
-    return `${process.env.CODEX_INSTALL_DIR || ""}\0${pathVal}`;
-  }
-  return `${process.env.DSH_INSTALL_DIR || ""}\0${pathVal}`;
+  const configPath = resolveLocalConfigPath();
+  const installDir = eng === "codex" ? "CODEX_INSTALL_DIR" : "DSH_INSTALL_DIR";
+  return [
+    process.env[installDir] || "",
+    process.env.CODEX_HOME || "",
+    process.env.Path || process.env.PATH || "",
+    configPath,
+    safeFileMtimeMs(configPath)
+  ].join("\0");
 }
 
 function safeFileMtimeMs(filePath) {
@@ -90,7 +119,7 @@ function findInPath(cmdNames) {
   return null;
 }
 
-function collectOrderedInstallDirs({ envVarName, pathHit, legacyWinDir }) {
+function collectOrderedInstallDirs({ configuredDir, pathHit, legacyWinDir }) {
   const dirs = [];
   const seen = new Set();
   const add = (dir) => {
@@ -103,10 +132,9 @@ function collectOrderedInstallDirs({ envVarName, pathHit, legacyWinDir }) {
     dirs.push(clean);
   };
 
-  const envDir = typeof process.env[envVarName] === "string" ? process.env[envVarName].trim() : "";
-  if (envDir) {
-    // When caller explicitly sets CODEX_INSTALL_DIR / DSH_INSTALL_DIR, honor it strictly without leaking to fallback paths
-    add(envDir);
+  if (configuredDir) {
+    // An explicit installation directory selects a single CLI installation.
+    add(configuredDir);
     return dirs;
   }
 
@@ -155,11 +183,12 @@ function findFileShallow(rootDir, targetFileName, maxDepth = 3) {
 
 export function resolveNativeCodexExe() {
   const exeName = process.platform === "win32" ? "codex.exe" : "codex";
-  const pathHit = findInPath(
+  const configuredDir = getConfiguredCliPath("CODEX_INSTALL_DIR", readLocalPluginConfig());
+  const pathHit = configuredDir ? null : findInPath(
     process.platform === "win32" ? ["codex.exe", "codex.cmd", "codex.ps1", "codex"] : ["codex"]
   );
   const installDirs = collectOrderedInstallDirs({
-    envVarName: "CODEX_INSTALL_DIR",
+    configuredDir,
     pathHit,
     legacyWinDir: "E:\\ChatGPTData\\OpenAI\\Tools\\codex"
   });
@@ -234,8 +263,7 @@ export function resolveNativeCodexExe() {
     }
   }
 
-  const hasExplicitEnv = Boolean(typeof process.env.CODEX_INSTALL_DIR === "string" && process.env.CODEX_INSTALL_DIR.trim());
-  if (!hasExplicitEnv && pathHit && process.platform === "win32" && /\.exe$/i.test(pathHit)) {
+  if (pathHit && process.platform === "win32" && /\.exe$/i.test(pathHit)) {
     return pathHit;
   }
 
@@ -243,11 +271,12 @@ export function resolveNativeCodexExe() {
 }
 
 export function resolveCodexBin() {
-  const pathHit = findInPath(
+  const configuredDir = getConfiguredCliPath("CODEX_INSTALL_DIR", readLocalPluginConfig());
+  const pathHit = configuredDir ? null : findInPath(
     process.platform === "win32" ? ["codex.cmd", "codex.exe", "codex.ps1", "codex"] : ["codex"]
   );
   const installDirs = collectOrderedInstallDirs({
-    envVarName: "CODEX_INSTALL_DIR",
+    configuredDir,
     pathHit,
     legacyWinDir: "E:\\ChatGPTData\\OpenAI\\Tools\\codex"
   });
@@ -267,9 +296,7 @@ export function resolveCodexBin() {
     if (found) return found;
   }
 
-  const hasExplicitEnv = Boolean(typeof process.env.CODEX_INSTALL_DIR === "string" && process.env.CODEX_INSTALL_DIR.trim());
-  if (hasExplicitEnv) return "";
-  return pathHit || "codex";
+  return configuredDir ? "" : pathHit || "codex";
 }
 
 function resolveDshJsEntryFromShim(binPath) {
@@ -303,11 +330,12 @@ function resolveDshJsEntryFromShim(binPath) {
 }
 
 export function resolveDshBin() {
-  const pathHit = findInPath(
+  const configuredDir = getConfiguredCliPath("DSH_INSTALL_DIR", readLocalPluginConfig());
+  const pathHit = configuredDir ? null : findInPath(
     process.platform === "win32" ? ["dsh.cmd", "dsh.ps1", "dsh.exe", "dsh"] : ["dsh"]
   );
   const installDirs = collectOrderedInstallDirs({
-    envVarName: "DSH_INSTALL_DIR",
+    configuredDir,
     pathHit,
     legacyWinDir: "E:\\DeepseekData\\dsh-cli"
   });
@@ -330,13 +358,12 @@ export function resolveDshBin() {
     }
   }
 
-  const hasExplicitEnv = Boolean(typeof process.env.DSH_INSTALL_DIR === "string" && process.env.DSH_INSTALL_DIR.trim());
-  if (!hasExplicitEnv && pathHit) {
+  if (pathHit) {
     const jsFromShim = resolveDshJsEntryFromShim(pathHit);
     return jsFromShim || pathHit;
   }
 
-  return hasExplicitEnv ? "" : "dsh";
+  return configuredDir ? "" : "dsh";
 }
 
 function runQuickVersionCheck(bin, args = ["--version"], timeoutMs = 2500) {
@@ -498,6 +525,7 @@ function killChildProcess(child) {
 }
 
 function buildSpawnEnv() {
+  const localConfig = readLocalPluginConfig();
   const curPath = process.env.Path || process.env.PATH || "";
   const existingEntries = curPath
     .split(path.delimiter)
@@ -516,12 +544,8 @@ function buildSpawnEnv() {
     extraPaths.push(clean);
   };
 
-  if (typeof process.env.CODEX_INSTALL_DIR === "string" && process.env.CODEX_INSTALL_DIR.trim()) {
-    maybePrependDir(process.env.CODEX_INSTALL_DIR.trim());
-  }
-  if (typeof process.env.DSH_INSTALL_DIR === "string" && process.env.DSH_INSTALL_DIR.trim()) {
-    maybePrependDir(process.env.DSH_INSTALL_DIR.trim());
-  }
+  maybePrependDir(getConfiguredCliPath("CODEX_INSTALL_DIR", localConfig));
+  maybePrependDir(getConfiguredCliPath("DSH_INSTALL_DIR", localConfig));
   for (const resolvedBin of [resolveNativeCodexExe(), resolveCodexBin(), resolveDshBin()]) {
     if (resolvedBin && path.isAbsolute(resolvedBin) && fs.existsSync(resolvedBin)) {
       maybePrependDir(path.dirname(resolvedBin));
@@ -529,8 +553,10 @@ function buildSpawnEnv() {
   }
 
   const mergedPath = [...extraPaths, curPath].filter(Boolean).join(path.delimiter);
+  const codexHome = getConfiguredCliPath("CODEX_HOME", localConfig);
   return {
     ...process.env,
+    ...(codexHome ? { CODEX_HOME: codexHome } : {}),
     Path: mergedPath,
     PATH: mergedPath,
     FORCE_COLOR: "0",

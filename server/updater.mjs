@@ -1,6 +1,8 @@
 // Zero-dependency GitHub version checker & safe updater for Ant Colony
 import { execFile, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
@@ -13,6 +15,18 @@ export const RELEASES_URL = `${REPO_URL}/releases`;
 export const LATEST_RELEASE_API = `https://api.github.com/repos/${REPO}/releases/latest`;
 export const TAGS_API = `https://api.github.com/repos/${REPO}/tags?per_page=1`;
 export const RAW_MANIFEST_URL = `https://raw.githubusercontent.com/${REPO}/main/plugin.json`;
+export const LOCAL_CONFIG_FILES = Object.freeze(["mcp_config.json", "sidecars/colony-board/sidecar.json"]);
+
+export function classifyReloadMode(changedFiles = []) {
+  const files = changedFiles.map((file) => file.replace(/\\/g, "/"));
+  if (files.some((file) => file === "server/mcp-server.mjs" || LOCAL_CONFIG_FILES.includes(file))) {
+    return "reload_window";
+  }
+  if (files.some((file) => file === "sidecars/colony-board/server.mjs" || /^server\/[^/]+\.mjs$/.test(file))) {
+    return "hot_sidecar";
+  }
+  return "hot_ui";
+}
 
 const DEFAULT_PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const MANUAL_DEDUPE_MS = 5000;
@@ -277,83 +291,262 @@ function assertAllowedDownloadUrl(rawUrl) {
   return u.href;
 }
 
-function copyTreeFiltered(srcDir, dstDir) {
-  fs.mkdirSync(dstDir, { recursive: true });
-  const entries = fs.readdirSync(srcDir, { withFileTypes: true });
-  for (const ent of entries) {
+function splitGitPaths(value) {
+  return value.split("\0").filter(Boolean);
+}
+
+async function inspectGitWorktree(git) {
+  const entries = splitGitPaths(await git(["status", "--porcelain", "-uno", "-z"]));
+  if (!entries.length) return { dirty: [], lineEndingsOnly: [] };
+
+  const diffArgs = ["diff", "--ignore-submodules", "--no-renames", "--name-only", "-z"];
+  const modified = new Set(splitGitPaths(await git([...diffArgs, "--ignore-cr-at-eol"])));
+  const rawModified = new Set(splitGitPaths(await git(diffArgs)));
+
+  const dirty = new Set();
+  const normalize = [];
+  for (let i = 0; i < entries.length; i++) {
+    const status = entries[i].slice(0, 2);
+    const file = entries[i].slice(3);
+    if (status === "??") continue;
+    if (/[RC]/.test(status)) dirty.add(entries[++i]);
+    if (status !== " M" || modified.has(file)) {
+      dirty.add(file);
+    } else if (rawModified.has(file)) {
+      normalize.push(file);
+    }
+  }
+  return { dirty: [...dirty], lineEndingsOnly: normalize };
+}
+
+function gitErrorDetail(err) {
+  return String(err?.stderr?.trim() || err?.message || "Git 命令失败")
+    .replace(/(https?:\/\/)[^\s/]+@/gi, "$1[redacted]@");
+}
+
+async function updateGit(pluginRoot, currentVersion) {
+  const git = async (args, timeout = 5000) => {
+    const { stdout } = await execFileAsync("git", ["-C", pluginRoot, "-c", "core.filemode=false", ...args], {
+      windowsHide: true,
+      timeout
+    });
+    return stdout;
+  };
+  const getStashId = async () => {
+    try {
+      return (await git(["rev-parse", "--verify", "--quiet", "refs/stash"])).trim();
+    } catch (err) {
+      if (err?.code === 1) return "";
+      throw err;
+    }
+  };
+  let changedFiles = [];
+  let preservedLocalConfigs = [];
+  let retriedDirect = false;
+  const fail = (reason, error) => ({
+    ok: false, status: "error", reason, currentVersion, error, changedFiles, preservedLocalConfigs, retriedDirect
+  });
+
+  let oldHead;
+  let localFiles;
+  let stashId = "";
+  try {
+    oldHead = (await git(["rev-parse", "HEAD"])).trim();
+    const { dirty, lineEndingsOnly } = await inspectGitWorktree(git);
+    if (dirty.some((file) => !LOCAL_CONFIG_FILES.includes(file))) {
+      const files = dirty.slice(0, 3).join("、");
+      const more = dirty.length > 3 ? `，另有 ${dirty.length - 3} 个` : "";
+      return fail("dirtyWorktree", `以下已追踪文件存在本地改动：${files}${more}。请提交或 stash 这些改动后重试。`);
+    }
+    localFiles = dirty;
+
+    if (lineEndingsOnly.length) {
+      await git(["--literal-pathspecs", "restore", "--worktree", "--", ...lineEndingsOnly]);
+    }
+    if (localFiles.length) {
+      const previousStash = await getStashId();
+      await git(["stash", "push", "-m", "ant-colony-auto-update-backup", "--", ...localFiles]);
+      stashId = await getStashId();
+      if (!stashId || stashId === previousStash) {
+        return fail("gitStash", "本机配置已变动，未能创建更新备份，请检查工作区后重试。");
+      }
+    }
+  } catch (err) {
+    return fail(localFiles?.length ? "gitStash" : "gitPull", gitErrorDetail(err));
+  }
+
+  let pullError = null;
+  try {
+    const pull = ["pull", "--ff-only", "origin", "main"];
+    try {
+      await git(pull, 25_000);
+    } catch (err) {
+      if (!/Failed to connect to (?:127\.0\.0\.1|localhost)|proxy/i.test(`${err?.stderr || ""}\n${err?.message || ""}`)) {
+        throw err;
+      }
+      retriedDirect = true;
+      await git(["-c", "http.proxy=", "-c", "https.proxy=", ...pull], 25_000);
+    }
+    const newHead = (await git(["rev-parse", "HEAD"])).trim();
+    changedFiles = splitGitPaths(await git(["diff", "--name-only", "--no-renames", "-z", oldHead, newHead]));
+  } catch (err) {
+    pullError = err;
+  }
+
+  if (stashId) {
+    const backup = `本机配置备份保留在 stash ${stashId.slice(0, 12)}，请手动合并。`;
+    try {
+      const topStash = await getStashId();
+      const localStatus = await git(["status", "--porcelain", "-uno", "-z", "--", ...localFiles]);
+      if (topStash !== stashId || localStatus) {
+        return fail("gitStashPop", `更新期间工作区或 stash 已变动。${backup}`);
+      }
+      try {
+        await git(["stash", "pop", "--index", "stash@{0}"]);
+        preservedLocalConfigs = localFiles;
+      } catch {
+        try {
+          await git(["restore", "--source=HEAD", "--staged", "--worktree", "--", ...localFiles]);
+        } catch (err) {
+          return fail("gitStashPop", `本机配置还原冲突，清理冲突失败：${gitErrorDetail(err)}。${backup}`);
+        }
+        return fail("gitStashPop", `本机配置还原冲突，已清理冲突并恢复为更新后的版本。${backup}`);
+      }
+    } catch (err) {
+      return fail("gitStashPop", `${gitErrorDetail(err)}。${backup}`);
+    }
+  }
+
+  if (pullError) return fail("gitPull", gitErrorDetail(pullError));
+  if (!changedFiles.length) {
+    return { ok: true, status: "current", method: "git", currentVersion, version: currentVersion, preservedLocalConfigs, retriedDirect };
+  }
+  return {
+    ok: true,
+    status: "updated",
+    method: "git",
+    previousVersion: currentVersion,
+    version: readLocalVersion(pluginRoot) || currentVersion,
+    changedFiles,
+    preservedLocalConfigs,
+    retriedDirect
+  };
+}
+
+function isRegularFile(file) {
+  const info = fs.lstatSync(file, { throwIfNoEntry: false });
+  if (!info) return false;
+  if (!info.isFile()) throw new Error(`更新目标不是普通文件：${path.basename(file)}`);
+  return true;
+}
+
+function preserveArchiveConfigs(sourceDir, pluginRoot) {
+  const preserved = [];
+  const readConfig = (file) => JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
+  for (const relativePath of LOCAL_CONFIG_FILES) {
+    const localFile = path.join(pluginRoot, relativePath);
+    if (!isRegularFile(localFile)) continue;
+    const incomingFile = path.join(sourceDir, relativePath);
+    if (!isRegularFile(incomingFile)) continue;
+    const local = readConfig(localFile);
+    const incoming = readConfig(incomingFile);
+    const isMcp = relativePath === "mcp_config.json";
+    const localEntries = isMcp ? local.mcpServers : { sidecar: local };
+    const incomingEntries = isMcp ? incoming.mcpServers : { sidecar: incoming };
+    let keepConfig = false;
+    for (const [name, entry] of Object.entries(localEntries || {})) {
+      const customCommand = typeof entry?.command === "string" && entry.command.trim() && entry.command !== "node";
+      const customEnv = entry?.env && typeof entry.env === "object" && !Array.isArray(entry.env) && Object.keys(entry.env).length > 0;
+      if (!customCommand && !customEnv) continue;
+      const target = Object.hasOwn(incomingEntries || {}, name) ? incomingEntries[name] : null;
+      if (!target || typeof target !== "object" || Array.isArray(target)) {
+        throw new Error(`更新包缺少与本机配置匹配的条目：${relativePath}`);
+      }
+      if (customCommand) target.command = entry.command;
+      if (customEnv) target.env = { ...target.env, ...entry.env };
+      keepConfig = true;
+    }
+    if (keepConfig) {
+      if (JSON.stringify(incoming) === JSON.stringify(local)) {
+        fs.copyFileSync(localFile, incomingFile);
+      } else {
+        fs.writeFileSync(incomingFile, `${JSON.stringify(incoming, null, 2)}\n`);
+      }
+      preserved.push(relativePath);
+    }
+  }
+  return preserved;
+}
+
+function archiveFileDigest(file) {
+  return createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+}
+
+function collectArchiveChanges(srcDir, dstDir, prefix = "") {
+  const changes = [];
+  for (const ent of fs.readdirSync(srcDir, { withFileTypes: true })) {
     if (ent.name === ".git" || ent.name === "node_modules") continue;
     const srcPath = path.join(srcDir, ent.name);
     const dstPath = path.join(dstDir, ent.name);
+    const relativePath = prefix + ent.name;
     if (ent.isDirectory()) {
-      copyTreeFiltered(srcPath, dstPath);
+      const current = fs.lstatSync(dstPath, { throwIfNoEntry: false });
+      if (current && !current.isDirectory()) throw new Error(`更新目标不是普通目录：${relativePath}`);
+      changes.push(...collectArchiveChanges(srcPath, dstPath, `${relativePath}/`));
     } else if (ent.isFile()) {
-      fs.copyFileSync(srcPath, dstPath);
+      const existed = isRegularFile(dstPath);
+      if (!existed || archiveFileDigest(srcPath) !== archiveFileDigest(dstPath)) {
+        changes.push({ srcPath, dstPath, relativePath, existed });
+      }
     }
+  }
+  return changes;
+}
+
+function installArchiveChanges(changes, backupDir) {
+  for (const [index, change] of changes.entries()) {
+    if (change.existed) fs.copyFileSync(change.dstPath, path.join(backupDir, String(index)));
+  }
+  let lastAttempted = -1;
+  try {
+    for (const [index, change] of changes.entries()) {
+      fs.mkdirSync(path.dirname(change.dstPath), { recursive: true });
+      lastAttempted = index;
+      fs.copyFileSync(change.srcPath, change.dstPath);
+    }
+  } catch (err) {
+    const failures = [];
+    for (let index = lastAttempted; index >= 0; index--) {
+      const { dstPath, relativePath, existed } = changes[index];
+      try {
+        if (existed) fs.copyFileSync(path.join(backupDir, String(index)), dstPath);
+        else fs.rmSync(dstPath, { force: true });
+      } catch {
+        failures.push(relativePath);
+      }
+    }
+    if (failures.length) {
+      const rollbackError = new Error(`安装失败，以下文件未能回滚：${failures.join("、")}。备份位于 ${backupDir}。`);
+      rollbackError.keepBackup = true;
+      throw rollbackError;
+    }
+    throw err;
   }
 }
 
-export async function applyPluginUpdate({
-  pluginRoot = DEFAULT_PLUGIN_ROOT,
-  checkVersion = null,
-  fetchImpl = (...args) => fetch(...args)
-} = {}) {
-  const currentVersion = readLocalVersion(pluginRoot);
-  if (!currentVersion) {
-    return { ok: false, status: "error", reason: "localVersion", error: "无法读取本地 plugin.json 版本号" };
-  }
-
-  // Path 1: Git-backed install (safe fast-forward pull if clean)
-  if (hasGitRepo(pluginRoot)) {
-    const st = await execFileAsync("git", ["-C", pluginRoot, "status", "--porcelain"], {
-      windowsHide: true,
-      timeout: 5000
-    });
-    if (String(st.stdout || "").trim()) {
-      return {
-        ok: false,
-        status: "error",
-        reason: "dirtyWorktree",
-        currentVersion,
-        error: "检测到本地仓库存在未提交改动，已跳过自动覆盖以保护你的修改。"
-      };
-    }
-    try {
-      await execFileAsync("git", ["-C", pluginRoot, "pull", "--ff-only", "origin", "main"], {
-        windowsHide: true,
-        timeout: 25000
-      });
-      const nextVer = readLocalVersion(pluginRoot) || currentVersion;
-      return {
-        ok: true,
-        status: "updated",
-        method: "git",
-        previousVersion: currentVersion,
-        version: nextVer
-      };
-    } catch (err) {
-      return {
-        ok: false,
-        status: "error",
-        reason: "gitPull",
-        currentVersion,
-        error: err?.message || "git pull --ff-only 失败"
-      };
-    }
-  }
-
-  // Path 2: Non-git archive install via strict HTTPS allowlist
+async function updateArchive(pluginRoot, currentVersion, checkVersion, fetchImpl) {
   const checker = checkVersion || createVersionChecker({ pluginRoot, fetchImpl });
-  const check = await checker("manual", { fresh: true });
-  if (check.status !== "update") {
-    if (check.status === "current") {
-      return { ok: true, status: "current", currentVersion, version: currentVersion };
-    }
-    return { ok: false, status: "error", reason: check.reason || "checkFailed", currentVersion, error: "版本检查失败，无法安装更新" };
-  }
-
-  const targetUrl = assertAllowedDownloadUrl(check.tarballUrl || `https://codeload.github.com/${REPO}/tar.gz/refs/heads/main`);
   let tmpDir = "";
+  let keepBackup = false;
   try {
+    const check = await checker("manual", { fresh: true });
+    if (check?.status !== "update") {
+      if (check?.status === "current") {
+        return { ok: true, status: "current", currentVersion, version: currentVersion };
+      }
+      return { ok: false, status: "error", reason: check?.reason || "checkFailed", currentVersion, error: "版本检查失败，无法安装更新" };
+    }
+    const targetUrl = assertAllowedDownloadUrl(check.tarballUrl || `https://codeload.github.com/${REPO}/tar.gz/refs/heads/main`);
     const signal = AbortSignal.timeout(30_000);
     let url = targetUrl;
     let resp = null;
@@ -373,7 +566,7 @@ export async function applyPluginUpdate({
       throw new Error("更新包超过安全大小限制 (25 MB)");
     }
 
-    tmpDir = fs.mkdtempSync(path.join(path.dirname(pluginRoot), ".ant-colony-upd-"));
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ant-colony-upd-"));
     const tgzPath = path.join(tmpDir, "release.tar.gz");
     const extractDir = path.join(tmpDir, "extract");
     fs.mkdirSync(extractDir, { recursive: true });
@@ -381,21 +574,34 @@ export async function applyPluginUpdate({
 
     await execFileAsync("tar", ["-xzf", tgzPath, "-C", extractDir], { windowsHide: true, timeout: 15000 });
     const topEntries = fs.readdirSync(extractDir, { withFileTypes: true }).filter((d) => d.isDirectory());
-    const sourceDir = topEntries.length === 1 ? path.join(extractDir, topEntries[0].name) : extractDir;
+    const sourceDir = topEntries.length === 1 && !fs.existsSync(path.join(extractDir, "plugin.json"))
+      ? path.join(extractDir, topEntries[0].name)
+      : extractDir;
     if (!fs.existsSync(path.join(sourceDir, "plugin.json"))) {
       throw new Error("更新包结构异常，缺少 plugin.json");
     }
 
-    copyTreeFiltered(sourceDir, pluginRoot);
+    const preservedLocalConfigs = preserveArchiveConfigs(sourceDir, pluginRoot);
+    const changes = collectArchiveChanges(sourceDir, pluginRoot);
+    const changedFiles = changes.map(({ relativePath }) => relativePath).sort();
+    if (!changedFiles.length) {
+      return { ok: true, status: "current", method: "archive", currentVersion, version: currentVersion, preservedLocalConfigs };
+    }
+    const backupDir = path.join(tmpDir, "backup");
+    fs.mkdirSync(backupDir);
+    installArchiveChanges(changes, backupDir);
     const nextVer = readLocalVersion(pluginRoot) || check.latestVersion || currentVersion;
     return {
       ok: true,
       status: "updated",
       method: "archive",
       previousVersion: currentVersion,
-      version: nextVer
+      version: nextVer,
+      changedFiles,
+      preservedLocalConfigs
     };
   } catch (err) {
+    keepBackup = Boolean(err?.keepBackup);
     return {
       ok: false,
       status: "error",
@@ -404,10 +610,49 @@ export async function applyPluginUpdate({
       error: err?.message || "安装更新失败"
     };
   } finally {
-    if (tmpDir) {
+    if (tmpDir && !keepBackup) {
       try {
         fs.rmSync(tmpDir, { recursive: true, force: true });
       } catch {}
     }
+  }
+}
+
+const inFlightUpdates = new Map();
+
+export async function applyPluginUpdate({
+  pluginRoot = DEFAULT_PLUGIN_ROOT,
+  checkVersion = null,
+  fetchImpl = (...args) => fetch(...args)
+} = {}) {
+  const root = path.resolve(pluginRoot);
+  let key = root;
+  try {
+    key = fs.realpathSync(root);
+  } catch {}
+  if (inFlightUpdates.has(key)) return inFlightUpdates.get(key);
+  const update = (async () => {
+    const currentVersion = readLocalVersion(root);
+    let result;
+    if (!currentVersion) {
+      result = { ok: false, status: "error", reason: "localVersion", error: "无法读取本地 plugin.json 版本号" };
+    } else if (hasGitRepo(root)) {
+      result = await updateGit(root, currentVersion);
+    } else {
+      result = await updateArchive(root, currentVersion, checkVersion, fetchImpl);
+    }
+    return {
+      changedFiles: [],
+      preservedLocalConfigs: [],
+      retriedDirect: false,
+      ...result,
+      reloadMode: classifyReloadMode(result.changedFiles)
+    };
+  })();
+  inFlightUpdates.set(key, update);
+  try {
+    return await update;
+  } finally {
+    inFlightUpdates.delete(key);
   }
 }

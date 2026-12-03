@@ -11,7 +11,7 @@
 零第三方依赖 · 仅走官方 CLI 与原生 RPC · 内置实时 Sidecar 看板
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
-[![Version v1.3.5](https://img.shields.io/badge/Version-v1.3.5-f59e0b.svg)](plugin.json)
+[![Version v1.3.6](https://img.shields.io/badge/Version-v1.3.6-f59e0b.svg)](plugin.json)
 [![Node.js 22.16+ or 24+](https://img.shields.io/badge/Node.js-22.16%2B_(22.x)_or_24%2B-38bdf8.svg)](plugin.json)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-3b82f6.svg)](server/mcp-server.mjs)
 [![Official CLIs Only](https://img.shields.io/badge/Channel-Official%20CLI%20Only-22c55e.svg)](SECURITY.md)
@@ -85,6 +85,7 @@
 1. 检查本机 Node.js 版本是否 >= 22.16（需要内置 node:sqlite）。
 2. 通过 `agy plugin install https://github.com/yc0203/ant-colony` 安装（若未安装 agy CLI，则直接 `git clone https://github.com/yc0203/ant-colony ~/.gemini/config/plugins/ant-colony`）。
 3. 先主动询问我是否已安装或需要配置 `codex` CLI、`dsh` CLI（DeepSeek Flash）或其他 Agent CLI（以及是否需要指定 `CODEX_INSTALL_DIR` / `CODEX_HOME` / `DSH_INSTALL_DIR` 等路径；严禁读取任何 auth/凭据文件），并检测对应 CLI 状态：
+   - 把自定义路径以 JSON 字符串写入 `~/.gemini/antigravity/plugin_data/ant-colony/local-config.json`。切勿为本机路径直接修改仓库里的 `mcp_config.json` 或 `sidecars/colony-board/sidecar.json`，以免一键更新或热加载时发生冲突。
    - 如果本机未安装其中某项 CLI：**切勿报错**，直接告知会自动使用 Antigravity 原生模型（Gemini / Claude）替代运行；
    - 仅当检测到本机**存在**该 CLI 可执行文件、但实测**无法正常使用**时，才报错并给出排查建议。
 4. 运行 `node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs`，确认全部 8 项测试通过且 stderr 为 0 字节。
@@ -150,18 +151,18 @@ node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs
 <details>
 <summary><b>可选环境变量、目录结构与运维说明（点击展开）</b></summary>
 
-插件默认自动从系统 `PATH` 与 `~/.codex` 发现官方 CLI；仅在非标准路径安装时按需覆盖：
+需要自定义路径时，将下表的三个路径键按需写入 `~/.gemini/antigravity/plugin_data/ant-colony/local-config.json`，使用非空 JSON 字符串。同名环境变量优先。切勿为本机路径直接修改仓库里的 `mcp_config.json` 或 `sidecars/colony-board/sidecar.json`，以免一键更新或热加载时发生冲突。
 
 | 环境变量 | 说明 | 默认解析顺序 |
 | :--- | :--- | :--- |
 | `ANT_COLONY_DB_PATH` | 自定义 SQLite 看板数据库路径 | `~/.gemini/antigravity/plugin_data/ant-colony/colony.db` |
-| `CODEX_INSTALL_DIR` | 自定义 `@openai/codex` 安装目录 | `CODEX_INSTALL_DIR` → 系统 `PATH` |
-| `CODEX_HOME` | 自定义 Codex 数据目录（只读缓存快照） | `CODEX_HOME` → `~/.codex` |
-| `DSH_INSTALL_DIR` | 自定义 `@deepseek-ai/dsh` 安装目录 | `DSH_INSTALL_DIR` → 系统 `PATH` |
+| `CODEX_INSTALL_DIR` | 自定义 `@openai/codex` 安装目录 | 环境变量 → `local-config.json` → 系统 `PATH` / 默认路径 |
+| `CODEX_HOME` | Codex CLI 运行时的数据目录 | 环境变量 → `local-config.json` → Codex 默认目录（`~/.codex`） |
+| `DSH_INSTALL_DIR` | 自定义 `@deepseek-ai/dsh` 安装目录 | 环境变量 → `local-config.json` → 系统 `PATH` / 默认路径 |
 
 ```text
 ant-colony/
-├── plugin.json                  # 插件清单（v1.3.5）与推荐提示词
+├── plugin.json                  # 插件清单（v1.3.6）与推荐提示词
 ├── mcp_config.json              # 零依赖 stdio MCP 服务配置
 ├── SECURITY.md                  # 安全境界与零凭据红线说明
 ├── assets/                      # Logo、深浅色自适应架构 SVG 与演示视频资源
@@ -178,7 +179,12 @@ ant-colony/
 ## 更新日志
 
 <details>
-<summary><b>查看完整版本更新记录（当前最新 v1.3.5，点击展开）</b></summary>
+<summary><b>查看完整版本更新记录（当前最新 v1.3.6，点击展开）</b></summary>
+
+### v1.3.6
+- **工蚁/引擎全链路 Token 统计与蚁后风渐变毛玻璃卡片**：在 `Members` 成员页为每只工蚁展示当前任务与本群累计 Token 花费（`.m-tok-kpi`），并将 `Members` 与 `Board` 卡片全面升级为蚁后同款 `135deg` 引擎主题渐变毛玻璃质感；首页三大引擎额度卡片统一新增放大清晰的「本群用量」Token 统计胶囊，并清理了进度圆环内冗余数字与 Antigravity 下方冗长模型列表。
+- **免冲突一键更新与分级热加载（`hot_ui` / `hot_sidecar` / `reload_window`）**：彻底解决本地路径改动、未追踪文件或 CRLF 换行导致的更新中断，支持自动 `git stash → pull --ff-only → pop` 保留本机配置（`mcp_config.json` / `sidecar.json`）、本地失效代理自动直连回退、压缩包校验与失败回滚，并新增仓外路径配置 `~/.gemini/antigravity/plugin_data/ant-colony/local-config.json`；纯 UI 变更自动热刷新页面、Sidecar 变更自动平滑重启热加载，仅在 MCP 内核变动时提示重载窗口。
+- **全端中英文字体统一优化**：为标题、正文、界面控件与等宽数字配置零外链的本地跨平台中英文协调字体栈（Windows / macOS / Linux），兼顾审美与 CSP 零外部资源安全规范。
 
 ### v1.3.5
 - **全站 Frosted Tactile 毛玻璃视觉革新（浅色 Pearl + 深色 Obsidian）**：在 `@309z` 贡献的 Frosted Tactile Dock（PR #3）基础上，将全屏大毛玻璃底层、视口固定底部悬浮胶囊导航、加深高对比浅色青柠绿（`#4d8f00`）与深色电光青柠（`#d4ff33`）、右上角常显 `v1.3.5` 版本胶囊以及放大 `40px` 更新菜单按钮统一应用至全部 5 个标签页与待机页。

@@ -11,7 +11,7 @@
 Zero third-party dependencies · Official CLIs & RPC only · Built-in Sidecar dashboard
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
-[![Version v1.3.5](https://img.shields.io/badge/Version-v1.3.5-f59e0b.svg)](plugin.json)
+[![Version v1.3.6](https://img.shields.io/badge/Version-v1.3.6-f59e0b.svg)](plugin.json)
 [![Node.js 22.16+ or 24+](https://img.shields.io/badge/Node.js-22.16%2B_(22.x)_or_24%2B-38bdf8.svg)](plugin.json)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-3b82f6.svg)](server/mcp-server.mjs)
 [![Official CLIs Only](https://img.shields.io/badge/Channel-Official%20CLI%20Only-22c55e.svg)](SECURITY.md)
@@ -85,6 +85,7 @@ Please install and configure the Ant Colony plugin from https://github.com/yc020
 1. Verify my Node.js version is >= 22.16 (needed for built-in node:sqlite).
 2. Install the plugin via `agy plugin install https://github.com/yc0203/ant-colony` (or `git clone https://github.com/yc0203/ant-colony ~/.gemini/config/plugins/ant-colony`).
 3. Ask me whether I have (or want to configure custom paths for) `codex` CLI, `dsh` CLI (DeepSeek Flash), or other Agent CLIs (e.g. `CODEX_INSTALL_DIR` / `CODEX_HOME` / `DSH_INSTALL_DIR`; NEVER read any auth/credential files):
+   - Save custom paths as JSON string values in `~/.gemini/antigravity/plugin_data/ant-colony/local-config.json`. Never edit the repository's `mcp_config.json` or `sidecars/colony-board/sidecar.json` for local paths. Keeping them outside the checkout prevents conflicts during one-click updates and hot reloads.
    - If a CLI is NOT installed on my machine, do NOT throw errors — simply inform me that Ant Colony automatically substitutes Antigravity native models (Gemini / Claude) seamlessly.
    - ONLY report an error and troubleshooting steps if a CLI binary IS detected on my machine yet fails to run or respond.
 4. Run `node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs` and confirm all 8 tests pass with 0-byte stderr.
@@ -150,18 +151,18 @@ Invoke `/ant-colony` in any Antigravity conversation whenever you want multi-mod
 <details>
 <summary><b>Optional Environment Variables, Directory Layout & Notes (click to expand)</b></summary>
 
-Ant Colony automatically discovers official CLIs via standard `PATH` and `~/.codex`. Override only when CLIs live in custom paths:
+For custom paths, put the three supported keys below in `~/.gemini/antigravity/plugin_data/ant-colony/local-config.json` as non-empty JSON strings. Environment variables take precedence when set. Keep the repository's `mcp_config.json` and `sidecars/colony-board/sidecar.json` free of local path edits so one-click updates and hot reloads can run without conflicts.
 
 | Variable | Purpose | Default Resolution |
 | :--- | :--- | :--- |
 | `ANT_COLONY_DB_PATH` | Custom SQLite board database path | `~/.gemini/antigravity/plugin_data/ant-colony/colony.db` |
-| `CODEX_INSTALL_DIR` | Custom `@openai/codex` installation folder | `CODEX_INSTALL_DIR` → system `PATH` |
-| `CODEX_HOME` | Custom Codex home directory (read-only cache lookup) | `CODEX_HOME` → `~/.codex` |
-| `DSH_INSTALL_DIR` | Custom `@deepseek-ai/dsh` installation folder | `DSH_INSTALL_DIR` → system `PATH` |
+| `CODEX_INSTALL_DIR` | Custom `@openai/codex` installation folder | Environment → `local-config.json` → system `PATH` / defaults |
+| `CODEX_HOME` | Custom home directory for Codex CLI runs | Environment → `local-config.json` → Codex default (`~/.codex`) |
+| `DSH_INSTALL_DIR` | Custom `@deepseek-ai/dsh` installation folder | Environment → `local-config.json` → system `PATH` / defaults |
 
 ```text
 ant-colony/
-├── plugin.json                  # Plugin manifest (v1.3.5) & starter prompts
+├── plugin.json                  # Plugin manifest (v1.3.6) & starter prompts
 ├── mcp_config.json              # Zero-dependency stdio MCP config
 ├── SECURITY.md                  # Security & zero-credential policy
 ├── assets/                      # Logo, adaptive dark/light SVGs & demo video assets
@@ -178,7 +179,12 @@ ant-colony/
 ## Changelog
 
 <details>
-<summary><b>Release History — Latest v1.3.5 (click to expand)</b></summary>
+<summary><b>Release History — Latest v1.3.6 (click to expand)</b></summary>
+
+### v1.3.6
+- **Per-Worker & Per-Engine Token Analytics + Frosted Gradient Cards**: Adds per-worker current-task & colony Token badges (`.m-tok-kpi`) on `Members`, upgrades `Members` and `Board` cards to Queen-style `135deg` directional frosted glass gradients, adds an enlarged unified Token usage pill across all 3 Overview quota cards (`Antigravity` / `Codex CLI` / `DSH`), and declutters the Goal progress ring center and Antigravity model breakdown rows.
+- **Zero-Conflict Self-Updating & Tiered Hot Reload (`hot_ui` / `hot_sidecar` / `reload_window`)**: Fixes false dirty-tree update failures by ignoring untracked files & CRLF drift (`.gitattributes`), auto-preserving local `mcp_config.json` & `sidecars/colony-board/sidecar.json` across `git stash → pull --ff-only → pop` and archive rollbacks, retrying direct connections when dead local proxies fail, adding external local CLI path overrides (`~/.gemini/antigravity/plugin_data/ant-colony/local-config.json`), and hot-reloading UI/Sidecar updates automatically when MCP core files are unchanged.
+- **Cross-Platform Local CJK & Latin Typography**: Applies coordinated zero-external-CDN display, editorial body, UI control, and monospace font stacks tailored for Chinese and English readability across Windows, macOS, and Linux.
 
 ### v1.3.5
 - **Full-Site Frosted Tactile Glass Overhaul (Light Pearl + Dark Obsidian)**: Unifies all 5 tabs (`Overview`, `Nest`, `Board`, `Members`, `Config`) and `Standby` under a full-canvas frosted glass aesthetic (building on `@309z`'s Frosted Tactile Dock PR #3) with deepened high-contrast light-mode lime (`#4d8f00`), electric dark-mode acid-lime (`#d4ff33`), viewport-fixed floating capsule dock, top-right persistent `v1.3.5` pill, and enlarged `40px` update controls in the `⋯` menu.

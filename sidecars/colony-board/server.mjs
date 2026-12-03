@@ -51,6 +51,7 @@ const AUTO_UPDATE_SETTING_KEY = "auto_update_enabled";
 
 const defaultVersionChecker = createVersionChecker({ pluginRoot: PLUGIN_ROOT });
 let _autoUpdateLastAttemptAt = 0;
+let _restartScheduled = false;
 
 function readAutoUpdateEnabled(store) {
   try {
@@ -142,7 +143,7 @@ function getCachedPluginVersion() {
   } catch {
     // fall through to readLocalVersion
   }
-  _cachedPluginVersion = readLocalVersion(PLUGIN_ROOT) || "1.3.5";
+  _cachedPluginVersion = readLocalVersion(PLUGIN_ROOT) || "1.3.6";
   return _cachedPluginVersion;
 }
 
@@ -728,6 +729,40 @@ function classifyAntEngine(ant) {
   return "native";
 }
 
+function getEngineTokenStats(store, quotas, workerAnts = null) {
+  const stats = {
+    native: { colonyTokens: 0, colonyCalls: 0, totalTokens: 0 },
+    codex: { colonyTokens: 0, colonyCalls: 0, totalTokens: 0 },
+    dsh: { colonyTokens: 0, colonyCalls: 0, totalTokens: 0 }
+  };
+  const totals = prepareStoreStmt(
+    store, "SELECT engine, SUM(COALESCE(total_tokens, 0)) AS tok FROM ants GROUP BY engine"
+  ).all();
+  for (const row of totals) stats[classifyAntEngine(row)].totalTokens += Number(row.tok || 0);
+  for (const ant of workerAnts || []) {
+    const engine = stats[classifyAntEngine(ant)];
+    engine.colonyTokens += Number(ant.total_tokens || 0);
+    engine.colonyCalls += Number(ant.turns || 0);
+  }
+  if (workerAnts) {
+    stats.dsh.colonyTokens = Math.max(stats.dsh.colonyTokens, Number(quotas.dsh?.colonyTokens || 0));
+    stats.dsh.colonyCalls = Math.max(stats.dsh.colonyCalls, Number(quotas.dsh?.colonyCalls || 0));
+  }
+  stats.dsh.totalTokens = Math.max(stats.dsh.totalTokens, Number(quotas.dsh?.totalTokens || 0));
+  return stats;
+}
+
+function getLatestMessageTokensByAnt(store, colonyId) {
+  // SQLite takes total_tokens from the row with MAX(seq), which is unique within the colony.
+  const rows = prepareStoreStmt(store, `
+    SELECT sender, total_tokens, MAX(seq)
+    FROM messages
+    WHERE colony_id = ? AND total_tokens > 0
+    GROUP BY sender
+  `).all(colonyId);
+  return new Map(rows.map((row) => [row.sender, Number(row.total_tokens)]));
+}
+
 function buildEmptyEngineSlots(maxCodex = DEFAULT_MAX_CODEX_CONCURRENCY) {
   return {
     native: { active: 0, unlimited: true, activeAnts: [] },
@@ -786,6 +821,7 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
       incremental: false,
       unchanged: false,
       quotas,
+      engineTokenStats: getEngineTokenStats(store, quotas),
       quotaRoutingAdvice,
       roleShortTags: ROLE_SHORT_TAGS || {},
       codexConcurrency: {
@@ -883,6 +919,7 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
       incremental: false,
       unchanged: false,
       quotas,
+      engineTokenStats: getEngineTokenStats(store, quotas),
       quotaRoutingAdvice,
       roleShortTags: ROLE_SHORT_TAGS || {},
       codexConcurrency: {
@@ -1014,6 +1051,9 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
   for (const c of channels) totalMessages += c.count;
 
   const quotas = readCurrentQuotasNonBlocking(store, activeColony.id);
+  const workerAnts = ants.filter((ant) => ant.name !== "coordinator");
+  const engineTokenStats = getEngineTokenStats(store, quotas, workerAnts);
+  const latestMessageTokens = getLatestMessageTokensByAnt(store, activeColony.id);
   const roleState = store.getColonyRoleConfig(activeColony.id);
   const quotaRoutingAdvice = buildQuotaRoutingAdvice(quotas, roleState.config);
 
@@ -1038,7 +1078,11 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
     recommendedPresets: RECOMMENDED_PRESETS,
     recommendedChoicesByMode: RECOMMENDED_CHOICES_BY_MODE,
     modelCatalog: getCachedModelCatalog(),
-    ants,
+    ants: ants.map((ant) => {
+      if (ant.name === "coordinator") return ant;
+      const colonyTokens = Number(ant.total_tokens || 0);
+      return { ...ant, currentTaskTokens: latestMessageTokens.get(ant.name) ?? colonyTokens, colonyTokens };
+    }),
     tasks,
     progress,
     messages,
@@ -1049,6 +1093,7 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
     incremental,
     unchanged,
     quotas,
+    engineTokenStats,
     quotaRoutingAdvice,
     roleShortTags: ROLE_SHORT_TAGS || {},
     codexConcurrency: {
@@ -1168,14 +1213,27 @@ export async function handleRefreshQuotas(data = {}, { mode = "standalone" } = {
   };
 }
 
+function scheduleSidecarRestart(result, mode) {
+  if (result.status !== "updated" || result.reloadMode !== "hot_sidecar" ||
+      mode !== "sidecar" || process.env.SIDECAR_FORCE_HTTP === "1") return result;
+  if (!_restartScheduled) {
+    _restartScheduled = true;
+    setTimeout(() => {
+      closeRuntimeStore();
+      process.exit(0);
+    }, 400).unref?.();
+  }
+  return { ...result, autoRestarting: true };
+}
+
 export async function handleVersionCheck(
   data = {},
-  { store = null, versionChecker = defaultVersionChecker, pluginRoot = PLUGIN_ROOT } = {}
+  { mode = "standalone", store = null, versionChecker = defaultVersionChecker, pluginRoot = PLUGIN_ROOT } = {}
 ) {
   const s = store || getRuntimeStore();
-  const mode = data?.mode === "auto" ? "auto" : "manual";
+  const checkMode = data?.mode === "auto" ? "auto" : "manual";
   const fresh = Boolean(data?.fresh);
-  const check = await versionChecker(mode, { fresh });
+  const check = await versionChecker(checkMode, { fresh });
   const autoUpdateEnabled = readAutoUpdateEnabled(s);
 
   let autoUpdateResult = null;
@@ -1185,7 +1243,7 @@ export async function handleVersionCheck(
     Date.now() - _autoUpdateLastAttemptAt > 10 * 60_000
   ) {
     _autoUpdateLastAttemptAt = Date.now();
-    autoUpdateResult = await applyPluginUpdate({ pluginRoot, checkVersion: versionChecker });
+    autoUpdateResult = await handlePluginUpdate({ mode, pluginRoot, versionChecker });
   }
 
   return {
@@ -1204,8 +1262,11 @@ export function handleAutoUpdateToggle(data = {}, { store = null } = {}) {
   return { ok: true, enabled: readAutoUpdateEnabled(s) };
 }
 
-export async function handlePluginUpdate({ versionChecker = defaultVersionChecker, pluginRoot = PLUGIN_ROOT } = {}) {
-  return await applyPluginUpdate({ pluginRoot, checkVersion: versionChecker });
+export async function handlePluginUpdate({
+  mode = "standalone", versionChecker = defaultVersionChecker, pluginRoot = PLUGIN_ROOT
+} = {}) {
+  const result = await applyPluginUpdate({ pluginRoot, checkVersion: versionChecker });
+  return scheduleSidecarRestart(result, mode);
 }
 
 export function handleRoleConfigUpdate(data = {}, { mode = "standalone", store: injectedStore = null } = {}) {
@@ -1404,7 +1465,7 @@ export function registerSidecarRoutes(app, SidecarResponse = null) {
     async (rawData) => {
       const data = normalizeBodyObject(rawData);
       if (!data) return makeError(400, "Request body must be a JSON object");
-      return await handleVersionCheck(data);
+      return await handleVersionCheck(data, { mode: "sidecar" });
     },
     "POST"
   );
@@ -1426,7 +1487,7 @@ export function registerSidecarRoutes(app, SidecarResponse = null) {
     async (rawData) => {
       const data = normalizeBodyObject(rawData);
       if (!data) return makeError(400, "Request body must be a JSON object");
-      return await handlePluginUpdate();
+      return await handlePluginUpdate({ mode: "sidecar" });
     },
     "POST"
   );

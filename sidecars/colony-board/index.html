@@ -100,9 +100,11 @@
       --ac-shadow-lg: 0 4px 12px rgba(18, 20, 23, 0.10), 0 20px 48px rgba(18, 20, 23, 0.16);
       --ac-card-shadow: var(--ac-card-rim), var(--ac-shadow-sm);
 
-      /* Screenshot 2 clean geometric rounded sans-serif + contextual size hierarchy */
-      --ac-font: var(--font-family, "Google Sans Flex", "Google Sans", "Inter", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Noto Sans SC", system-ui, sans-serif);
-      --ac-mono: var(--editor-font-family, "Google Sans Code", "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace);
+      /* Cross-platform scene-aware Chinese & English typography system (Zero external URLs / strict CSP) */
+      --ac-font-display: "Google Sans Flex", "Google Sans", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "OPPOSans", "Alibaba PuHuiTi 3.0", "Hiragino Sans GB", "Source Han Sans SC", "Noto Sans CJK SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      --ac-font: var(--font-family, "Google Sans Flex", "Google Sans", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif);
+      --ac-font-ui: "Google Sans Flex", "Google Sans", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Hiragino Sans GB", "Source Han Sans SC", "Noto Sans CJK SC", "Microsoft YaHei UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      --ac-mono: var(--editor-font-family, "Google Sans Code", "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
       --type-hero: clamp(22px, 2.3vw, 26px);
       --type-title: 15.5px;
       --type-sub: 13.5px;
@@ -231,13 +233,21 @@
       overflow-x: clip;
       font-family: var(--ac-font) !important;
       font-size: var(--type-body);
-      line-height: 1.5;
+      line-height: 1.55;
       color: var(--ac-fg);
       background: var(--ac-bg);
       background-color: var(--ac-bg);
       -webkit-font-smoothing: antialiased;
       text-rendering: optimizeLegibility;
+      font-feature-settings: "palt" 1;
       font-variant-ligatures: no-contextual;
+    }
+    h1, h2, h3, .brand-title, .goal-kpi, .workspace-worker h3, .card-title, .q-worker-title, .m-queen-kpi strong, .m-tok-kpi strong, .m-name {
+      font-family: var(--ac-font-display);
+    }
+    .badge, .role-tag, .eng-pill, .ch-badge, .q-token-stat, .q-worker-kicker, .cfg-q-pill, .cfg-pool-pill {
+      font-family: var(--ac-font-ui);
+      letter-spacing: 0.01em;
     }
     /* The preload may inject canvas styles with !important. */
     html[data-theme-mode="auto"],
@@ -3097,6 +3107,59 @@
       overflow: hidden;
     }
 
+    /* Unified Engine Token Usage Stat Row across all 3 Quota Cards */
+    .q-token-stat {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 14px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--q-eng-color, var(--ac-fg)) 9%, var(--ac-surface-2));
+      border: 1px solid color-mix(in srgb, var(--q-eng-color, var(--ac-fg)) 24%, var(--ac-line));
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ac-fg-muted);
+      font-variant-numeric: tabular-nums;
+      min-width: 0;
+    }
+    .q-token-stat-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+      flex: none;
+    }
+    .q-tok-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--q-eng-color, var(--ac-fg-muted));
+      box-shadow: 0 0 8px color-mix(in srgb, var(--q-eng-color, var(--ac-fg)) 52%, transparent);
+      flex: none;
+    }
+    .q-token-stat-val {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--ac-mono);
+      font-size: 13.5px;
+      color: var(--ac-fg-2);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+    .q-token-stat-val b {
+      color: var(--ac-fg);
+      font-size: 15.5px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+    }
+    .q-tok-sep {
+      opacity: 0.5;
+    }
+
     .q-deck-footer {
       display: flex;
       align-items: center;
@@ -4922,6 +4985,7 @@
 
     .msg-row {
       --msg-ch-color: var(--ac-lime);
+      --msg-eng-color: var(--msg-ch-color);
       position: relative;
       display: grid;
       grid-template-columns: 40px minmax(0, 1fr);
@@ -4929,13 +4993,29 @@
       margin: 0;
       padding: 13px 16px 13px 20px;
       border-radius: 20px;
-      background: var(--ac-glass);
+      background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--msg-eng-color) 13%, var(--ac-glass)) 0%,
+        color-mix(in srgb, var(--msg-eng-color) 5%, var(--ac-glass)) 52%,
+        color-mix(in srgb, var(--msg-eng-color) 1.5%, var(--ac-glass)) 100%
+      );
       backdrop-filter: var(--ac-glass-blur);
       -webkit-backdrop-filter: var(--ac-glass-blur);
-      border: var(--ov-frame-border);
-      box-shadow: var(--ov-card-shadow);
+      border: 1.5px solid color-mix(in srgb, var(--msg-eng-color) 28%, var(--ac-glass-line));
+      box-shadow: inset 0 1px 0 color-mix(in srgb, var(--msg-eng-color) 18%, rgba(255, 255, 255, 0.52)), var(--ov-card-shadow);
       cursor: pointer;
-      transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.16s ease, transform 0.14s ease;
+      transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, transform 0.14s ease;
+    }
+    :root[data-theme="dark"] .msg-row,
+    :root[data-theme-mode="dark"] .msg-row {
+      background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--msg-eng-color) 16%, var(--ac-glass)) 0%,
+        color-mix(in srgb, var(--msg-eng-color) 5.5%, var(--ac-glass)) 48%,
+        color-mix(in srgb, var(--msg-eng-color) 2%, var(--ac-glass)) 100%
+      );
+      border-color: color-mix(in srgb, var(--msg-eng-color) 34%, var(--ac-glass-line));
+      box-shadow: inset 0 1px 0 color-mix(in srgb, var(--msg-eng-color) 22%, rgba(255, 255, 255, 0.08)), var(--ov-frame-shadow);
     }
     /* Left Timeline Node Dot */
     .msg-row::before {
@@ -4964,15 +5044,25 @@
       pointer-events: none;
     }
     .msg-row:hover {
-      background: var(--ov-deck-front);
+      border-color: color-mix(in srgb, var(--msg-eng-color) 46%, var(--ac-glass-line));
+      background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--msg-eng-color) 18%, var(--ov-deck-front)) 0%,
+        color-mix(in srgb, var(--msg-eng-color) 6.5%, var(--ov-deck-front)) 52%,
+        var(--ov-deck-front) 100%
+      );
       box-shadow: var(--ov-deck-front-shadow);
     }
 
-    /* Channel-coded accent variable (clean frosted cards, NO garish full-card colored borders!) */
+    /* Channel-coded accent variable + Engine-coded Queen-style gradient hue */
     .msg-row.ch-main { --msg-ch-color: var(--ch-main); }
     .msg-row.ch-plan { --msg-ch-color: var(--ch-plan); }
     .msg-row.ch-code { --msg-ch-color: var(--ch-code); }
     .msg-row.ch-verify { --msg-ch-color: var(--ch-verify); }
+    .msg-row.eng-queen { --msg-eng-color: var(--eng-queen); }
+    .msg-row.eng-native { --msg-eng-color: var(--eng-native); }
+    .msg-row.eng-codex { --msg-eng-color: var(--eng-codex); }
+    .msg-row.eng-dsh { --msg-eng-color: var(--eng-dsh); }
 
     @media (max-width: 480px) {
       .feed { padding-left: 0; }
@@ -5309,20 +5399,38 @@
       margin: 0;
       padding: 15px 16px;
       border-radius: 22px;
-      border: var(--ov-frame-border);
-      background: var(--ac-glass);
+      border: 1.5px solid color-mix(in srgb, var(--m-eng-color) 32%, var(--ac-glass-line));
+      background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--m-eng-color) 16%, var(--ac-glass)) 0%,
+        color-mix(in srgb, var(--m-eng-color) 6%, var(--ac-glass)) 52%,
+        color-mix(in srgb, var(--m-eng-color) 2%, var(--ac-glass)) 100%
+      );
       backdrop-filter: var(--ac-glass-blur);
       -webkit-backdrop-filter: var(--ac-glass-blur);
-      box-shadow: var(--ov-card-shadow);
+      box-shadow: inset 0 1px 0 color-mix(in srgb, var(--m-eng-color) 22%, rgba(255, 255, 255, 0.55)), var(--ov-card-shadow);
       cursor: pointer;
-      transition: transform 0.16s var(--ac-ease), background-color 0.14s ease, opacity 0.2s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+      transition: transform 0.16s var(--ac-ease), background 0.16s ease, opacity 0.2s ease, border-color 0.16s ease, box-shadow 0.16s ease;
     }
+    :root[data-theme="dark"] .m-row,
+    :root[data-theme-mode="dark"] .m-row {
+      border-color: color-mix(in srgb, var(--m-eng-color) 38%, var(--ac-glass-line));
+      background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--m-eng-color) 19%, var(--ac-glass)) 0%,
+        color-mix(in srgb, var(--m-eng-color) 7%, var(--ac-glass)) 48%,
+        color-mix(in srgb, var(--m-eng-color) 2.5%, var(--ac-glass)) 100%
+      );
+      box-shadow: inset 0 1px 0 color-mix(in srgb, var(--m-eng-color) 24%, rgba(255, 255, 255, 0.08)), var(--ov-frame-shadow);
+    }
+    /* Subtle Queen-style top-left luminous engine aura */
     .m-row::after {
       content: "";
       position: absolute;
-      inset: auto -10% -30px -10%;
-      height: 54px;
-      background: radial-gradient(ellipse at 50% 100%, color-mix(in srgb, var(--m-eng-color) 18%, transparent), transparent 72%);
+      inset: -12px auto auto -12px;
+      width: 58%;
+      height: 75%;
+      background: radial-gradient(ellipse at 18% 18%, color-mix(in srgb, var(--m-eng-color) 14%, transparent), transparent 72%);
       pointer-events: none;
     }
     .m-row.eng-native { --m-eng-color: var(--eng-native); }
@@ -5331,13 +5439,19 @@
     .m-row.eng-queen { --m-eng-color: var(--eng-queen); }
     .m-row:hover {
       transform: translateY(-2px);
-      background: var(--ov-deck-front);
+      border-color: color-mix(in srgb, var(--m-eng-color) 52%, var(--ac-glass-line));
+      background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--m-eng-color) 22%, var(--ov-deck-front)) 0%,
+        color-mix(in srgb, var(--m-eng-color) 8%, var(--ov-deck-front)) 52%,
+        var(--ov-deck-front) 100%
+      );
       box-shadow: var(--ov-deck-front-shadow);
     }
     .m-row.st-working,
     .m-row.st-queued {
       opacity: 1;
-      border-color: color-mix(in srgb, var(--m-eng-color) 34%, var(--ac-glass-line));
+      border-color: color-mix(in srgb, var(--m-eng-color) 44%, var(--ac-glass-line));
     }
     /* Warm-Gold Translucent Frosted Queen Coordinator Banner */
     .m-row.eng-queen,
@@ -5350,11 +5464,12 @@
       opacity: 1;
       background: linear-gradient(
         135deg,
-        color-mix(in srgb, var(--eng-queen) 15%, var(--ac-glass)),
-        color-mix(in srgb, var(--eng-queen) 5%, var(--ac-glass))
+        color-mix(in srgb, var(--eng-queen) 18%, var(--ac-glass)) 0%,
+        color-mix(in srgb, var(--eng-queen) 6.5%, var(--ac-glass)) 52%,
+        color-mix(in srgb, var(--eng-queen) 2.5%, var(--ac-glass)) 100%
       );
-      border: 1.5px solid color-mix(in srgb, var(--eng-queen) 38%, var(--ac-glass-line));
-      box-shadow: var(--ov-frame-shadow);
+      border: 1.5px solid color-mix(in srgb, var(--eng-queen) 42%, var(--ac-glass-line));
+      box-shadow: inset 0 1px 0 color-mix(in srgb, var(--eng-queen) 26%, rgba(255, 255, 255, 0.28)), var(--ov-frame-shadow);
     }
     .m-queen-kpis {
       display: inline-flex;
@@ -5381,6 +5496,35 @@
       color: var(--ac-fg-muted);
       margin-top: 2px;
     }
+    /* Per-Worker Right-Aligned Token Spend KPI (matches Queen KPI visual grammar) */
+    .m-tok-kpi {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      line-height: 1.08;
+      flex-shrink: 0;
+      padding-left: 8px;
+    }
+    .m-tok-kpi strong {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      font-variant-numeric: tabular-nums;
+      color: var(--ac-fg);
+      white-space: nowrap;
+    }
+    .m-tok-kpi span {
+      font-size: 10px;
+      font-weight: 500;
+      color: var(--ac-fg-muted);
+      margin-top: 2px;
+      white-space: nowrap;
+    }
+    .m-tok-kpi.is-muted strong {
+      font-size: 13px;
+      font-weight: 650;
+      color: var(--ac-fg-2);
+    }
     @media (max-width: 560px) {
       .m-row.eng-queen {
         grid-template-columns: 46px minmax(0, 1fr);
@@ -5397,7 +5541,14 @@
     .m-row.st-done:not(.eng-queen),
     .m-row.st-waiting:not(.eng-queen),
     .m-row.st-idle:not(.eng-queen) {
-      opacity: 0.86;
+      opacity: 0.94;
+      border-color: color-mix(in srgb, var(--m-eng-color) 24%, var(--ac-glass-line));
+      background: linear-gradient(
+        135deg,
+        color-mix(in srgb, var(--m-eng-color) 11%, var(--ac-glass)) 0%,
+        color-mix(in srgb, var(--m-eng-color) 4%, var(--ac-glass)) 52%,
+        color-mix(in srgb, var(--m-eng-color) 1.5%, var(--ac-glass)) 100%
+      );
     }
     .m-row.st-done:not(.eng-queen):hover,
     .m-row.st-waiting:not(.eng-queen):hover,
@@ -6270,7 +6421,7 @@
         </button>
       </div>
       <div class="header-right-grp">
-        <span id="pluginVersionTag" class="hdr-chip version-chip header-version-pill" title="当前 Ant Colony 插件版本">v1.3.5</span>
+        <span id="pluginVersionTag" class="hdr-chip version-chip header-version-pill" title="当前 Ant Colony 插件版本">v1.3.6</span>
         <button type="button" class="icon-btn header-menu-toggle" id="headerMenuToggle" popovertarget="headerMenu"
           aria-label="蚁群与版本菜单">⋯</button>
       </div>
@@ -6590,6 +6741,8 @@
         lastConfigSig: "",
         lastVersionUiSig: "",
         lastStandbySig: "",
+        hotReloadTimer: null,
+        hotSidecarProbeTimer: null,
         themeMode: "auto",
         cfgOpenStage: null,
         cfgFocusIdx: -1,
@@ -6637,7 +6790,7 @@
         nestReplayTimer: null,
         nestReplaySpeed: 1,
         nestExpandAll: false,
-        pluginVersion: "1.3.5",
+        pluginVersion: "1.3.6",
         autoUpdateEnabled: false,
         autoUpdateToggling: false,
         updateChecking: false,
@@ -7721,6 +7874,31 @@
           ? "未安装 · 原生替代"
           : fmtCountdown(cdx.primaryResetAt) || fmtCountdown(cdx.secondaryResetAt) || (cdx.planType ? `Plan: ${cdx.planType}` : "实时采集");
 
+        const aggregateEngineStats = (key) => {
+          const serverStat = state.engineTokenStats?.[key];
+          const matchedAnts = fallbackWorkers.filter((a) => engineMeta(a.engine, a.model, a.name).key === key);
+          const fallbackTok = matchedAnts.reduce((acc, a) => acc + Math.max(0, Number(a.colonyTokens ?? a.total_tokens) || 0), 0);
+          const fallbackCalls = matchedAnts.reduce((acc, a) => acc + Math.max(0, Number(a.turns) || 0), 0);
+          const dshFallbackTok = key === "dsh" ? Math.max(fallbackTok, Number(dsh.colonyTokens || 0)) : fallbackTok;
+          const dshFallbackCalls = key === "dsh" ? Math.max(fallbackCalls, Number(dsh.colonyCalls || 0)) : fallbackCalls;
+          const colonyTokens = Number.isFinite(Number(serverStat?.colonyTokens)) ? Math.max(0, Number(serverStat.colonyTokens)) : dshFallbackTok;
+          const colonyCalls = Number.isFinite(Number(serverStat?.colonyCalls)) ? Math.max(0, Number(serverStat.colonyCalls)) : dshFallbackCalls;
+          const totalTokens = Number.isFinite(Number(serverStat?.totalTokens)) ? Math.max(colonyTokens, Number(serverStat.totalTokens)) : colonyTokens;
+          return { colonyTokens, colonyCalls, totalTokens };
+        };
+        const nativeTokStat = aggregateEngineStats("native");
+        const codexTokStat = aggregateEngineStats("codex");
+        const dshTokStat = aggregateEngineStats("dsh");
+        const renderTokenStatHtml = (stat, { unit = "轮", zeroLabel = "0 tok" } = {}) => {
+          const mainTxt = stat.colonyTokens > 0 ? fmtTokens(stat.colonyTokens) : zeroLabel;
+          const callsTxt = stat.colonyCalls > 0 ? `<span class="q-tok-sep">·</span><span>${stat.colonyCalls} ${esc(unit)}</span>` : "";
+          const tip = `本群用量 ${fmtTokens(stat.colonyTokens)}${stat.colonyCalls > 0 ? ` (${stat.colonyCalls} ${unit})` : ""} · 全群累计 ${fmtTokens(stat.totalTokens)}`;
+          return `<div class="q-token-stat" title="${esc(tip)}">
+            <span class="q-token-stat-left"><i class="q-tok-dot" aria-hidden="true"></i><span>本群用量</span></span>
+            <span class="q-token-stat-val"><b>${esc(mainTxt)}</b>${callsTxt}</span>
+          </div>`;
+        };
+
         const tileNative = `
             <!-- Engine 1: Antigravity (Purple Vertical Glass Test Tubes) -->
             <div class="q-tile${nativeHighlight ? " highlight" : nativeTight ? " tight" : ""}" style="--q-eng-color:var(--eng-native);" data-q-engine="native" title="Antigravity 原生双池（Gemini 5h/周额度 + Claude 独立池），原生子代理无并发上限">
@@ -7738,7 +7916,7 @@
                 ${renderTubeHtml({ label: "Gemini 周额度", pct: gem7d, displayPct: Number.isFinite(gem7d) ? `${clampPct(gem7d)}%` : "未公开", color: "var(--eng-native)", unknown: !Number.isFinite(gem7d), tip: gem7dTip })}
                 ${renderTubeHtml({ label: "Claude 池", pct: claPct, color: "var(--eng-native)", tip: claTip })}
               </div>
-              ${agModelsRows.length ? `<div class="q-models-line" title="${esc(agModelsSummary)}">${agModelsRows.map((row) => `<div class="q-models-row">${esc(row)}</div>`).join("")}</div>` : ""}
+              ${renderTokenStatHtml(nativeTokStat, { unit: "轮", zeroLabel: "0 tok（宿主池）" })}
               <div class="slot-strip">
                 <span>并发槽位</span>
                 <span class="slot-lamps" aria-label="Antigravity 并发槽位 活跃 ${activeNativeCount} / 无上限">${nativeLampsHtml}</span>
@@ -7764,6 +7942,7 @@
                 ${renderTubeHtml({ label: "5h 窗口", pct: cdx5h, color: "var(--eng-codex)", bad: cdx.status === "broken", tip: `Codex 5h 窗口: ${Number.isFinite(cdx5h) ? cdx5h + "%" : "—"}` })}
                 ${renderTubeHtml({ label: "7d 窗口", pct: cdx7d, color: "var(--eng-codex)", bad: cdx.status === "broken", tip: `Codex 7d 窗口: ${Number.isFinite(cdx7d) ? cdx7d + "%" : "—"}` })}
               </div>
+              ${renderTokenStatHtml(codexTokStat, { unit: "轮", zeroLabel: "0 tok" })}
               <div class="slot-strip">
                 <span>并发槽位</span>
                 <span class="slot-lamps" aria-label="Codex 并发槽位 ${activeCodexSlots}/${maxSlots}">${lampsHtml}</span>
@@ -7790,11 +7969,11 @@
                 <div class="q-dsh-info">
                   <div class="q-dsh-stats">
                     <span class="dsh-lamp${dshStatusInfo.bad ? " bad" : ""}"><i></i>${esc(dshStatusInfo.stateTxt)}</span>
-                    <span>本群 <b>${Number(dsh.colonyCalls || 0)}</b> 次 · <b>${esc(fmtTokens(dsh.colonyTokens || 0))}</b></span>
                   </div>
                   <p class="q-dsh-note" title="${esc(dshNoteText)}">${esc(dshNoteText)}</p>
                 </div>
               </div>
+              ${renderTokenStatHtml(dshTokStat, { unit: "次", zeroLabel: "0 tok" })}
               <div class="slot-strip">
                 <span>并发槽位</span>
                 <span class="slot-lamps" aria-label="DSH 并发槽位 活跃 ${activeDshCount} / 无上限">${dshLampsHtml}</span>
@@ -8164,6 +8343,7 @@
           workspace: [ui.overviewChannel, ui.overviewWorker],
           channels: state.channels,
           slots: state.engineSlots,
+          engTok: state.engineTokenStats,
           ants: (state.ants || []).map((a) => `${a.name}:${a.state}:${a.channel}:${a.engine}:${a.model}:${a.role}:${a.total_tokens}:${a.last_duration_ms}:${a.updated_at}`),
           tasks: (state.tasks || []).map((t) => `${t.task_id}:${t.title}:${t.group_id}:${t.group_title}:${t.status}:${t.assignee}:${t.updated_at}`),
           q: state.quotas?.updatedAt,
@@ -8352,10 +8532,6 @@
                   <circle class="track" cx="37" cy="37" r="31"/>
                   <circle class="fill" data-empty="${donePct === 0 ? "1" : "0"}"${donePct === 0 ? ' style="opacity:0"' : ""} cx="37" cy="37" r="31" pathLength="100" stroke-dasharray="${donePct} 100"/>
                 </svg>
-                <span class="goal-ring-center" aria-hidden="true">
-                  <span class="goal-ring-pct">${donePct}%</span>
-                  <span class="goal-ring-sub">${completed}/${total}</span>
-                </span>
               </div>
             </div>
             <div class="prog-bar" role="progressbar" aria-label="任务完成进度" aria-valuenow="${donePct}" title="${progressTitle}">
@@ -9928,7 +10104,7 @@
 
         const art = document.createElement("article");
         art.id = `msg-seq-${m.seq}`;
-        art.className = `msg-row ${chCls} kind-${kindCls}${expanded ? " expanded" : ""}`;
+        art.className = `msg-row ${chCls} eng-${engKey} kind-${kindCls}${expanded ? " expanded" : ""}`;
         art.dataset.seq = String(m.seq);
         art.dataset.channel = m.channel || "main";
         art.dataset.sender = m.sender || "";
@@ -10105,7 +10281,7 @@
           st: state.colony?.status,
           ko: ui.killedOpen,
           head: state.head,
-          ants: (state.ants || []).map((a) => `${a.name}:${a.state}:${a.model}:${a.turns}:${a.last_duration_ms}:${a.last_error}:${a.total_tokens}`)
+          ants: (state.ants || []).map((a) => `${a.name}:${a.state}:${a.model}:${a.turns}:${a.last_duration_ms}:${a.last_error}:${a.total_tokens}:${a.currentTaskTokens || 0}:${a.colonyTokens || 0}`)
         });
         if (!force && sig === ui.lastMembersSig) return;
         ui.lastMembersSig = sig;
@@ -10132,8 +10308,27 @@
           const rTag = roleTagOf(a.role, a.name, a.engine, a.model);
           const lp = lastMsgByAnt.get(a.name);
           const dur = fmtDuration(a.last_duration_ms);
-          const tok = a.total_tokens > 0 ? fmtTokens(a.total_tokens) : "";
-          const metricTxt = [dur, tok].filter(Boolean).join(" · ");
+          const rawCurTok = Number(a.currentTaskTokens);
+          const rawColTok = Number(a.colonyTokens);
+          const rawAntTok = Number(a.total_tokens);
+          const rawMsgTok = Number(lp?.total_tokens);
+          const hasExplicitCur = Number.isFinite(rawCurTok) && rawCurTok > 0;
+          const taskTokens = hasExplicitCur
+            ? rawCurTok
+            : Number.isFinite(rawColTok) && rawColTok > 0
+            ? rawColTok
+            : Number.isFinite(rawAntTok) && rawAntTok > 0
+            ? rawAntTok
+            : Number.isFinite(rawMsgTok) && rawMsgTok > 0
+            ? rawMsgTok
+            : 0;
+          const colonyTotalTok = Number.isFinite(rawColTok) && rawColTok > 0 ? rawColTok : Math.max(taskTokens, Number.isFinite(rawAntTok) ? rawAntTok : 0);
+          const isNativeHostPool = engKey === "native" && taskTokens === 0;
+          const tokMainVal = taskTokens > 0 ? fmtTokens(taskTokens).replace(/ tok$/, "") : isNativeHostPool ? "宿主计入" : "0 tok";
+          const tokSubLabel = hasExplicitCur ? "本任务 Token" : isNativeHostPool ? "原生宿主池" : "本任务 Token";
+          const tokTip = isNativeHostPool
+            ? "Antigravity 原生子代理 Token 由宿主池统一计量"
+            : `当前任务消耗 ${fmtTokens(taskTokens)}${colonyTotalTok > taskTokens ? ` · 本群累计 ${fmtTokens(colonyTotalTok)}` : ""}`;
           const hay = `${a.name} ${a.role} ${rTag} ${a.engine} ${em.vendor} ${a.model} ${a.channel} ${sm.label}`.toLowerCase();
           const filterGroup = (safeSt === "working" || safeSt === "queued" || safeSt === "error") ? "working" : safeSt === "done" ? "done" : "other";
           return `<div class="m-row eng-${engKey} st-${safeSt}" data-member-row data-mstate="${filterGroup}" data-mhay="${esc(hay)}" data-filter-ant="${esc(a.name)}">
@@ -10146,9 +10341,9 @@
                   <span class="m-name">@${esc(a.name)}</span>
                   <span class="m-role">— ${esc(rTag)}</span>
                 </div>
-                <div style="display:inline-flex;align-items:center;gap:6px;">
-                  ${metricTxt ? `<span class="card-sub num">${esc(metricTxt)}</span>` : ""}
-                  ${lp ? `<button type="button" class="seq-btn" data-jump-seq="${lp.seq}" title="跳转最新发帖 #${lp.seq}">#${lp.seq}</button>` : ""}
+                <div class="m-tok-kpi${isNativeHostPool ? " is-muted" : ""}" title="${esc(tokTip)}">
+                  <strong>${esc(tokMainVal)}</strong>
+                  <span>${esc(tokSubLabel)}</span>
                 </div>
               </div>
               <div class="m-tags">
@@ -10158,6 +10353,8 @@
                 <span class="badge">${a.sandbox === "workspace-write" ? "读写" : "只读"}</span>
                 ${a.worktree ? '<span class="badge">worktree</span>' : ""}
                 <span class="badge num">${Number(a.turns || 0)} 轮</span>
+                ${dur ? `<span class="badge num">⏱ ${esc(dur)}</span>` : ""}
+                ${lp ? `<button type="button" class="seq-btn" data-jump-seq="${lp.seq}" title="跳转最新发帖 #${lp.seq}">#${lp.seq}</button>` : ""}
               </div>
               ${a.last_error ? `<div class="m-err">${esc(a.last_error)}</div>` : ""}
               <div class="m-foot">
@@ -10877,6 +11074,46 @@
         }
       }
 
+      function scheduleHotReloadForUpdate(res) {
+        if (!res || res.status !== "updated") return;
+        const mode = String(res.reloadMode || "");
+        if (mode === "hot_ui") {
+          if (ui.hotReloadTimer) clearTimeout(ui.hotReloadTimer);
+          ui.hotReloadTimer = setTimeout(() => {
+            ui.hotReloadTimer = null;
+            window.location.reload();
+          }, 600);
+          return;
+        }
+        if (mode === "hot_sidecar") {
+          if (ui.hotSidecarProbeTimer) clearInterval(ui.hotSidecarProbeTimer);
+          const prevMtime = Number(ui.bootUiMtime || 0);
+          const targetVersion = String(res.version || "").replace(/^v/, "");
+          let attempts = 0;
+          let sawDrop = false;
+          ui.hotSidecarProbeTimer = setInterval(async () => {
+            attempts += 1;
+            if (attempts > 30) {
+              clearInterval(ui.hotSidecarProbeTimer);
+              ui.hotSidecarProbeTimer = null;
+              return;
+            }
+            try {
+              const probe = await apiGet("/api/state?since=0", 2500);
+              const nextMtime = Number(probe?.uiMtime || 0);
+              const nextVer = String(probe?.pluginVersion || "").replace(/^v/, "");
+              if (sawDrop || (prevMtime > 0 && nextMtime > 0 && nextMtime !== prevMtime) || (targetVersion && nextVer === targetVersion && attempts >= 2)) {
+                clearInterval(ui.hotSidecarProbeTimer);
+                ui.hotSidecarProbeTimer = null;
+                window.location.reload();
+              }
+            } catch {
+              sawDrop = true;
+            }
+          }, 900);
+        }
+      }
+
       function renderVersionHeaderUi() {
         const vSig = JSON.stringify([
           ui.pluginVersion,
@@ -10887,6 +11124,8 @@
           ui.updateStatus?.status || "",
           ui.updateStatus?.latestVersion || "",
           ui.updateStatus?.version || "",
+          ui.updateStatus?.reloadMode || "",
+          Array.isArray(ui.updateStatus?.preservedLocalConfigs) ? ui.updateStatus.preservedLocalConfigs.length : Number(Boolean(ui.updateStatus?.preservedLocalConfigs)),
           ui.updateStatus?.commitsBehind || 0,
           Boolean(ui.updateStatus?.dismissed),
           Boolean(ui.updateStatus?.manual),
@@ -10896,7 +11135,7 @@
         ui.lastVersionUiSig = vSig;
 
         if (el.pluginVersionTag) {
-          const v = String(ui.pluginVersion || "1.3.5").replace(/^v/, "");
+          const v = String(ui.pluginVersion || "1.3.6").replace(/^v/, "");
           el.pluginVersionTag.textContent = `v${v}`;
         }
         if (el.autoUpdateToggleBtn && el.autoUpdateLabel) {
@@ -10938,7 +11177,18 @@
             el.runUpdateBtn.disabled = ui.updateApplying;
             el.updateBanner.classList.remove("hidden");
           } else if (st.status === "updated") {
-            el.updateBannerText.textContent = `已成功更新至 v${st.version}，请重载 Antigravity 生效。`;
+            const hasPreserved = Array.isArray(st.preservedLocalConfigs) ? st.preservedLocalConfigs.length > 0 : Boolean(st.preservedLocalConfigs);
+            const preservedSuffix = hasPreserved ? "（已自动保留本机路径配置）" : "";
+            const verStr = String(st.version || ui.pluginVersion || "").replace(/^v/, "");
+            if (st.reloadMode === "hot_ui") {
+              el.updateBannerText.textContent = `已热更新至 v${verStr}，正在自动刷新看板…${preservedSuffix}`;
+            } else if (st.reloadMode === "hot_sidecar") {
+              el.updateBannerText.textContent = `已更新至 v${verStr}，Sidecar 正在后台热重启，稍后自动刷新…${preservedSuffix}`;
+            } else if (st.reloadMode === "reload_window") {
+              el.updateBannerText.textContent = `已更新至 v${verStr}（含 MCP 工具变更），请重载一次 Antigravity 窗口生效。${preservedSuffix}`;
+            } else {
+              el.updateBannerText.textContent = `已成功更新至 v${verStr}，请重载 Antigravity 生效。${preservedSuffix}`;
+            }
             el.runUpdateBtn.classList.add("hidden");
             el.updateBanner.classList.remove("hidden");
           } else if (st.status === "current" && st.manual) {
@@ -10964,6 +11214,7 @@
           if (res?.autoUpdateResult?.status === "updated") {
             ui.pluginVersion = res.autoUpdateResult.version || ui.pluginVersion;
             ui.updateStatus = { ...res.autoUpdateResult, manual: true };
+            scheduleHotReloadForUpdate(res.autoUpdateResult);
           } else {
             ui.updateStatus = { ...res, manual };
           }
@@ -11000,8 +11251,9 @@
         try {
           const res = await apiPost("/api/update", {}, 35000);
           ui.updateStatus = { ...res, manual: true };
-          if (res?.status === "updated" && res.version) {
-            ui.pluginVersion = res.version;
+          if (res?.status === "updated") {
+            if (res.version) ui.pluginVersion = res.version;
+            scheduleHotReloadForUpdate(res);
           }
         } catch (err) {
           ui.updateStatus = { status: "error", manual: true, error: `安装更新失败：${err?.message || err}` };
