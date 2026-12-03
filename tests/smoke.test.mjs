@@ -261,7 +261,7 @@ process.exit(0);
 test("1. Static v1.3 manifest, portable binary resolution, routing defaults, security redlines, NTFS junction fix & v1.3 UI checks", () => {
   const pluginJson = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, "plugin.json"), "utf8"));
   assert.equal(pluginJson.name, "ant-colony");
-  assert.equal(pluginJson.version, "1.3.4");
+  assert.equal(pluginJson.version, "1.3.5");
   assert.equal(pluginJson.logo, "assets/logo.svg");
   assert.ok(Array.isArray(pluginJson.suggestedPrompts) && pluginJson.suggestedPrompts.length >= 1);
 
@@ -332,7 +332,7 @@ test("1. Static v1.3 manifest, portable binary resolution, routing defaults, sec
   assert.equal(QUOTA_TTL_MS, 300_000, "QUOTA_TTL_MS must be 300000ms (5 minutes)");
   const quotaSrc = fs.readFileSync(path.join(PLUGIN_ROOT, "server", "quota.mjs"), "utf8");
   const runnersSrc = fs.readFileSync(path.join(PLUGIN_ROOT, "server", "runners.mjs"), "utf8");
-  assert.match(quotaSrc, /version:\s*"1\.3\.4"/, "quota.mjs clientInfo.version must be 1.3.4");
+  assert.match(quotaSrc, /version:\s*"1\.3\.5"/, "quota.mjs clientInfo.version must be 1.3.5");
   const uiHtml = fs.readFileSync(path.join(PLUGIN_ROOT, "sidecars", "colony-board", "index.html"), "utf8");
   assert.match(uiHtml, /<span class="q-name-text">Antigravity<\/span>/, "Antigravity quota card title must be concise");
   assert.match(uiHtml, /class="q-models-row"/, "Quota model breakdown must render wrapping pool rows");
@@ -1125,7 +1125,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     const initResp = await client.request("initialize", { protocolVersion: "2024-11-05" });
     assert.equal(initResp.jsonrpc, "2.0");
     assert.equal(initResp.result.serverInfo.name, "ant-colony");
-    assert.equal(initResp.result.serverInfo.version, "1.3.4");
+    assert.equal(initResp.result.serverInfo.version, "1.3.5");
     assert.equal(initResp.result.protocolVersion, "2024-11-05");
     assert.ok(initResp.result.capabilities.tools);
 
@@ -1153,7 +1153,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     // Verify startup P0-1 recovery marked pre-restart orphaned CLI ant & task as error
     const preStatus = await client.callTool("colony_status", { colonyId: "pre-restart", conversationId: "conv-pre" });
     assert.equal(preStatus.isError, false);
-    assert.equal(preStatus.data.serverVersion, "1.3.4");
+    assert.equal(preStatus.data.serverVersion, "1.3.5");
     assert.equal(preStatus.data.ants.find((a) => a.name === "stale-codex").state, "error");
     assert.equal(preStatus.data.tasks.find((t) => t.task_id === "task-stale-codex").status, "error");
 
@@ -1161,7 +1161,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     const modelsRes = await client.callTool("colony_models", {});
     assert.equal(modelsRes.isError, false);
     assert.equal(modelsRes.data.ok, true);
-    assert.equal(modelsRes.data.serverVersion, "1.3.4");
+    assert.equal(modelsRes.data.serverVersion, "1.3.5");
     assert.ok(modelsRes.data.codexConcurrency && typeof modelsRes.data.codexConcurrency.maxCodexConcurrency === "number");
     assert.equal(modelsRes.data.hardMaxCodexConcurrency, 4);
     assert.equal(modelsRes.data.roleRouting.architect.engine, "native");
@@ -1183,7 +1183,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
       maxCodexConcurrency: 99
     });
     assert.equal(initRound1.isError, false);
-    assert.equal(initRound1.data.serverVersion, "1.3.4");
+    assert.equal(initRound1.data.serverVersion, "1.3.5");
     assert.equal(initRound1.data.reusedColony, false);
     assert.equal(initRound1.data.configConfirmed, false, "New colony must start unconfirmed before role config gate");
     assert.equal(initRound1.data.roleConfig?.mode, "economy", "Default roleConfig mode should be economy");
@@ -1741,7 +1741,7 @@ test("5. Sidecar v1.3 (strict missingConversationId refusal, 3-engine engineSlot
     const healthJson = await healthRes.json();
     assert.equal(healthJson.ok, true);
     assert.equal(healthJson.mode, "standalone");
-    assert.equal(healthJson.version, "1.3.4");
+    assert.equal(healthJson.version, "1.3.5");
 
     // HTTP Security checks
     assert.equal((await fetch(`${baseUrl}/api/state`)).status, 405);
@@ -1807,7 +1807,7 @@ test("5. Sidecar v1.3 (strict missingConversationId refusal, 3-engine engineSlot
     assert.equal(standaloneAll.status, 200);
     assert.equal(standaloneAll.json.isolatedByConversation, false);
     assert.equal(standaloneAll.json.colonies.length, 2);
-    assert.equal(standaloneAll.json.pluginVersion, "1.3.4");
+    assert.equal(standaloneAll.json.pluginVersion, "1.3.5");
     assert.equal(standaloneAll.json.autoUpdateEnabled, false);
 
     // /api/auto-update persistence
@@ -1944,8 +1944,8 @@ test("7. Updater SemVer/GitHub check, merged LS GetUserStatus quota & missing-vs
 
   try {
     // 7a. Updater SemVer & release/manifest check
-    assert.equal(readLocalVersion(PLUGIN_ROOT), "1.3.4");
-    assert.equal(compareVersions("1.3.4", "1.3.3"), 1);
+    assert.equal(readLocalVersion(PLUGIN_ROOT), "1.3.5");
+    assert.equal(compareVersions("1.3.5", "1.3.4"), 1);
     assert.equal(compareVersions("v1.3.1", "1.3.1"), 0);
     assert.equal(parseVersion("1.3.1-beta.1")?.pre[0], "beta");
 
@@ -2550,7 +2550,7 @@ test("8. Dark-theme dropdown & Day/Night/Auto switcher, Role Identity cold-vs-wa
 test("9. Style C (Frosted Tactile Dock) visual contract, workspace cards, micro-interactions & CSP zero-external-resource checks", () => {
   const html = fs.readFileSync(SIDECAR_HTML_PATH, "utf8");
 
-  // 9a. Dual-theme tokens: Pearl Frosted Light (#f1f2ee) & Dark Studio (#0e1013) + Acid Lime (#d4ff33)
+  // 9a. Dual-theme tokens: Pearl Frosted Light (#f1f2ee + deepened #4d8f00) & Dark Studio (#0e1013 + electric #d4ff33)
   const lightRootMatch = html.match(/:root\s*\{([\s\S]*?)\}/);
   assert.ok(lightRootMatch, "index.html must define light :root token block");
   const lightRootCss = lightRootMatch[1];
@@ -2558,8 +2558,9 @@ test("9. Style C (Frosted Tactile Dock) visual contract, workspace cards, micro-
   assert.match(lightRootCss, /--ac-glass:\s*rgba\(/, "Light theme must define frosted --ac-glass surface token");
   assert.match(lightRootCss, /--ac-glass-line:\s*rgba\(/, "Light theme must define --ac-glass-line border token");
   assert.match(lightRootCss, /--ac-float:\s*#ffffff;/i, "Light theme must define --ac-float token");
-  assert.match(lightRootCss, /--ac-lime:\s*#d4ff33;/i, "Light theme must define acid-lime accent --ac-lime: #d4ff33");
-  assert.match(lightRootCss, /--ac-lime-ink:\s*#0e1013;/i, "Light theme must pair --ac-lime with high-contrast --ac-lime-ink: #0e1013");
+  assert.match(lightRootCss, /--ac-lime:\s*#4d8f00;/i, "Light theme must define deepened high-visibility green --ac-lime: #4d8f00");
+  assert.match(lightRootCss, /--ac-lime-ink:\s*#ffffff;/i, "Light theme must pair deepened --ac-lime with crisp --ac-lime-ink: #ffffff");
+  assert.match(lightRootCss, /--ac-lime-text:\s*#3b6e00;/i, "Light theme must define AA+ legible --ac-lime-text: #3b6e00");
   assert.match(lightRootCss, /--ac-ring:\s*var\(--ac-lime\);/, "Focus ring --ac-ring must bind to var(--ac-lime)");
   assert.match(lightRootCss, /--ac-card-rim:\s*inset\s+0\s+1px\s+0\s+rgba\(/, "Light theme must define top-edge --ac-card-rim highlight");
   assert.match(lightRootCss, /--ac-card-shadow:\s*var\(--ac-card-rim\),\s*var\(--ac-shadow-sm\);/, "--ac-card-shadow must compose --ac-card-rim with --ac-shadow-sm");
@@ -2570,6 +2571,8 @@ test("9. Style C (Frosted Tactile Dock) visual contract, workspace cards, micro-
   assert.ok(darkRootMatch, "index.html must define dark theme token block");
   const darkRootCss = darkRootMatch[1];
   assert.match(darkRootCss, /--ac-bg:\s*#0e1013;/i, "Dark theme must define --ac-bg: #0e1013");
+  assert.match(darkRootCss, /--ac-lime:\s*#d4ff33;/i, "Dark theme must keep electric acid-lime --ac-lime: #d4ff33");
+  assert.match(darkRootCss, /--ac-lime-ink:\s*#0e1013;/i, "Dark theme must pair electric --ac-lime with --ac-lime-ink: #0e1013");
   assert.match(darkRootCss, /--ac-glass:\s*rgba\(/, "Dark theme must define frosted --ac-glass surface token");
   assert.match(darkRootCss, /--ac-glass-line:\s*rgba\(/, "Dark theme must define --ac-glass-line border token");
   assert.match(darkRootCss, /--ac-cta-bg:\s*#d4ff33;/i, "Dark theme CTA background --ac-cta-bg must be acid-lime #d4ff33");
@@ -2596,8 +2599,8 @@ test("9. Style C (Frosted Tactile Dock) visual contract, workspace cards, micro-
   );
   assert.match(
     html,
-    /\.tab\.tab-hub\s*\{[\s\S]*?border-radius:\s*50%;[\s\S]*?color:\s*var\(--ac-lime-ink\);[\s\S]*?background:\s*var\(--ac-lime\);[\s\S]*?box-shadow:\s*0\s+0\s+28px\s+rgba\(212,\s*255,\s*51,\s*0\.62\);/,
-    "Central dock hub button (.tab.tab-hub) must render glowing acid-lime circle"
+    /\.tab\.tab-hub\s*\{[\s\S]*?border-radius:\s*50%;[\s\S]*?color:\s*var\(--ac-lime-ink\);[\s\S]*?background:\s*var\(--ac-lime\);[\s\S]*?box-shadow:\s*var\(--ov-hub-shadow\);/,
+    "Central dock hub button (.tab.tab-hub) must render theme-adaptive glowing lime circle via --ov-hub-shadow"
   );
   assert.match(
     html,
@@ -2737,19 +2740,34 @@ test("9. Style C (Frosted Tactile Dock) visual contract, workspace cards, micro-
     "renderWorkspaceHtml must render selectable back .worker-deck-card items with dynamic data-deck-idx"
   );
 
-  // 9e. Dynamic quota vertical bar metric card (.q-metric-card & peak highlighting)
-  assert.match(html, /\.q-metric-card\s*\{[\s\S]*?box-shadow:\s*var\(--ac-card-rim\);/, ".q-metric-card must define card surface with --ac-card-rim");
-  assert.match(html, /\.q-metric-priority\s*\{[\s\S]*?background:\s*var\(--ac-lime\);[\s\S]*?color:\s*var\(--ac-lime-ink\);/, ".q-metric-priority badge must highlight in acid-lime");
-  assert.match(html, /\.q-metric-chart\s*\{/, "index.html must define .q-metric-chart bar layout");
-  assert.match(html, /\.q-bar-col\.is-peak\s+\.q-bar-fill\s*\{\s*background:\s*var\(--ac-lime\);\s*\}/, "Peak quota bar (.q-bar-col.is-peak .q-bar-fill) must highlight in var(--ac-lime)");
+  // 9e. Worker-style quota cards with vertical glass tubes
+  assert.doesNotMatch(html, /<div\b[^>]*\sclass="(?:[^"\r\n]*\s)?q-metric-card(?=\s|")/, "Quota panel must omit the retired .q-metric-card markup");
+  assert.match(html, /\.q-tube-rack\s*\{[^}]*\balign-items:\s*flex-end;/, "Quota tube rack must align the tubes at the bottom");
+  assert.match(html, /\.q-tube\s*\{[^}]*\bheight:\s*\d+px;/, "Quota panel must style vertical .q-tube containers");
+  assert.match(html, /\.q-tube-liquid\s*\{[^}]*\bbackground:\s*linear-gradient\([^}]*var\(--tube-color,\s*var\(--eng-native\)\)/, "Tube liquid must use the engine color in its gradient");
+
+  const quotaPanel = html.match(/\bfunction\s+renderQuotaPanelHtml\([\s\S]*?^      \}/m)?.[0];
+  assert.ok(quotaPanel, "index.html must define renderQuotaPanelHtml");
+  const quotaKickers = [...quotaPanel.matchAll(/<div class="q-worker-top">\s*<span class="q-worker-kicker">([^<]+)<\/span>/g)];
+  assert.deepEqual(quotaKickers.map(([, label]) => label), ["NATIVE POOLS", "CODEX CLI", "DSH METERED"], "Quota cards must render the three worker-style header capsules");
   assert.match(
-    html,
-    /\.q-bar-peak\s*\{[\s\S]*?background:\s*var\(--ac-lime-ink\);[\s\S]*?color:\s*var\(--ac-lime\);/,
-    "Peak quota badge (.q-bar-peak) must style acid-lime text on --ac-lime-ink pill"
+    quotaPanel,
+    /const renderTubeHtml\s*=[\s\S]*?const validPct\s*=\s*clampPct\(pct\);\s*const liquidHeight\s*=\s*unknown\s*\?\s*\d+\s*:\s*validPct === null\s*\?\s*0\s*:\s*validPct;[\s\S]*?const liqClasses\s*=\s*\[\s*"q-tube-liquid",[\s\S]*?<div class="q-tube"[^>]*>\s*<div class="q-tube-chamber">\s*<div class="\$\{liqClasses\}" style="height:\$\{liquidHeight\}%;--tube-color:\$\{color\};"/,
+    "renderTubeHtml must apply the quota percentage and engine color to the liquid inside each tube"
   );
-  assert.match(html, /<div class="q-metric-card">[\s\S]*?<div class="q-metric-kpi"[\s\S]*?<ul class="q-metric-chart">/, "renderQuotaPanel must render .q-metric-card with KPI summary and .q-metric-chart");
-  assert.match(html, /class="q-bar-col\$\{isPeak\s*\?\s*" is-peak"\s*:\s*""\}"/, "renderQuotaPanel must toggle .is-peak class on peak quota column");
-  assert.match(html, /<span class="q-bar-peak">\$\{value\}<\/span>/, "renderQuotaPanel must render .q-bar-peak callout on the peak column");
+  const quotaTubes = [...quotaPanel.matchAll(/\$\{renderTubeHtml\(\{\s*label:\s*"([^"]+)",\s*pct:\s*([\w.]+),.*?\bcolor:\s*"var\((--eng-[\w-]+)\)"/g)];
+  assert.deepEqual(
+    quotaTubes.map(([, label, pct, color]) => [label, pct, color]),
+    [
+      ["Gemini 5h", "gem5h", "--eng-native"],
+      ["Gemini 周额度", "gem7d", "--eng-native"],
+      ["Claude 池", "claPct", "--eng-native"],
+      ["5h 窗口", "cdx5h", "--eng-codex"],
+      ["7d 窗口", "cdx7d", "--eng-codex"],
+      ["按量活性", "dshStatusInfo.pct", "--eng-dsh"]
+    ],
+    "renderQuotaPanelHtml must render each quota tube with its own percentage and engine color"
+  );
 
   // 9f. Command-palette acid-lime dropdown shortcut hint bar & delegated magnetic primary buttons
   assert.match(
@@ -2825,5 +2843,125 @@ test("9. Style C (Frosted Tactile Dock) visual contract, workspace cards, micro-
     allStyles,
     /url\(\s*['"]?(?:https?:)?\/\//i,
     "CSP violation: <style> must NOT load external or protocol-relative url() assets/fonts"
+  );
+
+  // 9h. Frosted backdrop, expandable Overview cards, Hive Workspace wheel cycling & viewport-fixed dock
+  assert.match(
+    html,
+    /\.app-glass-sheet\s*\{[\s\S]*?position:\s*fixed;[\s\S]*?backdrop-filter:\s*blur\(/,
+    "Wave 2 must render full-viewport frosted glass backdrop (.app-glass-sheet)"
+  );
+  assert.match(
+    html,
+    /<div class="header-right-grp">\s*<span\b[^>]*\bid="pluginVersionTag"[^>]*>v\d+\.\d+\.\d+[^<]*<\/span>\s*<button\b[^>]*\bid="headerMenuToggle"/,
+    "Header must display the version beside the menu toggle"
+  );
+  assert.match(
+    allStyles,
+    /#headerMenu\s+#checkUpdateBtn,\s*#headerMenu\s+#autoUpdateToggleBtn\s*\{[^}]*\bmin-height:\s*40px;/,
+    "Both update buttons in the header menu must be at least 40px tall"
+  );
+  assert.match(html, /class="q-deck-stage"/, "Quota panel must render Z-stacked .q-deck-stage deck");
+  assert.match(html, /\.q-deck-card\[data-deck-pos="0"\][\s\S]*?\.q-deck-card\[data-deck-pos="1"\][\s\S]*?\.q-deck-card\[data-deck-pos="2"\]/, "Stacked quota deck must style 3 Z-depth card positions (0..2)");
+  assert.match(html, /data-toggle-quota-expand/, "Quota deck header must expose top-right Expand/Collapse button");
+  assert.match(html, /\.quota-card\.is-expanded\s+\.q-deck-stage\s*\{[\s\S]*?grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\);/, "Expanded quota deck must spread all 3 engine cards horizontally across 3 columns");
+  assert.match(html, /ui\.quotaDeckIndex/, "Quota deck active card index must persist in ui state across polls");
+  assert.match(html, /ui\.quotaDeckExpanded/, "Quota deck expanded state must persist in ui state across polls");
+  assert.match(html, /addEventListener\(\s*"wheel"[\s\S]*?q-deck-stage/, "Quota deck must support mouse-wheel cycling between engine cards");
+  assert.match(
+    allStyles,
+    /\.q-deck-stage\[data-quota-deck="stacked"\]\s+\.q-deck-card\s*>\s*\.q-tile\s+\.slot-strip\s*\{[^}]*\bmax-height:\s*0;[^}]*\bopacity:\s*0;/,
+    "Stacked quota cards must collapse the concurrency slots at rest"
+  );
+  assert.match(
+    allStyles,
+    /\.q-deck-stage\[data-quota-deck="stacked"\]:is\(:hover,\s*:focus-within,\s*\.is-slot-peek\)\s+\.q-deck-card\[data-deck-pos="0"\]\s*>\s*\.q-tile\s+\.slot-strip\s*\{[^}]*\bmax-height:\s*[1-9]\d*px;[^}]*\bopacity:\s*1;/,
+    "Stacked quota cards must reveal the front card's concurrency slots on hover or focus"
+  );
+  assert.match(
+    html,
+    /#tab-overview\.active\s*\{[^}]*grid-template-areas:\s*"goal quota"\s*"workspace workspace";[^}]*align-items:\s*stretch;/,
+    "Desktop Overview must align Goal and quota above a full-width Hive Workspace"
+  );
+  assert.match(html, /#tab-overview\.active\s*>\s*\.ov-workspace\s*\{[^}]*grid-area:\s*workspace;/, "Hive Workspace must occupy the bottom Overview grid area");
+  assert.match(html, /\.workspace-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*[\d.]+fr\)\s+minmax\(0,\s*[\d.]+fr\);/, "Wide Hive Workspace must lay out the worker deck and channels side by side");
+  assert.match(
+    allStyles,
+    /#tab-overview\.active:has\(\s*>\s*\.ov-goal-wrap\.is-expanded\s*\)\s*\{[^}]*grid-template-areas:\s*"quota workspace"\s*"goal goal";/,
+    "Expanding Goal must place it below quota and Workspace"
+  );
+  assert.match(
+    allStyles,
+    /#tab-overview\.active:has\(\s*>\s*\.quota-card\.is-expanded\s*\)\s*\{[^}]*grid-template-areas:\s*"goal workspace"\s*"quota quota";/,
+    "Expanding quota must place it below Goal and Workspace"
+  );
+  assert.match(html, /\boverviewWidePanel:\s*"workspace",/, "Overview must default to a wide Workspace");
+  assert.match(
+    html,
+    /const isWorkspaceWide\s*=\s*ui\.overviewWidePanel === "workspace";\s*const expandWsBtnHtml\s*=\s*!isWorkspaceWide\s*\?\s*`<button\b[^>]*\bdata-toggle-workspace-expand\b/,
+    "Narrow Workspace must expose a control to move it back to the wide row"
+  );
+  assert.match(
+    html,
+    /closest\("\[data-toggle-workspace-expand\]"\)\)\s*\{\s*ui\.overviewWidePanel\s*=\s*"workspace";\s*ui\.workflowExpanded\s*=\s*false;\s*ui\.quotaDeckExpanded\s*=\s*false;/,
+    "Expanding Workspace must collapse both Goal and quota"
+  );
+  assert.match(
+    html,
+    /closest\("\[data-toggle-quota-expand\]"\)[^{]*\{\s*ui\.quotaDeckExpanded\s*=\s*!ui\.quotaDeckExpanded;\s*ui\.overviewWidePanel\s*=\s*ui\.quotaDeckExpanded\s*\?\s*"quota"\s*:\s*"workspace";\s*ui\.workflowExpanded\s*=\s*false;/,
+    "The quota toggle must collapse Goal and switch the wide row between quota and Workspace"
+  );
+
+  assert.match(html, /const embeddedWorkflowHtml\s*=\s*`<section class="ov-wf-card ov-wf-embedded"/, "Overview must render the embedded Workflow section");
+  assert.match(
+    html,
+    /const goalHtml\s*=\s*`<div class="ov-goal-wrap\$\{isWfExpanded\s*\?\s*" is-expanded"\s*:\s*""\}"[\s\S]*?<section class="card goal-card">[\s\S]*?\$\{embeddedWorkflowHtml\}\s*<\/section>/,
+    "Goal card must contain Workflow and apply its expansion state to the Goal wrapper"
+  );
+  assert.match(html, /<button\b[^>]*class="q-deck-expand-btn"\s+data-toggle-workflow-expand\s+aria-expanded="\$\{String\(isWfExpanded\)\}"/, "Workflow toggle must share the quota expand button style and expose its expanded state");
+  assert.match(html, /<div class="goal-head-actions">[\s\S]*?\$\{expandWorkflowBtnHtml\}\s*<\/div>/, "Goal header actions must contain the Workflow toggle");
+  assert.match(html, /const isWfExpanded\s*=\s*Boolean\(ui\.workflowExpanded\);/, "Workflow rendering must use the stored expansion state");
+  assert.match(
+    html,
+    /closest\("\[data-toggle-workflow-expand\]"\)\)\s*\{\s*ui\.workflowExpanded\s*=\s*!ui\.workflowExpanded;\s*ui\.overviewWidePanel\s*=\s*ui\.workflowExpanded\s*\?\s*"goal"\s*:\s*"workspace";\s*ui\.quotaDeckExpanded\s*=\s*false;/,
+    "The Workflow toggle must collapse quota and switch the wide row between Goal and Workspace"
+  );
+  assert.match(
+    allStyles,
+    /\.ov-goal-wrap\.is-expanded\s+\.ov-wf-card\.ov-wf-embedded\s+\.wf-stack\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\);/,
+    "Expanded Workflow must give each task group the full card width"
+  );
+  assert.match(html, /#tab-overview\.active\s*>\s*\.ov-goal-wrap\.is-expanded\s*,[^{}]*\{[^}]*grid-column:\s*1\s*\/\s*-1;/, "Expanded Goal and Workflow must span both Overview columns");
+  assert.match(html, /\.goal-ring\s+\.fill\[data-empty="1"\]\s*\{[^}]*opacity:\s*0;/, "Goal ring must hide the stroke to avoid a green dot at 0% completion");
+  assert.match(
+    html,
+    /<circle class="fill"\s+data-empty="\$\{donePct === 0\s*\?\s*"1"\s*:\s*"0"\}"[^\r\n]*stroke-dasharray="\$\{donePct\} 100"/,
+    "Goal ring must bind its empty state and stroke length to the completion percentage"
+  );
+  assert.doesNotMatch(
+    allStyles,
+    /\.goal-ring\s+circle\s*\{[^}]*\bvector-effect:\s*non-scaling-stroke\b/,
+    "Goal ring stroke must scale with its SVG so the ring closes at 100%"
+  );
+
+  assert.match(allStyles, /\.nest-detail-title\s*>\s*span\s*\{[^}]*\bdisplay:\s*block;/, "Nest detail subtitle must use a direct-child rule");
+  assert.doesNotMatch(allStyles, /\.nest-detail-title\s+span\s*\{/, "Nest detail badges inside the title must stay inline");
+
+  const overviewWheel = html.match(/el\.tabOverview\.addEventListener\(\s*"wheel",([\s\S]*?)\{\s*passive:\s*false\s*\}\s*\);/)?.[1];
+  assert.ok(overviewWheel, "Overview must attach a non-passive wheel listener");
+  assert.match(
+    overviewWheel,
+    /const workerDeck\s*=\s*ev\.target\.closest\?\.\("\.workspace-worker-deck"\);\s*if\s*\(workerDeck && ui\.state\)\s*\{[\s\S]*?if\s*\(roster\.length <= 1\)\s*return;\s*ev\.preventDefault\(\);[\s\S]*?if\s*\(now < ui\.workerWheelLockUntil\)\s*return;\s*ui\.workerWheelLockUntil\s*=\s*now \+ 180;/,
+    "Worker deck wheel handler must intercept scrolling for multiple workers and throttle switching to 180 ms"
+  );
+  assert.match(
+    overviewWheel,
+    /const step\s*=\s*delta > 0\s*\?\s*1\s*:\s*-1;\s*const nextIdx\s*=\s*\(curIdx \+ step \+ roster\.length\)\s*%\s*roster\.length;[\s\S]*?ui\.overviewWorker\s*=\s*roster\[nextIdx\]\.name;\s*renderOverview\(ui\.state,\s*true,\s*\{\s*settleDeck:\s*true\s*\}\);/,
+    "Worker deck wheel handler must cycle through the roster and render the selected worker"
+  );
+  assert.doesNotMatch(
+    html,
+    /\.overview-dock-slot\s+\.tabs\s*\{[\s\S]*?position:\s*absolute/,
+    "Floating bottom dock (.tabs) must remain viewport-fixed and NEVER be downgraded to position: absolute"
   );
 });

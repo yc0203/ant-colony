@@ -11,7 +11,7 @@
 零第三方依赖 · 仅走官方 CLI 与原生 RPC · 内置实时 Sidecar 看板
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
-[![Version v1.3.4](https://img.shields.io/badge/Version-v1.3.4-f59e0b.svg)](plugin.json)
+[![Version v1.3.5](https://img.shields.io/badge/Version-v1.3.5-f59e0b.svg)](plugin.json)
 [![Node.js 22.16+ or 24+](https://img.shields.io/badge/Node.js-22.16%2B_(22.x)_or_24%2B-38bdf8.svg)](plugin.json)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-3b82f6.svg)](server/mcp-server.mjs)
 [![Official CLIs Only](https://img.shields.io/badge/Channel-Official%20CLI%20Only-22c55e.svg)](SECURITY.md)
@@ -161,7 +161,7 @@ node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs
 
 ```text
 ant-colony/
-├── plugin.json                  # 插件清单（v1.3.4）与推荐提示词
+├── plugin.json                  # 插件清单（v1.3.5）与推荐提示词
 ├── mcp_config.json              # 零依赖 stdio MCP 服务配置
 ├── SECURITY.md                  # 安全境界与零凭据红线说明
 ├── assets/                      # Logo、深浅色自适应架构 SVG 与演示视频资源
@@ -178,7 +178,12 @@ ant-colony/
 ## 更新日志
 
 <details>
-<summary><b>查看完整版本更新记录（当前最新 v1.3.4，点击展开）</b></summary>
+<summary><b>查看完整版本更新记录（当前最新 v1.3.5，点击展开）</b></summary>
+
+### v1.3.5
+- **全站 Frosted Tactile 毛玻璃视觉革新（浅色 Pearl + 深色 Obsidian）**：在 `@309z` 贡献的 Frosted Tactile Dock（PR #3）基础上，将全屏大毛玻璃底层、视口固定底部悬浮胶囊导航、加深高对比浅色青柠绿（`#4d8f00`）与深色电光青柠（`#d4ff33`）、右上角常显 `v1.3.5` 版本胶囊以及放大 `40px` 更新菜单按钮统一应用至全部 5 个标签页与待机页。
+- **「上二窄 + 下一宽」三卡无冲突互换与竖向玻璃试管额度**：重构总览为三卡互换舞台（展开 `Colony Goal`、`模型额度` 或 `Hive Workspace` 任意一项即切至底部通栏宽位，其余两项自动等高并排顶栏窄位）；额度卡改用员工蚁风毛玻璃叠放卡 + 引擎色竖向试管溶液（紫/绿/蓝）、滚轮循环置顶与悬停微展并发槽位；Goal 内嵌 Workflow 展开态改为全宽宽卡片完整显示任务标题。
+- **后四页全面美化与多项细节 Bug 修复**：全面革新 `Nest`（毛玻璃分段顶栏、纤细回放条与悬浮图例）、`Board`（单行筛选搜索条、左时间线节点与卡片内 3px 色条）、`Members`（暖金蚁后 KPI 横幅 + 双列引擎光晕工蚁卡）与 `Config`（双列毛玻璃环节配置卡）；彻底修复 100% 进度圆环 35° 缺口（`non-scaling-stroke`）、`#nestDetail` 抽屉标签拉满全宽、宽展初始配置提醒，并同步上线 GitHub Actions CI 与 Issue/PR 表单模板。
 
 ### v1.3.4
 - **Swarm 风格待机引导页（`is-standby`）**：当前对话尚未开启蚁群时默认进入简洁待机态（`#standbyScreen`、`syncStandbyMode`），自动隐藏主标签栏、工作区与页脚；在对话框输入 `/ant-colony` 激活蚁群后自动解锁并切换至总览、蚁巢与公告板主视图。

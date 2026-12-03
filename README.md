@@ -11,7 +11,7 @@
 Zero third-party dependencies · Official CLIs & RPC only · Built-in Sidecar dashboard
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
-[![Version v1.3.4](https://img.shields.io/badge/Version-v1.3.4-f59e0b.svg)](plugin.json)
+[![Version v1.3.5](https://img.shields.io/badge/Version-v1.3.5-f59e0b.svg)](plugin.json)
 [![Node.js 22.16+ or 24+](https://img.shields.io/badge/Node.js-22.16%2B_(22.x)_or_24%2B-38bdf8.svg)](plugin.json)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-3b82f6.svg)](server/mcp-server.mjs)
 [![Official CLIs Only](https://img.shields.io/badge/Channel-Official%20CLI%20Only-22c55e.svg)](SECURITY.md)
@@ -161,7 +161,7 @@ Ant Colony automatically discovers official CLIs via standard `PATH` and `~/.cod
 
 ```text
 ant-colony/
-├── plugin.json                  # Plugin manifest (v1.3.4) & starter prompts
+├── plugin.json                  # Plugin manifest (v1.3.5) & starter prompts
 ├── mcp_config.json              # Zero-dependency stdio MCP config
 ├── SECURITY.md                  # Security & zero-credential policy
 ├── assets/                      # Logo, adaptive dark/light SVGs & demo video assets
@@ -178,7 +178,12 @@ ant-colony/
 ## Changelog
 
 <details>
-<summary><b>Release History — Latest v1.3.4 (click to expand)</b></summary>
+<summary><b>Release History — Latest v1.3.5 (click to expand)</b></summary>
+
+### v1.3.5
+- **Full-Site Frosted Tactile Glass Overhaul (Light Pearl + Dark Obsidian)**: Unifies all 5 tabs (`Overview`, `Nest`, `Board`, `Members`, `Config`) and `Standby` under a full-canvas frosted glass aesthetic (building on `@309z`'s Frosted Tactile Dock PR #3) with deepened high-contrast light-mode lime (`#4d8f00`), electric dark-mode acid-lime (`#d4ff33`), viewport-fixed floating capsule dock, top-right persistent `v1.3.5` pill, and enlarged `40px` update controls in the `⋯` menu.
+- **Conflict-Free "Top 2 Narrow + Bottom 1 Wide" Overview & Vertical Test-Tube Quota Deck**: Replaces redundant quota bar charts with sleek Z-stacked frosted cards featuring engine-colored vertical glass test-tubes (Antigravity purple / Codex green / DSH blue), mouse-wheel card cycling, hover-reveal concurrency slot strips, and a unified 3-panel swap (`Goal`, `Quota`, `Hive Workspace`) where any expanded panel smoothly takes the full-width bottom stage while the other two align equal-height on top; embedded Goal workflow groups expand as full-width cards without truncating task titles.
+- **Redesigned Nest / Board / Members / Config & Key Bug Fixes**: Upgrades `Nest` (frosted segmented controls, slim scrubber, floating legend), `Board` (single-row toolbar, vertical timeline dots, 3px left accent rail), `Members` (warm amber-gold Queen KPI banner + 2-column engine-glow worker grid), and `Config` (2-column frosted stage cards); fixes the 100% Goal ring 35° gap (`non-scaling-stroke`), fixes full-width stretched badges in `#nestDetail`, widens initial config reminders, and ships automated GitHub Actions CI + Issue/PR templates.
 
 ### v1.3.4
 - **Swarm-Style Standby Landing Screen (`is-standby`)**: Boots the Sidecar board in a clean standby view (`#standbyScreen`, `syncStandbyMode`) whenever no colony is active in the current conversation — hiding main tabs, workspace panels, and footer until `/ant-colony` activates a colony, then seamlessly unlocking and rendering the live workspace.
