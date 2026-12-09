@@ -37,17 +37,31 @@ const {
   createVersionChecker,
   applyPluginUpdate
 } = await import("../../server/updater.mjs");
+const {
+  closeActiveHudProcess,
+  closeHudHttpBridge,
+  ensureHudHttpBridge,
+  launchFloatingHud,
+  normalizeHudSkin,
+  normalizeHudTheme,
+  sanitizeHudColonyId
+} = await import("./hud-launcher.mjs");
 
 const __selfPath = path.resolve(fileURLToPath(import.meta.url));
 const __dirname = path.dirname(__selfPath);
 const PLUGIN_ROOT = path.resolve(__dirname, "../..");
 const HTML_FILE = path.join(__dirname, "index.html");
+const HUD_HTML_FILE = path.join(__dirname, "hud.html");
+const HUD_WORKER_FILE = path.join(__dirname, "hud-worker.js");
 const MAX_REQUEST_BODY_BYTES = 64 * 1024;
 const HARD_MAX_CODEX_CONCURRENCY = 4;
 const DEFAULT_MAX_CODEX_CONCURRENCY = 3;
 const DEFAULT_STANDALONE_PORT = 39420;
 const QUOTA_MANUAL_TIMEOUT_MS = 7_500;
 const AUTO_UPDATE_SETTING_KEY = "auto_update_enabled";
+export const HUD_STREAM_MAX_CLIENTS = 8;
+export const HUD_STREAM_POLL_MS = 1000;
+export const HUD_STREAM_KEEPALIVE_MS = 15_000;
 
 const defaultVersionChecker = createVersionChecker({ pluginRoot: PLUGIN_ROOT });
 let _autoUpdateLastAttemptAt = 0;
@@ -56,6 +70,16 @@ let _restartScheduled = false;
 function readAutoUpdateEnabled(store) {
   try {
     return store?.getSetting?.(AUTO_UPDATE_SETTING_KEY, "false") === "true";
+  } catch {
+    return false;
+  }
+}
+
+function readCodexBackpressureActive(store) {
+  try {
+    const raw = store?.getSetting?.("codex_backpressure_until", "0");
+    const until = Number(raw || 0);
+    return Number.isFinite(until) && until > Date.now();
   } catch {
     return false;
   }
@@ -99,6 +123,13 @@ const DEFAULT_TASK_GROUPS = Object.freeze({
 let _runtimeStore = null;
 let _cachedHtml = "";
 let _cachedHtmlMtimeMs = -1;
+let _cachedHudHtml = "";
+let _cachedHudHtmlMtimeMs = -1;
+let _cachedHudWorker = "";
+let _cachedHudWorkerMtimeMs = -1;
+let _lastSidecarHostFocus = { conversationId: "", colonyId: "", ts: 0 };
+const _hudStreamClients = new Set();
+let _hudStreamTimer = null;
 let _lastHtmlMtimeMs = -1;
 let _htmlMtimeCheckedAt = 0;
 let _cachedPluginVersion = "";
@@ -143,7 +174,7 @@ function getCachedPluginVersion() {
   } catch {
     // fall through to readLocalVersion
   }
-  _cachedPluginVersion = readLocalVersion(PLUGIN_ROOT) || "1.3.6";
+  _cachedPluginVersion = readLocalVersion(PLUGIN_ROOT) || "1.3.7";
   return _cachedPluginVersion;
 }
 
@@ -203,6 +234,132 @@ function getHtmlContent() {
   } catch (err) {
     return `<!DOCTYPE html><html lang="zh-CN"><body><pre>Failed to load index.html: ${String(err?.message || err)}</pre></body></html>`;
   }
+}
+
+function getHudHtmlContent() {
+  try {
+    const stat = fs.statSync(HUD_HTML_FILE);
+    if (stat.mtimeMs !== _cachedHudHtmlMtimeMs || !_cachedHudHtml) {
+      _cachedHudHtml = fs.readFileSync(HUD_HTML_FILE, "utf8");
+      _cachedHudHtmlMtimeMs = stat.mtimeMs;
+    }
+    return _cachedHudHtml;
+  } catch (err) {
+    return `<!DOCTYPE html><html lang="zh-CN"><body><pre>Failed to load hud.html: ${String(err?.message || err)}</pre></body></html>`;
+  }
+}
+
+const FALLBACK_HUD_WORKER_JS =
+  'let _t = null;\nfunction start(ms) { if (_t) clearInterval(_t); const iv = Math.max(250, Number(ms) || 1000); _t = setInterval(() => postMessage({ type: "tick", now: Date.now() }), iv); }\naddEventListener("message", (e) => { if (e.data?.type === "stop") { if (_t) { clearInterval(_t); _t = null; } } else if (e.data?.type === "start") { start(e.data.intervalMs); } });\nstart(1000);\n';
+
+function getHudWorkerContent() {
+  try {
+    const stat = fs.statSync(HUD_WORKER_FILE);
+    if (stat.mtimeMs !== _cachedHudWorkerMtimeMs || !_cachedHudWorker) {
+      _cachedHudWorker = fs.readFileSync(HUD_WORKER_FILE, "utf8");
+      _cachedHudWorkerMtimeMs = stat.mtimeMs;
+    }
+    return _cachedHudWorker;
+  } catch {
+    return FALLBACK_HUD_WORKER_JS;
+  }
+}
+
+export function recordSidecarHostFocus({ conversationId = "", colonyId = "", now = Date.now() } = {}) {
+  const cleanConv = typeof conversationId === "string" ? conversationId.trim() : "";
+  const cleanColony = typeof colonyId === "string" ? colonyId.trim() : "";
+  if (!cleanConv && !cleanColony) return _lastSidecarHostFocus;
+  _lastSidecarHostFocus = {
+    conversationId: cleanConv,
+    colonyId: cleanColony,
+    ts: Number.isFinite(Number(now)) ? Number(now) : Date.now()
+  };
+  return _lastSidecarHostFocus;
+}
+
+export function getLastSidecarHostFocus() {
+  return { ..._lastSidecarHostFocus };
+}
+
+export function resetSidecarHostFocus() {
+  _lastSidecarHostFocus = { conversationId: "", colonyId: "", ts: 0 };
+}
+
+function computeHudStateSignature(payload) {
+  try {
+    return JSON.stringify({ ...payload, serverTime: 0 });
+  } catch {
+    return "";
+  }
+}
+
+function removeHudStreamClient(client) {
+  if (!client || !_hudStreamClients.has(client)) return;
+  _hudStreamClients.delete(client);
+  try {
+    if (client.res && !client.res.writableEnded) {
+      client.res.end();
+    }
+  } catch {}
+  if (_hudStreamClients.size === 0 && _hudStreamTimer) {
+    clearInterval(_hudStreamTimer);
+    _hudStreamTimer = null;
+  }
+}
+
+function pushHudStreamClient(client, now = Date.now(), { force = false } = {}) {
+  if (!client || !client.res || client.res.writableEnded || client.res.destroyed) {
+    removeHudStreamClient(client);
+    return;
+  }
+  try {
+    const payload = getHudStatePayload(client.params, { mode: client.mode });
+    const sig = computeHudStateSignature(payload);
+    if (force || sig !== client.lastSignature) {
+      client.res.write(`event: state\ndata: ${JSON.stringify(payload)}\n\n`);
+      client.lastSignature = sig;
+      client.lastSentAt = now;
+    } else if (now - client.lastSentAt >= HUD_STREAM_KEEPALIVE_MS) {
+      client.res.write(": keepalive\n\n");
+      client.lastSentAt = now;
+    }
+  } catch {
+    removeHudStreamClient(client);
+  }
+}
+
+export function broadcastHudStreamUpdate() {
+  if (_hudStreamClients.size === 0) return;
+  const now = Date.now();
+  for (const client of Array.from(_hudStreamClients)) {
+    pushHudStreamClient(client, now, { force: false });
+  }
+}
+
+function ensureHudStreamTimer() {
+  if (_hudStreamTimer || _hudStreamClients.size === 0) return;
+  _hudStreamTimer = setInterval(() => {
+    broadcastHudStreamUpdate();
+  }, HUD_STREAM_POLL_MS);
+  _hudStreamTimer.unref?.();
+}
+
+function closeHudStreamClientsForServer(srv) {
+  for (const client of Array.from(_hudStreamClients)) {
+    if (client.srv === srv) {
+      removeHudStreamClient(client);
+    }
+  }
+}
+
+export function closeAllHudStreamClients() {
+  for (const client of Array.from(_hudStreamClients)) {
+    removeHudStreamClient(client);
+  }
+}
+
+export function getHudStreamClientCount() {
+  return _hudStreamClients.size;
 }
 
 function safeParseRefs(refsJson) {
@@ -662,21 +819,28 @@ function queryColonyTasks(store, colonyId, ants = [], messages = []) {
 function computeColonyProgress(store, colonyId, tasks = [], ants = []) {
   // Compute directly in a single O(n) pass when tasks or ants are already hydrated, avoiding redundant SQL queries
   if (Array.isArray(tasks) && tasks.length > 0) {
-    const total = tasks.length;
+    let total = 0;
     let completed = 0;
     let working = 0;
     let queued = 0;
     let error = 0;
     let blocked = 0;
+    let recovered = 0;
     for (const t of tasks) {
       const st = String(t.status || "").toLowerCase();
+      if (st === "recovered") {
+        recovered += 1;
+        continue;
+      }
+      total += 1;
       if (st === "done" || st === "completed") completed += 1;
       else if (st === "working" || st === "running") working += 1;
       else if (st === "error" || st === "failed") error += 1;
       else if (st === "blocked") blocked += 1;
       else queued += 1;
     }
-    return { total, completed, working, queued, error, blocked, pct: Math.round((completed / total) * 100) };
+    const pct = total > 0 ? Math.round((completed / total) * 100) : recovered > 0 ? 100 : 0;
+    return { total, completed, working, queued, error, blocked, recovered, pct };
   }
 
   try {
@@ -689,13 +853,16 @@ function computeColonyProgress(store, colonyId, tasks = [], ants = []) {
         const queued = Math.max(0, Number(p.queued || 0));
         const error = Math.max(0, Number(p.error || 0));
         const blocked = Math.max(0, Number(p.blocked || 0));
+        const recovered = Math.max(0, Number(p.recovered || 0));
         const pct =
           p.pct !== undefined && Number.isFinite(Number(p.pct))
             ? Math.max(0, Math.min(100, Math.round(Number(p.pct))))
             : total > 0
               ? Math.round((completed / total) * 100)
-              : 0;
-        return { total, completed, working, queued, error, blocked, pct };
+              : recovered > 0
+                ? 100
+                : 0;
+        return { total, completed, working, queued, error, blocked, recovered, pct };
       }
     }
   } catch {
@@ -718,7 +885,39 @@ function computeColonyProgress(store, colonyId, tasks = [], ants = []) {
   }
 
   const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
-  return { total, completed, working, queued, error, blocked: 0, pct };
+  return { total, completed, working, queued, error, blocked: 0, recovered: 0, pct };
+}
+
+function getRecoveredOnlyAntNames(tasks = []) {
+  const activeErrorAssignees = new Set();
+  const recoveredAssignees = new Set();
+  for (const t of tasks || []) {
+    const assignee = String(t?.assignee || "").trim();
+    if (!assignee) continue;
+    const st = String(t.status || "").toLowerCase();
+    if (st === "error" || st === "failed") activeErrorAssignees.add(assignee);
+    else if (st === "recovered") recoveredAssignees.add(assignee);
+  }
+  const resolvedOnly = new Set();
+  for (const name of recoveredAssignees) {
+    if (!activeErrorAssignees.has(name)) resolvedOnly.add(name);
+  }
+  return resolvedOnly;
+}
+
+function queryColonyIncidents(store, colonyId, limit = 50) {
+  if (!store || !colonyId) return [];
+  try {
+    if (typeof store.listIncidents === "function") {
+      return store.listIncidents(colonyId, limit) || [];
+    }
+    if (!tableExists(store, "incidents")) return [];
+    return store.db
+      .prepare("SELECT * FROM incidents WHERE colony_id = ? ORDER BY created_at DESC, id DESC LIMIT ?")
+      .all(colonyId, limit);
+  } catch {
+    return [];
+  }
 }
 
 function classifyAntEngine(ant) {
@@ -812,7 +1011,8 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
       modelCatalog: getCachedModelCatalog(),
       ants: [],
       tasks: [],
-      progress: { total: 0, completed: 0, working: 0, queued: 0, error: 0, blocked: 0, pct: 0 },
+      progress: { total: 0, completed: 0, working: 0, queued: 0, error: 0, blocked: 0, recovered: 0, pct: 0 },
+      incidents: [],
       messages: [],
       channels: [],
       head: 0,
@@ -824,6 +1024,7 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
       engineTokenStats: getEngineTokenStats(store, quotas),
       quotaRoutingAdvice,
       roleShortTags: ROLE_SHORT_TAGS || {},
+      codexBackpressure: readCodexBackpressureActive(store),
       codexConcurrency: {
         activeCodex: 0,
         queuedCodex: 0,
@@ -884,6 +1085,10 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
   }
 
   if (!activeColony) {
+    if (data?.hostFocusEvent === true && convId) {
+      recordSidecarHostFocus({ conversationId: convId, colonyId: "" });
+      broadcastHudStreamUpdate();
+    }
     const quotas = readCurrentQuotasNonBlocking(store, null);
     const roleConfig = store.getGlobalRoleConfig();
     const quotaRoutingAdvice = buildQuotaRoutingAdvice(quotas, roleConfig);
@@ -910,7 +1115,8 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
       modelCatalog: getCachedModelCatalog(),
       ants: [],
       tasks: [],
-      progress: { total: 0, completed: 0, working: 0, queued: 0, error: 0, blocked: 0, pct: 0 },
+      progress: { total: 0, completed: 0, working: 0, queued: 0, error: 0, blocked: 0, recovered: 0, pct: 0 },
+      incidents: [],
       messages: [],
       channels: [],
       head: 0,
@@ -922,6 +1128,7 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
       engineTokenStats: getEngineTokenStats(store, quotas),
       quotaRoutingAdvice,
       roleShortTags: ROLE_SHORT_TAGS || {},
+      codexBackpressure: readCodexBackpressureActive(store),
       codexConcurrency: {
         activeCodex: 0,
         queuedCodex: 0,
@@ -943,6 +1150,14 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
         totalTokens: 0
       }
     };
+  }
+
+  if (data?.hostFocusEvent === true) {
+    recordSidecarHostFocus({
+      conversationId: convId || String(activeColony.conversation_id || ""),
+      colonyId: activeColony.id
+    });
+    broadcastHudStreamUpdate();
   }
 
   const ants = store.listAnts(activeColony.id);
@@ -1009,6 +1224,8 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
 
   const tasks = queryColonyTasks(store, activeColony.id, ants, messages);
   const progress = computeColonyProgress(store, activeColony.id, tasks, ants);
+  const incidents = queryColonyIncidents(store, activeColony.id, 50);
+  const recoveredOnlyAnts = getRecoveredOnlyAntNames(tasks);
 
   const maxCodexConcurrency = Math.max(
     1,
@@ -1035,8 +1252,10 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
     else if (st === "queued") queuedAnts += 1;
     else if (st === "waiting") waitingAnts += 1;
     else if (st === "done") doneAnts += 1;
-    else if (st === "error") errorAnts += 1;
-    else if (st === "killed") killedAnts += 1;
+    else if (st === "error") {
+      if (!recoveredOnlyAnts.has(a.name)) errorAnts += 1;
+      else waitingAnts += 1;
+    } else if (st === "killed") killedAnts += 1;
 
     if (a.name !== "coordinator") {
       const eng = classifyAntEngine(a);
@@ -1085,6 +1304,7 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
     }),
     tasks,
     progress,
+    incidents,
     messages,
     channels: mergedChannels,
     head,
@@ -1096,6 +1316,7 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
     engineTokenStats,
     quotaRoutingAdvice,
     roleShortTags: ROLE_SHORT_TAGS || {},
+    codexBackpressure: readCodexBackpressureActive(store),
     codexConcurrency: {
       activeCodex: activeCodexNames.length,
       queuedCodex: queuedCodexNames.length,
@@ -1140,9 +1361,10 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
 
 export function handleSelectColony(data = {}, { mode = "standalone" } = {}) {
   const convId = typeof data.conversationId === "string" ? data.conversationId.trim() : "";
+  const hostFocusEvent = data?.hostFocusEvent === true;
   const rawId = data.colonyId;
   if (rawId === undefined || rawId === null || rawId === "" || rawId === "latest") {
-    return getStatePayload({ conversationId: convId }, { mode });
+    return getStatePayload({ conversationId: convId, hostFocusEvent }, { mode });
   }
   if (mode === "sidecar" && !convId) {
     return { ok: false, status: 403, error: "Missing conversationId in embedded sidecar mode" };
@@ -1159,7 +1381,7 @@ export function handleSelectColony(data = {}, { mode = "standalone" } = {}) {
   if (convId && String(found.conversation_id || "") !== convId) {
     return { ok: false, status: 403, error: `Colony '${trimmed}' does not belong to this conversation` };
   }
-  return getStatePayload({ colonyId: found.id, conversationId: convId }, { mode });
+  return getStatePayload({ colonyId: found.id, conversationId: convId, hostFocusEvent }, { mode });
 }
 
 export async function handleRefreshQuotas(data = {}, { mode = "standalone" } = {}) {
@@ -1219,6 +1441,8 @@ function scheduleSidecarRestart(result, mode) {
   if (!_restartScheduled) {
     _restartScheduled = true;
     setTimeout(() => {
+      closeAllHudStreamClients();
+      closeActiveHudProcess();
       closeRuntimeStore();
       process.exit(0);
     }, 400).unref?.();
@@ -1358,6 +1582,7 @@ export function handleRoleConfigUpdate(data = {}, { mode = "standalone", store: 
 
   const quotas = readCurrentQuotasNonBlocking(s, targetColony?.id || null);
   const quotaRoutingAdvice = buildQuotaRoutingAdvice(quotas, nextCfg);
+  broadcastHudStreamUpdate();
 
   return {
     ok: true,
@@ -1370,6 +1595,323 @@ export function handleRoleConfigUpdate(data = {}, { mode = "standalone", store: 
     modelCatalog: getCachedModelCatalog(),
     quotaRoutingAdvice
   };
+}
+
+function buildEmptyEngineTokenStats() {
+  return {
+    native: { tokens: 0, active: 0, queued: 0, error: 0, total: 0 },
+    codex: { tokens: 0, active: 0, queued: 0, error: 0, total: 0 },
+    dsh: { tokens: 0, active: 0, queued: 0, error: 0, total: 0 },
+    totalTokens: 0
+  };
+}
+
+function computeEngineTokenStats(ants = [], tasks = []) {
+  const stats = buildEmptyEngineTokenStats();
+  const recoveredOnlyAnts = getRecoveredOnlyAntNames(tasks);
+  for (const a of ants) {
+    const tok = Math.max(0, Number(a.total_tokens || 0));
+    stats.totalTokens += tok;
+    const eng = classifyAntEngine(a);
+    const bucket = stats[eng] || stats.native;
+    bucket.tokens += tok;
+    if (a.name !== "coordinator" && a.state !== "killed") {
+      bucket.total += 1;
+      if (a.state === "working") bucket.active += 1;
+      else if (a.state === "queued") bucket.queued += 1;
+      else if (a.state === "error" && !recoveredOnlyAnts.has(a.name)) bucket.error += 1;
+    }
+  }
+  return stats;
+}
+
+function listHudColoniesWithActivity(store, limit = 30) {
+  const rawColonies = store.listColonies(limit) || [];
+  if (!rawColonies.length) return [];
+
+  const ids = rawColonies.map((c) => c.id);
+  const placeholders = ids.map(() => "?").join(",");
+
+  const antStats = new Map();
+  const taskStats = new Map();
+  const msgStats = new Map();
+
+  try {
+    const antRows = store.db
+      .prepare(
+        `SELECT colony_id,
+          COALESCE(SUM(CASE WHEN name != 'coordinator' AND state = 'working' THEN 1 ELSE 0 END), 0) AS working_cnt,
+          COALESCE(SUM(CASE WHEN name != 'coordinator' AND state = 'queued' THEN 1 ELSE 0 END), 0) AS queued_cnt,
+          COALESCE(SUM(CASE WHEN name != 'coordinator' AND state = 'error' THEN 1 ELSE 0 END), 0) AS error_cnt,
+          COALESCE(MAX(updated_at), 0) AS max_updated_at
+        FROM ants WHERE colony_id IN (${placeholders}) GROUP BY colony_id`
+      )
+      .all(...ids);
+    for (const r of antRows) {
+      antStats.set(r.colony_id, {
+        workingCount: Number(r.working_cnt || 0),
+        queuedCount: Number(r.queued_cnt || 0),
+        errorCount: Number(r.error_cnt || 0),
+        maxUpdatedAt: Number(r.max_updated_at || 0)
+      });
+    }
+  } catch {}
+
+  if (tableExists(store, "tasks")) {
+    try {
+      const taskRows = store.db
+        .prepare(
+          `SELECT colony_id,
+            COALESCE(SUM(CASE WHEN status != 'recovered' THEN 1 ELSE 0 END), 0) AS total_cnt,
+            COALESCE(SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END), 0) AS done_cnt,
+            COALESCE(SUM(CASE WHEN status = 'working' THEN 1 ELSE 0 END), 0) AS working_cnt,
+            COALESCE(SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END), 0) AS error_cnt,
+            COALESCE(SUM(CASE WHEN status = 'recovered' THEN 1 ELSE 0 END), 0) AS recovered_cnt,
+            COALESCE(MAX(updated_at), 0) AS max_updated_at
+          FROM tasks WHERE colony_id IN (${placeholders}) GROUP BY colony_id`
+        )
+        .all(...ids);
+      for (const r of taskRows) {
+        taskStats.set(r.colony_id, {
+          totalTasks: Number(r.total_cnt || 0),
+          completedTasks: Number(r.done_cnt || 0),
+          workingTasks: Number(r.working_cnt || 0),
+          errorTasks: Number(r.error_cnt || 0),
+          recoveredTasks: Number(r.recovered_cnt || 0),
+          maxUpdatedAt: Number(r.max_updated_at || 0)
+        });
+      }
+    } catch {}
+  }
+
+  try {
+    const msgRows = store.db
+      .prepare(`SELECT colony_id, COALESCE(MAX(created_at), 0) AS max_created_at FROM messages WHERE colony_id IN (${placeholders}) GROUP BY colony_id`)
+      .all(...ids);
+    for (const r of msgRows) {
+      msgStats.set(r.colony_id, Number(r.max_created_at || 0));
+    }
+  } catch {}
+
+  const summaries = rawColonies.map((c) => {
+    const a = antStats.get(c.id) || { workingCount: 0, queuedCount: 0, errorCount: 0, maxUpdatedAt: 0 };
+    const t = taskStats.get(c.id) || {
+      totalTasks: 0,
+      completedTasks: 0,
+      workingTasks: 0,
+      errorTasks: 0,
+      recoveredTasks: 0,
+      maxUpdatedAt: 0
+    };
+    const mAt = msgStats.get(c.id) || 0;
+    const lastActivityAt = Math.max(Number(c.updated_at || 0), a.maxUpdatedAt, t.maxUpdatedAt, mAt);
+    const effectiveErrorCount = t.totalTasks > 0 || t.recoveredTasks > 0 ? t.errorTasks : a.errorCount;
+    return {
+      raw: c,
+      isWorking: a.workingCount > 0 || t.workingTasks > 0,
+      summary: {
+        id: c.id,
+        title: c.title,
+        goal: c.goal || "",
+        conversationId: c.conversation_id || "",
+        status: c.status || "active",
+        configConfirmed: Number(c.config_confirmed || 0) === 1,
+        updatedAt: lastActivityAt,
+        workingCount: a.workingCount,
+        queuedCount: a.queuedCount,
+        errorCount: effectiveErrorCount,
+        completedTasks: t.completedTasks,
+        totalTasks: t.totalTasks,
+        recoveredTasks: t.recoveredTasks
+      }
+    };
+  });
+
+  summaries.sort((x, y) => {
+    const xActive = x.isWorking ? 1 : 0;
+    const yActive = y.isWorking ? 1 : 0;
+    if (xActive !== yActive) return yActive - xActive;
+    return y.summary.updatedAt - x.summary.updatedAt;
+  });
+
+  return summaries;
+}
+
+export function getHudPingPayload({ mode = "standalone" } = {}) {
+  return {
+    ok: true,
+    version: getCachedPluginVersion(),
+    pid: process.pid,
+    mode,
+    serverTime: Date.now()
+  };
+}
+
+export function getHudStatePayload(data = {}, { mode = "standalone" } = {}) {
+  const store = getRuntimeStore();
+  const requestedMode = String(data?.followMode || "auto").trim().toLowerCase() === "locked" ? "locked" : "auto";
+  const requestedColonyId = typeof data?.colonyId === "string" ? data.colonyId.trim() : "";
+  const requestedConvId = typeof data?.conversationId === "string" ? data.conversationId.trim() : "";
+
+  const ranked = listHudColoniesWithActivity(store, 30);
+  const colonies = ranked.map((r) => r.summary);
+
+  let effectiveFollowMode = "auto";
+  let activeColony = null;
+
+  if (requestedMode === "locked" && requestedColonyId) {
+    const found = store.getColony(requestedColonyId);
+    if (found) {
+      activeColony = found;
+      effectiveFollowMode = "locked";
+    }
+  }
+
+  if (!activeColony && ranked.length > 0) {
+    // Auto-follow priority:
+    // (1) colonies with active working ants/tasks first (tie-break by latest activity, then focused conversation)
+    // (2) else focused conversation's colony from lastSidecarHostFocus if valid
+    // (3) else most recently updated colony
+    let chosen = ranked[0];
+    const focusConvId = _lastSidecarHostFocus.conversationId || "";
+    const focusColonyId = _lastSidecarHostFocus.colonyId || "";
+    if (chosen.isWorking) {
+      const tieConvId = requestedConvId || focusConvId;
+      if (tieConvId) {
+        const samePriorityConv = ranked.find(
+          (item) =>
+            item.isWorking &&
+            item.summary.updatedAt === chosen.summary.updatedAt &&
+            item.summary.conversationId === tieConvId
+        );
+        if (samePriorityConv) chosen = samePriorityConv;
+      }
+    } else {
+      let focusedMatch = null;
+      if (focusColonyId) {
+        focusedMatch =
+          ranked.find(
+            (item) =>
+              item.summary.id === focusColonyId &&
+              (!focusConvId || item.summary.conversationId === focusConvId)
+          ) || null;
+      }
+      if (!focusedMatch && focusConvId) {
+        focusedMatch = ranked.find((item) => item.summary.conversationId === focusConvId) || null;
+      }
+      if (!focusedMatch && requestedConvId) {
+        focusedMatch = ranked.find((item) => item.summary.conversationId === requestedConvId) || null;
+      }
+      if (focusedMatch) chosen = focusedMatch;
+    }
+    activeColony = chosen.raw;
+    effectiveFollowMode = "auto";
+  }
+
+  const serverTime = Date.now();
+  const pluginVersion = getCachedPluginVersion();
+
+  if (!activeColony) {
+    return {
+      ok: true,
+      followMode: "auto",
+      followedColonyId: null,
+      followedTitle: "",
+      configConfirmed: false,
+      pluginVersion,
+      serverTime,
+      colony: null,
+      progress: { total: 0, completed: 0, working: 0, queued: 0, error: 0, blocked: 0, recovered: 0, pct: 0 },
+      incidents: [],
+      codexBackpressure: readCodexBackpressureActive(store),
+      ants: [],
+      tasks: [],
+      messages: [],
+      quotas: readCurrentQuotasNonBlocking(store, null),
+      engineTokenStats: buildEmptyEngineTokenStats(),
+      colonies: []
+    };
+  }
+
+  const ants = store.listAnts(activeColony.id);
+  const messages = queryColonyMessages(store, activeColony.id, { limit: 20 });
+  const tasks = queryColonyTasks(store, activeColony.id, ants, messages);
+  const progress = computeColonyProgress(store, activeColony.id, tasks, ants);
+  const incidents = queryColonyIncidents(store, activeColony.id, 50);
+  const quotas = readCurrentQuotasNonBlocking(store, activeColony.id);
+  const engineTokenStats = computeEngineTokenStats(ants, tasks);
+  const recoveredOnlyAnts = getRecoveredOnlyAntNames(tasks);
+
+  if (!colonies.some((c) => c.id === activeColony.id)) {
+    colonies.unshift({
+      id: activeColony.id,
+      title: activeColony.title,
+      goal: activeColony.goal || "",
+      conversationId: activeColony.conversation_id || "",
+      status: activeColony.status || "active",
+      configConfirmed: Number(activeColony.config_confirmed || 0) === 1,
+      updatedAt: Number(activeColony.updated_at || serverTime),
+      workingCount: ants.filter((a) => a.name !== "coordinator" && a.state === "working").length,
+      queuedCount: ants.filter((a) => a.name !== "coordinator" && a.state === "queued").length,
+      errorCount:
+        progress.total > 0 || progress.recovered > 0
+          ? progress.error
+          : ants.filter((a) => a.name !== "coordinator" && a.state === "error" && !recoveredOnlyAnts.has(a.name)).length,
+      completedTasks: progress.completed,
+      totalTasks: progress.total,
+      recoveredTasks: progress.recovered
+    });
+  }
+
+  return {
+    ok: true,
+    followMode: effectiveFollowMode,
+    followedColonyId: activeColony.id,
+    followedTitle: activeColony.title || activeColony.id,
+    configConfirmed: Number(activeColony.config_confirmed || 0) === 1,
+    pluginVersion,
+    serverTime,
+    colony: activeColony,
+    progress,
+    incidents,
+    codexBackpressure: readCodexBackpressureActive(store),
+    ants,
+    tasks,
+    messages,
+    quotas,
+    engineTokenStats,
+    colonies
+  };
+}
+
+export async function handleHudLaunch(
+  data = {},
+  { mode = "standalone", apiBase = "", launcher = launchFloatingHud, ensureBridge = ensureHudHttpBridge } = {}
+) {
+  const store = getRuntimeStore();
+  let colonyId = sanitizeHudColonyId(data?.colonyId);
+  if (!colonyId && typeof data?.conversationId === "string" && data.conversationId.trim()) {
+    const col = resolveColonyByConversation(store, data.conversationId.trim());
+    if (col?.id) colonyId = sanitizeHudColonyId(col.id);
+  }
+  const theme = normalizeHudTheme(data?.theme);
+  const skin = normalizeHudSkin(data?.skin);
+
+  let effectiveApiBase = typeof apiBase === "string" ? apiBase.trim() : "";
+  if (!effectiveApiBase) {
+    const bridge = await ensureBridge({
+      createServer: () => createStandaloneServer({ closeStoreOnClose: false })
+    });
+    effectiveApiBase = bridge.apiBase;
+  }
+
+  return launcher({
+    apiBase: effectiveApiBase,
+    colonyId,
+    theme,
+    skin,
+    preferBrowser: Boolean(data?.preferBrowser)
+  });
 }
 
 export function shouldUseSidecarApp(env = process.env, hasSdk = false) {
@@ -1426,6 +1968,39 @@ export function registerSidecarRoutes(app, SidecarResponse = null) {
     }
     return html;
   });
+
+  app.page("/hud", () => {
+    const html = getHudHtmlContent();
+    if (SidecarResponse) {
+      return new SidecarResponse(html, {
+        contentType: "text/html; charset=utf-8",
+        status: 200,
+        headers: {
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff",
+          "Content-Security-Policy": HTML_CSP
+        }
+      });
+    }
+    return html;
+  });
+
+  app.page("/hud-worker.js", () => {
+    const js = getHudWorkerContent();
+    if (SidecarResponse) {
+      return new SidecarResponse(js, {
+        contentType: "application/javascript; charset=utf-8",
+        status: 200,
+        headers: {
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff"
+        }
+      });
+    }
+    return js;
+  });
+
+  app.api("/api/hud/ping", () => getHudPingPayload({ mode: "sidecar" }), "GET");
 
   // POST-only /api/* routes so sidecar_sdk enforces X-Sidecar-Token authentication
   app.api(
@@ -1499,6 +2074,28 @@ export function registerSidecarRoutes(app, SidecarResponse = null) {
       if (!data) return makeError(400, "Request body must be a JSON object");
       const res = handleRoleConfigUpdate(data, { mode: "sidecar" });
       if (res.ok === false && res.status) return makeError(res.status, res.error);
+      return res;
+    },
+    "POST"
+  );
+
+  app.api(
+    "/api/hud/state",
+    (rawData) => {
+      const data = normalizeBodyObject(rawData);
+      if (!data) return makeError(400, "Request body must be a JSON object");
+      return getHudStatePayload(data, { mode: "sidecar" });
+    },
+    "POST"
+  );
+
+  app.api(
+    "/api/hud/launch",
+    async (rawData) => {
+      const data = normalizeBodyObject(rawData);
+      if (!data) return makeError(400, "Request body must be a JSON object");
+      const res = await handleHudLaunch(data, { mode: "sidecar" });
+      if (res.ok === false) return makeError(res.status || 500, res.error || "Failed to launch Floating HUD");
       return res;
     },
     "POST"
@@ -1637,7 +2234,7 @@ function readBoundedJsonBody(req, res, maxBytes = MAX_REQUEST_BODY_BYTES) {
   });
 }
 
-export function createStandaloneServer() {
+export function createStandaloneServer({ closeStoreOnClose = true } = {}) {
   getRuntimeStore();
   const srv = http.createServer(async (req, res) => {
     try {
@@ -1669,6 +2266,72 @@ export function createStandaloneServer() {
         return;
       }
 
+      if (req.method === "GET" && (url.pathname === "/hud" || url.pathname === "/hud.html")) {
+        res.writeHead(200, {
+          "Content-Type": "text/html; charset=utf-8",
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "no-store",
+          "Content-Security-Policy": HTML_CSP
+        });
+        res.end(getHudHtmlContent());
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/hud-worker.js") {
+        res.writeHead(200, {
+          "Content-Type": "application/javascript; charset=utf-8",
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "no-store"
+        });
+        res.end(getHudWorkerContent());
+        return;
+      }
+
+      if (url.pathname === "/api/hud/stream") {
+        if (req.method !== "GET") {
+          sendJson(res, 405, { ok: false, error: "Method Not Allowed: use GET" }, { Allow: "GET" });
+          return;
+        }
+        if (_hudStreamClients.size >= HUD_STREAM_MAX_CLIENTS) {
+          sendJson(res, 503, { ok: false, error: "Too many HUD stream clients" });
+          return;
+        }
+        const streamParams = {
+          followMode: url.searchParams.get("followMode") || "auto",
+          colonyId: sanitizeHudColonyId(url.searchParams.get("colonyId") || ""),
+          conversationId: String(url.searchParams.get("conversationId") || "").trim()
+        };
+        res.writeHead(200, {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-store, must-revalidate",
+          Connection: "keep-alive",
+          "X-Content-Type-Options": "nosniff",
+          "X-Accel-Buffering": "no"
+        });
+        res.flushHeaders?.();
+        const client = {
+          srv,
+          res,
+          mode: "standalone",
+          params: streamParams,
+          lastSignature: "",
+          lastSentAt: 0
+        };
+        _hudStreamClients.add(client);
+        const cleanup = () => removeHudStreamClient(client);
+        req.on("close", cleanup);
+        res.on("close", cleanup);
+        res.on("error", cleanup);
+        pushHudStreamClient(client, Date.now(), { force: true });
+        ensureHudStreamTimer();
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/hud/ping") {
+        sendJson(res, 200, getHudPingPayload({ mode: "standalone" }));
+        return;
+      }
+
       if (req.method === "GET" && url.pathname === "/preload.js") {
         res.writeHead(200, {
           "Content-Type": "application/javascript; charset=utf-8",
@@ -1697,7 +2360,9 @@ export function createStandaloneServer() {
         url.pathname === "/api/version" ||
         url.pathname === "/api/auto-update" ||
         url.pathname === "/api/update" ||
-        url.pathname === "/api/role-config"
+        url.pathname === "/api/role-config" ||
+        url.pathname === "/api/hud/state" ||
+        url.pathname === "/api/hud/launch"
       ) {
         if (req.method !== "POST") {
           sendJson(res, 405, { ok: false, error: "Method Not Allowed: use POST" }, { Allow: "POST" });
@@ -1748,6 +2413,22 @@ export function createStandaloneServer() {
           sendJson(res, cfgRes.ok === false && cfgRes.status ? cfgRes.status : 200, cfgRes);
           return;
         }
+        if (url.pathname === "/api/hud/state") {
+          sendJson(res, 200, getHudStatePayload(parsed.data, { mode: "standalone" }));
+          return;
+        }
+        if (url.pathname === "/api/hud/launch") {
+          const hostInfo = parseHostHeader(req.headers.host);
+          const reqHost = hostInfo
+            ? `${hostInfo.hostname === "::1" ? "[::1]" : hostInfo.hostname}:${hostInfo.port}`
+            : String(req.headers.host || "").trim();
+          const launchRes = await handleHudLaunch(parsed.data, {
+            mode: "standalone",
+            apiBase: `http://${reqHost}`
+          });
+          sendJson(res, launchRes.ok === false ? launchRes.status || 500 : 200, launchRes);
+          return;
+        }
       }
 
       sendJson(res, 404, { ok: false, error: "Not Found" });
@@ -1760,8 +2441,17 @@ export function createStandaloneServer() {
     }
   });
 
+  const origSrvClose = srv.close.bind(srv);
+  srv.close = (cb) => {
+    closeHudStreamClientsForServer(srv);
+    return origSrvClose(cb);
+  };
+
   srv.on("close", () => {
-    closeRuntimeStore();
+    closeHudStreamClientsForServer(srv);
+    if (closeStoreOnClose) {
+      closeRuntimeStore();
+    }
   });
 
   return srv;
@@ -1811,6 +2501,11 @@ if (isDirectRun) {
     const shutdownCleanly = async (code = 0) => {
       if (shuttingDown) return;
       shuttingDown = true;
+      closeAllHudStreamClients();
+      closeActiveHudProcess();
+      try {
+        await closeHudHttpBridge();
+      } catch {}
       closeRuntimeStore();
       try {
         await app.close?.();
@@ -1830,6 +2525,8 @@ if (isDirectRun) {
     const shutdownCleanly = () => {
       if (shuttingDown) return;
       shuttingDown = true;
+      closeAllHudStreamClients();
+      closeActiveHudProcess();
       server.close(() => {
         closeRuntimeStore();
         process.exit(0);

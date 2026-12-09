@@ -11,7 +11,7 @@
 Zero third-party dependencies · Official CLIs & RPC only · Built-in Sidecar dashboard
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
-[![Version v1.3.6](https://img.shields.io/badge/Version-v1.3.6-f59e0b.svg)](plugin.json)
+[![Version v1.3.7](https://img.shields.io/badge/Version-v1.3.7-f59e0b.svg)](plugin.json)
 [![Node.js 22.16+ or 24+](https://img.shields.io/badge/Node.js-22.16%2B_(22.x)_or_24%2B-38bdf8.svg)](plugin.json)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-3b82f6.svg)](server/mcp-server.mjs)
 [![Official CLIs Only](https://img.shields.io/badge/Channel-Official%20CLI%20Only-22c55e.svg)](SECURITY.md)
@@ -162,7 +162,7 @@ For custom paths, put the three supported keys below in `~/.gemini/antigravity/p
 
 ```text
 ant-colony/
-├── plugin.json                  # Plugin manifest (v1.3.6) & starter prompts
+├── plugin.json                  # Plugin manifest (v1.3.7) & starter prompts
 ├── mcp_config.json              # Zero-dependency stdio MCP config
 ├── SECURITY.md                  # Security & zero-credential policy
 ├── assets/                      # Logo, adaptive dark/light SVGs & demo video assets
@@ -179,7 +179,12 @@ ant-colony/
 ## Changelog
 
 <details>
-<summary><b>Release History — Latest v1.3.6 (click to expand)</b></summary>
+<summary><b>Release History — Latest v1.3.7 (click to expand)</b></summary>
+
+### v1.3.7
+- **Floating Desktop HUD (`hud-host.ps1` / `hud-host-mac.js` / `hud.html`)**: Adds a zero-dependency transparent always-on-top desktop Floating HUD (`WS_EX_NOACTIVATE` zero focus stealing, native `DragMove()` + edge snap, top-center `262×36px` progress pill smoothly morphing into a working-ants command card on hover, `<50ms` SSE `/api/hud/stream`, 3-tier `hostFocusEvent` auto-follow, and live floating danmaku ribbons for dispatch/done/clickable error/milestones), launched in 1 click from the board header.
+- **Two Brand-New Light+Dark UI Skins (`tactile` & `cyber`)**: Expands Ant Colony from 1 to **3 complete skins × Light/Dark (6 themes)** — adding **Tactile Ink (`手账硬边`)** and **Cyber Amber (`生物荧光`)** alongside the default **Frosted Tactile (`毛玻璃`)**, synced across the Main Board (`#skinSwitcher`), Web HUD (`#skinBtn`), and Windows WPF HUD (`BtnSkin`).
+- **Anti-Timeout Engine, Cache-Safe Context Upgrades & English Incident Log**: Fixes timeout/failover progress so replaced errors (`recovered` status) cleanly reach **100%** and log in a conditional bottom English **`Incident Log`** (hidden when zero issues occur); adds continuous JSONL live worker heartbeat & `killRecommendation` (ending blind `colony_kill` cascades), effort-aware watchdogs (`high=480s`/`xhigh=600s`) + 1-shot **Warm Auto-Resume** preserving Prompt Cache, per-session `#seq` deduplication (`injected_seqs_json`), anchor-preserving `compactWithAnchors`, zero-dep SQLite **FTS5 `colony_board(query)`**, deterministic `colony_status(includeCheckpoint: true)` & Failover Frontier Delta, plus adaptive Codex `429`/timeout backpressure.
 
 ### v1.3.6
 - **Per-Worker & Per-Engine Token Analytics + Frosted Gradient Cards**: Adds per-worker current-task & colony Token badges (`.m-tok-kpi`) on `Members`, upgrades `Members` and `Board` cards to Queen-style `135deg` directional frosted glass gradients, adds an enlarged unified Token usage pill across all 3 Overview quota cards (`Antigravity` / `Codex CLI` / `DSH`), and declutters the Goal progress ring center and Antigravity model breakdown rows.

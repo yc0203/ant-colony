@@ -3,7 +3,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
-import { ColonyStore, resolveColonyDbPath, sanitizeTaskTitle } from "./store.mjs";
+import {
+  ColonyStore,
+  compactWithAnchors,
+  readBoundedGitStatus,
+  resolveColonyDbPath,
+  sanitizeTaskTitle
+} from "./store.mjs";
 import {
   CONFIG_STAGES,
   DEFAULT_MAX_CODEX_CONCURRENCY,
@@ -36,7 +42,7 @@ import { getQuotasWithAdvice } from "./quota.mjs";
 
 const SERVER_INFO = {
   name: "ant-colony",
-  version: "1.3.6"
+  version: "1.3.7"
 };
 
 const OPEN_BOARD_LINK = "[Open Ant Colony Board](sidecar://ant-colony/colony-board/)";
@@ -68,6 +74,43 @@ const store = new ColonyStore(resolveColonyDbPath());
 // P0-1: Recover any orphaned CLI ants left in working/queued after a prior MCP server restart
 store.recoverOrphanedCliAnts();
 const runner = new ColonyRunner(store);
+
+// Wave 3: Automatically record English incidents on CLI timeouts / errors & finalize on replacement completion
+runner.on("ant-finished", (ev) => {
+  if (!ev || !ev.colonyId || !ev.name) return;
+  try {
+    if (ev.ok === false && !ev.killed && !ev.fromColonyPost) {
+      const errText = String(ev.error || "").trim();
+      const task = store.getLatestTaskForAssignee?.(ev.colonyId, ev.name) || null;
+      const isTimeout = /timed?\s*out|timeout|超时/i.test(errText);
+      const secMatch = errText.match(/after\s+(\d+)\s*s\b/i) || errText.match(/(\d+)\s*s\b/i) || errText.match(/(\d+)\s*秒/);
+      const timeoutLabel = secMatch ? ` after ${secMatch[1]}s` : "";
+      const taskLabel = task?.title ? ` on "${task.title}"` : "";
+      const kind = isTimeout ? "timeout" : "worker_error";
+      const shortErr = errText.replace(/\s+/g, " ").slice(0, 140);
+      const message = isTimeout
+        ? `[timeout] @${ev.name} timed out${timeoutLabel}${taskLabel}; awaiting replacement.`
+        : `[worker_error] @${ev.name} failed${taskLabel}${shortErr ? ` (${shortErr})` : ""}; awaiting replacement.`;
+      store.recordIncident({
+        colonyId: ev.colonyId,
+        severity: "error",
+        kind,
+        failedAnt: ev.name,
+        taskId: task?.task_id || "",
+        message,
+        resolved: false
+      });
+    } else if (ev.ok === true) {
+      const task = store.getLatestTaskForAssignee?.(ev.colonyId, ev.name) || null;
+      store.finalizeIncidentsForReplacement?.(ev.colonyId, ev.name, {
+        taskId: task?.task_id || "",
+        taskTitle: task?.title || ""
+      });
+    }
+  } catch {
+    // Incident logging must never disrupt runner completion flow
+  }
+});
 
 function normalizeConversationId(val) {
   return typeof val === "string" ? val.trim() : "";
@@ -265,13 +308,47 @@ function boundMcpText(rawText, maxChars, seqHint = 0) {
     return { text, truncated: false, fullLength: text.length };
   }
   const suffix = seqHint
-    ? `\n...[已截断，全文共 ${text.length} 字符；调用 colony_board(seqs:[${seqHint}]) 读取完整内容]`
-    : `\n...[已截断，全文共 ${text.length} 字符]`;
+    ? `\n...[已锚点压缩，全文共 ${text.length} 字符；调用 colony_board(seqs:[${seqHint}]) 读取完整内容]`
+    : `\n...[已锚点压缩，全文共 ${text.length} 字符]`;
   return {
-    text: text.slice(0, Math.max(120, maxChars - suffix.length)) + suffix,
+    text: compactWithAnchors(text, Math.max(120, maxChars - suffix.length)) + suffix,
     truncated: true,
     fullLength: text.length
   };
+}
+
+function buildFailoverFrontierDelta(colonyId, { replacesTaskId = "", replacesAnt = "", recoveredFrom = "", cwd = "" } = {}) {
+  const cleanTaskId = String(replacesTaskId || "").trim();
+  const cleanAnt = String(replacesAnt || "").trim();
+  const cleanFrom = String(recoveredFrom || "").trim();
+  if (!cleanTaskId && !cleanAnt && !cleanFrom) return "";
+
+  const oldTask =
+    (cleanTaskId ? store.getTask(colonyId, cleanTaskId) : null) ||
+    (cleanFrom ? store.getTask(colonyId, cleanFrom) : null);
+  const failedName = cleanAnt || oldTask?.assignee || (cleanFrom && !oldTask ? cleanFrom.replace(/^@/, "") : "");
+  const failedAntRow = failedName ? store.getAnt(colonyId, failedName) : null;
+  const recentIncs = store.listIncidents(colonyId, 10);
+  const matchedInc = recentIncs.find(
+    (i) => (oldTask && i.task_id === oldTask.task_id) || (failedName && i.failed_ant === failedName)
+  );
+  const errorAnchor = compactWithAnchors(
+    matchedInc?.message || failedAntRow?.last_error || "Previous worker failed or timed out.",
+    200
+  );
+  const gitStatus = readBoundedGitStatus(cwd, { maxLines: 4 });
+  const lines = [
+    `【Failover Frontier Delta（接替 ${failedName ? `@${failedName}` : cleanTaskId || cleanFrom}）】`,
+    `- 前序失败锚点：${errorAnchor.replace(/\s+/g, " ").trim()}`
+  ];
+  if (oldTask?.title) {
+    lines.push(`- 接替任务：${oldTask.task_id}「${oldTask.title}」`);
+  }
+  if (gitStatus) {
+    lines.push(`- 工作区已改文件：${gitStatus.split("\n").slice(0, 4).join(" | ")}`);
+  }
+  lines.push("- 续做要求：先核对工作区现有改动，从当前断点直接续做，严禁推倒重来。");
+  return lines.slice(0, 8).join("\n");
 }
 
 function deriveTaskTitle(taskTitle, brief, fallback) {
@@ -419,6 +496,27 @@ const TOOLS = [
         groupId: { type: "string", description: "Optional workflow task group ID (defaults to 'plan')." },
         groupTitle: { type: "string", description: "Optional workflow task group title." },
         groupDesc: { type: "string", description: "Optional 1-line workflow task group description." },
+        replacesTaskId: { type: "string", description: "Optional errored task ID superseded by this plan step." },
+        recoveredFrom: { type: "string", description: "Optional errored task ID or ant name superseded by this plan step." },
+        tasks: {
+          type: "array",
+          description: "Optional batch task upsert/reassignment items (supports status 'recovered' and replacesTaskId/recoveredFrom for failover).",
+          items: {
+            type: "object",
+            properties: {
+              taskId: { type: "string" },
+              title: { type: "string" },
+              assignee: { type: "string" },
+              status: { type: "string", enum: ["queued", "working", "done", "blocked", "error", "recovered"] },
+              resultSeq: { type: "integer", minimum: 0 },
+              groupId: { type: "string" },
+              groupTitle: { type: "string" },
+              groupDesc: { type: "string" },
+              replacesTaskId: { type: "string" },
+              recoveredFrom: { type: "string" }
+            }
+          }
+        },
         cwd: { type: "string" },
         wait: {
           type: "boolean",
@@ -455,6 +553,9 @@ const TOOLS = [
         groupId: { type: "string", description: "Optional workflow task group ID (defaults by channel/stage: plan | code | verify | main)." },
         groupTitle: { type: "string", description: "Optional workflow task group title." },
         groupDesc: { type: "string", description: "Optional 1-line workflow task group description." },
+        replacesAnt: { type: "string", description: "Optional failed/timed-out ant name replaced by this worker (auto-recovers stale errors & logs failover incident)." },
+        replacesTaskId: { type: "string", description: "Optional failed/timed-out task ID superseded by this worker (marks old task 'recovered')." },
+        recoveredFrom: { type: "string", description: "Optional alias for failed task ID or ant name being replaced." },
         brief: { type: "string", description: "Self-contained assignment for this ant." },
         contextRefs: {
           type: "array",
@@ -498,6 +599,9 @@ const TOOLS = [
         groupId: { type: "string", description: "Optional workflow task group ID for this follow-up." },
         groupTitle: { type: "string", description: "Optional workflow task group title." },
         groupDesc: { type: "string", description: "Optional 1-line workflow task group description." },
+        replacesAnt: { type: "string", description: "Optional failed/timed-out ant name replaced by this reassignment." },
+        replacesTaskId: { type: "string", description: "Optional failed/timed-out task ID superseded by this reassignment." },
+        recoveredFrom: { type: "string", description: "Optional alias for failed task ID or ant name being replaced." },
         contextRefs: { type: "array", items: { type: "string" } },
         roleIdentity: {
           type: "boolean",
@@ -531,6 +635,10 @@ const TOOLS = [
         content: { type: "string" },
         refs: { type: "array", items: { type: "string" } },
         markAntState: { type: "string", enum: ["working", "waiting", "done", "error"] },
+        taskId: { type: "string", description: "Optional explicit task ID to update when markAntState is provided." },
+        replacesAnt: { type: "string", description: "Optional failed/timed-out ant name replaced by this completion." },
+        replacesTaskId: { type: "string", description: "Optional failed/timed-out task ID superseded by this completion." },
+        recoveredFrom: { type: "string", description: "Optional alias for failed task ID or ant name being replaced." },
         durationMs: {
           type: "integer",
           minimum: 0,
@@ -560,6 +668,10 @@ const TOOLS = [
         conversationId: { type: "string", description: "Optional Conversation ID for strict per-conversation scoping." },
         since: { type: "integer", minimum: 0 },
         seqs: { type: "array", items: { type: "integer" } },
+        query: {
+          type: "string",
+          description: "Optional FTS5/BM25 progressive-disclosure search query returning ~160-char match snippets with #seq (supports CJK substring fallback)."
+        },
         channel: { type: "string" },
         limit: { type: "integer", minimum: 1, maximum: 100 },
         compact: { type: "boolean", description: "When true, return short summaries instead of full content." }
@@ -575,7 +687,11 @@ const TOOLS = [
       properties: {
         colonyId: { type: "string" },
         conversationId: { type: "string", description: "Optional Conversation ID for strict per-conversation scoping." },
-        refresh: { type: "boolean", description: "Force refresh live quotas synchronously." }
+        refresh: { type: "boolean", description: "Force refresh live quotas synchronously." },
+        includeCheckpoint: {
+          type: "boolean",
+          description: "When true, include a deterministic zero-LLM Markdown checkpoint (<=4.5KB) for lossless recovery after /compact or handoff."
+        }
       }
     }
   },
@@ -621,13 +737,15 @@ const TOOLS = [
   },
   {
     name: "colony_kill",
-    description: "Permanently stop and mark an ant as killed (terminates its running CLI process or removes it from the Codex queue).",
+    description: "Permanently stop and mark an ant as killed (terminates its running CLI process or removes it from the Codex queue). Optionally pass replacedBy / resolveErrors=true to recover its error tasks and resolve failover incidents.",
     inputSchema: {
       type: "object",
       properties: {
         colonyId: { type: "string" },
         conversationId: { type: "string", description: "Optional Conversation ID for strict per-conversation scoping." },
-        name: { type: "string" }
+        name: { type: "string" },
+        replacedBy: { type: "string", description: "Optional replacement ant name that took over this ant's work." },
+        resolveErrors: { type: "boolean", description: "If true, mark this ant's error/blocked tasks as 'recovered' and resolve open incidents." }
       },
       required: ["name"]
     }
@@ -999,6 +1117,52 @@ async function handleToolCall(name, args = {}) {
     case "colony_plan": {
       let col = requireColony(args.colonyId, args.conversationId);
       const { config: roleConfig } = resolveColonyRoleConfig(col);
+
+      // Wave 3: Support batch task upsert / reassignment / error recovery via colony_plan({ tasks: [...] })
+      const upsertedTasks = [];
+      if (Array.isArray(args.tasks) && args.tasks.length > 0) {
+        col = ensureColonyActive(col);
+        for (const item of args.tasks) {
+          if (!item || typeof item !== "object") continue;
+          const itemAssignee = String(item.assignee || "").trim();
+          const itemGroup = resolveTaskGroup({
+            channel: item.channel || "",
+            role: "",
+            groupId: item.groupId || "",
+            groupTitle: item.groupTitle || "",
+            groupDesc: item.groupDesc || ""
+          });
+          const saved = store.upsertTask({
+            colonyId: col.id,
+            taskId: item.taskId || item.task_id || "",
+            title: item.title || "",
+            assignee: itemAssignee,
+            status: item.status || "queued",
+            resultSeq: item.resultSeq || item.result_seq || 0,
+            groupId: item.groupId ? itemGroup.groupId : "",
+            groupTitle: item.groupTitle ? itemGroup.groupTitle : "",
+            groupDesc: item.groupDesc ? itemGroup.groupDesc : "",
+            replacesTaskId: item.replacesTaskId || "",
+            recoveredFrom: item.recoveredFrom || ""
+          });
+          if (saved) upsertedTasks.push(saved);
+        }
+        const hasArchitectSpec =
+          Boolean(typeof args.spec === "string" && args.spec.trim()) ||
+          (Array.isArray(args.contextRefs) && args.contextRefs.length > 0);
+        if (!hasArchitectSpec) {
+          return {
+            ok: true,
+            colonyId: col.id,
+            colonyStatus: store.getColony(col.id)?.status || col.status,
+            upsertedTasks,
+            tasks: store.listTasks(col.id),
+            progress: store.getProgress(col.id),
+            incidents: store.listIncidents(col.id, 50)
+          };
+        }
+      }
+
       const antName = "architect";
 
       const existing = store.getAnt(col.id, antName);
@@ -1114,7 +1278,9 @@ async function handleToolCall(name, args = {}) {
           status: "working",
           groupId: taskGroup.groupId,
           groupTitle: taskGroup.groupTitle,
-          groupDesc: taskGroup.groupDesc
+          groupDesc: taskGroup.groupDesc,
+          replacesTaskId: args.replacesTaskId || "",
+          recoveredFrom: args.recoveredFrom || ""
         });
         const prompt = buildArchitectInstruction(specText, quotaRoutingAdvice?.summary || "", roleConfig, { dormantAnts });
         const briefPost = store.postMessage({
@@ -1171,7 +1337,9 @@ async function handleToolCall(name, args = {}) {
         status: "queued",
         groupId: taskGroup.groupId,
         groupTitle: taskGroup.groupTitle,
-        groupDesc: taskGroup.groupDesc
+        groupDesc: taskGroup.groupDesc,
+        replacesTaskId: args.replacesTaskId || "",
+        recoveredFrom: args.recoveredFrom || ""
       });
 
       const prompt = buildArchitectInstruction(specText, quotaRoutingAdvice?.summary || "", roleConfig, { dormantAnts });
@@ -1181,6 +1349,7 @@ async function handleToolCall(name, args = {}) {
         name: antName,
         prompt,
         timeoutSec: args.timeoutSec || 300,
+        explicitTimeout: args.timeoutSec !== undefined && args.timeoutSec !== null,
         resume: false,
         recipient: "coordinator",
         kind: "plan",
@@ -1359,6 +1528,17 @@ async function handleToolCall(name, args = {}) {
         state: effectiveEngine === "native" ? "working" : "idle"
       });
 
+      // Capture Failover Frontier Delta before recoverTaskError clears stale ant last_error
+      const failoverDelta =
+        args.replacesTaskId || args.replacesAnt || args.recoveredFrom
+          ? buildFailoverFrontierDelta(col.id, {
+              replacesTaskId: args.replacesTaskId || "",
+              replacesAnt: args.replacesAnt || "",
+              recoveredFrom: args.recoveredFrom || "",
+              cwd
+            })
+          : "";
+
       const task = store.upsertTask({
         colonyId: col.id,
         taskId,
@@ -1367,8 +1547,19 @@ async function handleToolCall(name, args = {}) {
         status: effectiveEngine === "native" ? "working" : "queued",
         groupId: taskGroup.groupId,
         groupTitle: taskGroup.groupTitle,
-        groupDesc: taskGroup.groupDesc
+        groupDesc: taskGroup.groupDesc,
+        replacesTaskId: args.replacesTaskId || "",
+        recoveredFrom: args.recoveredFrom || ""
       });
+      if (args.replacesAnt && !args.replacesTaskId && !args.recoveredFrom) {
+        store.recoverTaskError(col.id, {
+          failedAnt: String(args.replacesAnt).trim(),
+          replacementAnt: antName,
+          newTaskId: taskId,
+          newTaskTitle: taskTitle,
+          completed: false
+        });
+      }
 
       const briefPost = store.postMessage({
         colonyId: col.id,
@@ -1403,6 +1594,7 @@ async function handleToolCall(name, args = {}) {
           progress: store.getProgress(col.id),
           briefSeq: briefPost.seq,
           ...(roleConstraint ? { roleConstraint } : {}),
+          ...(failoverDelta ? { failoverDelta } : {}),
           ...(substitutedFrom ? { substitutedFrom } : {}),
           ...reuseMeta,
           note: substitutedFrom
@@ -1419,13 +1611,18 @@ async function handleToolCall(name, args = {}) {
         channel,
         taskTitle,
         isWarmResume: false,
-        roleIdentity: args.roleIdentity
+        roleIdentity: args.roleIdentity,
+        failoverDelta
       });
+      if (refMsgs.length > 0) {
+        store.recordAntInjectedSeqs(col.id, antName, refMsgs.map((m) => m.seq));
+      }
       const runPromise = runner.runAntTurn({
         colonyId: col.id,
         name: antName,
         prompt: isolatedPrompt,
         timeoutSec: args.timeoutSec || 300,
+        explicitTimeout: args.timeoutSec !== undefined && args.timeoutSec !== null,
         resume: false,
         recipient: "coordinator",
         kind: "reply",
@@ -1519,13 +1716,35 @@ async function handleToolCall(name, args = {}) {
           status: ant.engine === "native" ? "working" : "queued",
           groupId: taskGroup.groupId,
           groupTitle: taskGroup.groupTitle,
-          groupDesc: taskGroup.groupDesc
+          groupDesc: taskGroup.groupDesc,
+          replacesTaskId: args.replacesTaskId || "",
+          recoveredFrom: args.recoveredFrom || ""
         });
+        if (args.replacesAnt && !args.replacesTaskId && !args.recoveredFrom) {
+          store.recoverTaskError(col.id, {
+            failedAnt: String(args.replacesAnt).trim(),
+            replacementAnt: ant.name,
+            newTaskId: taskId,
+            newTaskTitle: nextTitle,
+            completed: false
+          });
+        }
       } else {
         const updatedTask = store.updateTaskForAssignee(col.id, ant.name, {
           status: ant.engine === "native" ? "working" : "queued"
         });
         taskId = updatedTask?.task_id || "";
+        if (args.replacesTaskId || args.replacesAnt || args.recoveredFrom) {
+          store.recoverTaskError(col.id, {
+            oldTaskId: args.replacesTaskId || "",
+            failedAnt: args.replacesAnt || "",
+            recoveredFrom: args.recoveredFrom || "",
+            replacementAnt: ant.name,
+            newTaskId: taskId,
+            newTaskTitle: updatedTask?.title || "",
+            completed: false
+          });
+        }
       }
 
       const post = store.postMessage({
@@ -1577,6 +1796,7 @@ async function handleToolCall(name, args = {}) {
       }
 
       const refMsgs = store.getMessagesBySeqs(col.id, args.contextRefs || []);
+      const alreadyInjectedSeqs = isWarmResume ? store.getAntInjectedSeqs(col.id, ant.name) : [];
       const isolatedPrompt = composeIsolatedPrompt(args.message, refMsgs, {
         role: ant.role,
         name: ant.name,
@@ -1585,13 +1805,18 @@ async function handleToolCall(name, args = {}) {
         isWarmResume,
         previousSandbox,
         previousRole,
-        roleIdentity: args.roleIdentity
+        roleIdentity: args.roleIdentity,
+        alreadyInjectedSeqs
       });
+      if (refMsgs.length > 0) {
+        store.recordAntInjectedSeqs(col.id, ant.name, refMsgs.map((m) => m.seq));
+      }
       const runPromise = runner.runAntTurn({
         colonyId: col.id,
         name: ant.name,
         prompt: isolatedPrompt,
         timeoutSec: args.timeoutSec || 300,
+        explicitTimeout: args.timeoutSec !== undefined && args.timeoutSec !== null,
         resume: Boolean(ant.session_id),
         recipient: "coordinator",
         kind: "reply",
@@ -1689,15 +1914,55 @@ async function handleToolCall(name, args = {}) {
           antPatch.sessionId = cleanSessionId;
         }
         store.updateAntState(col.id, args.sender, antPatch);
+        const explicitTaskId = typeof args.taskId === "string" ? args.taskId.trim() : "";
         if (args.markAntState === "done") {
-          store.updateTaskForAssignee(col.id, args.sender, { status: "done", resultSeq: msg.seq });
-          runner.notifyAntFinished(col.id, args.sender, true, { seq: msg.seq });
+          const doneTask = store.updateTaskForAssignee(col.id, args.sender, {
+            status: "done",
+            resultSeq: msg.seq,
+            taskId: explicitTaskId
+          });
+          if (args.replacesTaskId || args.replacesAnt || args.recoveredFrom) {
+            store.recoverTaskError(col.id, {
+              oldTaskId: args.replacesTaskId || "",
+              failedAnt: args.replacesAnt || "",
+              recoveredFrom: args.recoveredFrom || "",
+              replacementAnt: args.sender,
+              newTaskId: doneTask?.task_id || explicitTaskId,
+              newTaskTitle: doneTask?.title || "",
+              completed: true
+            });
+          }
+          runner.notifyAntFinished(col.id, args.sender, true, { seq: msg.seq, fromColonyPost: true });
         } else if (args.markAntState === "working") {
-          store.updateTaskForAssignee(col.id, args.sender, { status: "working" });
+          store.updateTaskForAssignee(col.id, args.sender, { status: "working", taskId: explicitTaskId });
         } else if (args.markAntState === "error") {
-          store.updateTaskForAssignee(col.id, args.sender, { status: "error" });
-          runner.notifyAntFinished(col.id, args.sender, false, { seq: msg.seq });
+          const errTask = store.updateTaskForAssignee(col.id, args.sender, { status: "error", taskId: explicitTaskId });
+          const rawErr = String(args.content || "").replace(/\s+/g, " ").trim();
+          const isTimeout = /timed?\s*out|timeout|超时/i.test(rawErr);
+          const secMatch = rawErr.match(/after\s+(\d+)\s*s\b/i) || rawErr.match(/(\d+)\s*s\b/i) || rawErr.match(/(\d+)\s*秒/);
+          const taskLabel = errTask?.title ? ` on "${errTask.title}"` : "";
+          const shortErr = rawErr.slice(0, 140);
+          store.recordIncident({
+            colonyId: col.id,
+            severity: "error",
+            kind: isTimeout ? "timeout" : "worker_error",
+            failedAnt: args.sender,
+            taskId: errTask?.task_id || explicitTaskId,
+            message: isTimeout
+              ? `[timeout] @${args.sender} timed out${secMatch ? ` after ${secMatch[1]}s` : ""}${taskLabel}; awaiting replacement.`
+              : `[worker_error] @${args.sender} failed${taskLabel}${shortErr ? ` (${shortErr})` : ""}; awaiting replacement.`,
+            resolved: false
+          });
+          runner.notifyAntFinished(col.id, args.sender, false, { seq: msg.seq, error: rawErr, fromColonyPost: true });
         }
+      } else if (args.replacesTaskId || args.replacesAnt || args.recoveredFrom) {
+        store.recoverTaskError(col.id, {
+          oldTaskId: args.replacesTaskId || "",
+          failedAnt: args.replacesAnt || "",
+          recoveredFrom: args.recoveredFrom || "",
+          replacementAnt: args.sender !== "coordinator" ? args.sender : "",
+          completed: args.kind === "done" || args.markAntState === "done"
+        });
       }
       if (args.kind === "done" && args.sender === "coordinator") {
         store.updateColonyStatus(col.id, "done");
@@ -1714,6 +1979,33 @@ async function handleToolCall(name, args = {}) {
 
     case "colony_board": {
       const col = requireColony(args.colonyId, args.conversationId);
+      const searchQuery = typeof args.query === "string" ? args.query.trim() : "";
+      if (searchQuery) {
+        const matches = store.searchMessages(col.id, searchQuery, {
+          channel: args.channel || "",
+          limit: args.limit || 10
+        });
+        return {
+          ok: true,
+          colonyId: col.id,
+          head: store.getLatestSeq(col.id),
+          query: searchQuery,
+          mode: "search",
+          messages: matches.map((r) => ({
+            seq: r.seq,
+            channel: r.channel,
+            sender: r.sender,
+            engine: r.sender_engine,
+            model: r.sender_model,
+            recipient: r.recipient,
+            kind: r.kind,
+            snippet: r.snippet,
+            summary: r.summary,
+            durationMs: r.duration_ms,
+            totalTokens: Number(r.total_tokens || 0)
+          }))
+        };
+      }
       const explicitSeqs = Array.isArray(args.seqs) && args.seqs.length > 0;
       const rows = explicitSeqs
         ? store.getMessagesBySeqs(col.id, args.seqs)
@@ -1773,9 +2065,13 @@ async function handleToolCall(name, args = {}) {
         roleConfig: roleState.config,
         head: store.getLatestSeq(col.id),
         slots: runner.getSlotStats(col.id),
+        codexBackpressure: runner.isCodexBackpressureActive(),
+        liveActivity: runner.getLiveActivities(col.id),
         progress: store.getProgress(col.id),
         tasks: store.listTasks(col.id),
         ants: store.listAnts(col.id),
+        incidents: store.listIncidents(col.id, 50),
+        ...(args.includeCheckpoint ? { checkpoint: store.buildColonyCheckpoint(col.id, { cwd: col.cwd }) } : {}),
         quotas: compactQuotasForMcp(quotas),
         quotaRoutingAdvice: compactAdviceForMcp(quotaRoutingAdvice)
       };
@@ -1795,6 +2091,8 @@ async function handleToolCall(name, args = {}) {
         wait: waitRes,
         head: store.getLatestSeq(col.id),
         slots: runner.getSlotStats(col.id),
+        codexBackpressure: runner.isCodexBackpressureActive(),
+        liveActivity: runner.getLiveActivities(col.id),
         progress: store.getProgress(col.id),
         ants: store.listAnts(col.id).map((a) => ({
           name: a.name,
@@ -1806,6 +2104,8 @@ async function handleToolCall(name, args = {}) {
           turns: a.turns,
           totalTokens: Number(a.total_tokens || 0),
           lastDurationMs: a.last_duration_ms,
+          ...(a.last_activity_at ? { lastActivityAt: a.last_activity_at } : {}),
+          ...(a.last_activity_summary ? { lastActivitySummary: a.last_activity_summary } : {}),
           ...(a.last_error ? { lastError: a.last_error } : {})
         })),
         newMessages: newMessages.map((r) => {
@@ -1869,9 +2169,23 @@ async function handleToolCall(name, args = {}) {
       const col = requireColony(args.colonyId, args.conversationId);
       const ant = store.getAnt(col.id, args.name);
       if (!ant) throw new Error(`Ant '${args.name}' not found.`);
-      const updated = store.updateAntState(col.id, args.name, { state: "killed" });
+      const replacedBy = typeof args.replacedBy === "string" ? args.replacedBy.trim() : "";
+      const shouldResolve = args.resolveErrors === true || Boolean(replacedBy);
+      const updated = store.updateAntState(col.id, args.name, {
+        state: "killed",
+        ...(shouldResolve ? { lastError: "" } : {})
+      });
       const terminated = runner.cancelAnt(col.id, args.name);
-      store.updateTaskForAssignee(col.id, args.name, { status: "blocked", onlyActive: true });
+      if (shouldResolve) {
+        store.recoverTaskError(col.id, {
+          failedAnt: ant.name,
+          replacementAnt: replacedBy,
+          completed: false,
+          includeBlocked: true
+        });
+      } else {
+        store.updateTaskForAssignee(col.id, args.name, { status: "blocked", onlyActive: true });
+      }
       const msg = store.postMessage({
         colonyId: col.id,
         channel: ant.channel || "main",
@@ -1880,13 +2194,14 @@ async function handleToolCall(name, args = {}) {
         senderModel: "Coordinator",
         recipient: "all",
         kind: "decision",
-        content: `[killed] 已终止工蚁 @${ant.name}${terminated ? "（已中止运行中进程或摘除排队）" : ""}`
+        content: `[killed] 已终止工蚁 @${ant.name}${terminated ? "（已中止运行中进程或摘除排队）" : ""}${replacedBy ? `（由 @${replacedBy} 接替）` : ""}`
       });
       return {
         ok: true,
-        ant: updated,
+        ant: store.getAnt(col.id, args.name) || updated,
         terminatedProcess: terminated,
         progress: store.getProgress(col.id),
+        ...(shouldResolve ? { incidents: store.listIncidents(col.id, 20) } : {}),
         seq: msg.seq
       };
     }

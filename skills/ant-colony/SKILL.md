@@ -30,7 +30,7 @@ description: >-
    - 派新工蚁前必查 `colony_status` 休眠名册，并关注 `colony_spawn` 返回的 `reuseCandidates` / `reuseHint`。
    - 同模块追加迭代、缺陷返修、补测或审查转修复，**必须用 `colony_send` 唤醒已有 `done`/`waiting`/`idle` 工蚁**（自动延续 `session_id`，可同步传 `sandbox: "workspace-write"` 原地升权或调整 `effort`）。仅在新领域或需要并行互斥切片时才 `colony_spawn` 新建工蚁；禁止对 `working`/`queued` 忙态工蚁同名重复 spawn。
 4. **上下文卫生 & 极简 `taskTitle` / 简报结构**
-   - **零大段拷贝**：工蚁独立上下文中绝不粘贴整条看板历史；用 `contextRefs: ["#seq"]` 精准注入前置编号，文件引用写精确路径与行号（`file:line`）。协调者读板**永远先调 `colony_board(compact: true)` 扫摘要**，仅对需核查细节的条目再按 `seqs: [n]` 拉全文。
+   - **零大段拷贝 & 渐进式检索**：工蚁独立上下文中绝不粘贴整条看板历史；用 `contextRefs: ["#seq"]` 精准注入前置编号（热唤醒 `colony_send` 自动去重已注入的 `#seq` 保护 Prompt Cache），文件引用写精确路径与行号（`file:start-end` + 关键符号名，减少 Codex Turn-1 扫描）。协调者读板**先调 `colony_board(compact: true)` 扫摘要或 `colony_board(query: "关键词")` 做 FTS5 精准检索**，再按 `seqs: [n]` 拉全文；`/compact` 或长对话恢复时调 `colony_status(includeCheckpoint: true)` 一步拿零 LLM 确定性检查点。
    - **结构化精炼简报（`brief` 5 要素）**：`目标` / `独占文件（含禁改边界）` / `非目标` / `可执行验收标准` / `汇报要求（结论先行 + file:line + 验证结果）`。
    - **极简单行 `taskTitle`**：调用 `colony_spawn` / `colony_plan` / `colony_refine_prompt` / `colony_send` 时必传 **≤24 中文字 / ≤8 英文词** 的动作摘要（如 `"修复暗色主题下拉菜单裁切"`），**严禁把 `"你是某某工程师..."` 或长路径塞进 `taskTitle`**。按交付主题自由传 `groupId`/`groupTitle`/`groupDesc`（省略时兜底 `plan`/`code`/`verify`/`main`）。
 5. **模型配置表 + 低额度强制替补 + DSH/CLI 安全降级**
@@ -41,8 +41,9 @@ description: >-
 6. **高效并行波次、互斥文件边界与验证闭环（Verification-Before-Completion）**
    - **按复杂度分流**：1–2 步简单小改直接跳过阶段 1–2；耦合紧密的小改动合在 1 只工蚁完成，不为并行而强行拆碎。
    - **互斥文件所有权 + 接口契约先行**：每只并发写码工蚁必须独占互不重叠的文件；存在跨模块依赖时，上游先在看板公布精确导出签名，下游零猜测并行对接。同仓多 Codex 并发写码必须传 `worktree: true`。
-   - **双引擎真并行防阻塞顺序**：先 `colony_spawn/send(..., wait: false)` 异步拉起 Codex 工蚁 → 立刻在看板登记并启动原生子代理 → 汇合时**先收原生子代理结果并立即 `colony_post(kind: "done", markAntState: "done")`，仅剩后台 CLI 工蚁仍在运行时再调 `colony_wait`**（默认 120s 切片，绝不循环轮询；省略 `targetAnt` 仅等忙态 CLI 工蚁）。
+   - **双引擎真并行防阻塞与防误杀顺序**：先 `colony_spawn/send(..., wait: false)` 异步拉起 Codex 工蚁 → 立刻在看板登记并启动原生子代理 → 汇合时**先收原生子代理结果并立即 `colony_post(kind: "done", markAntState: "done")`，仅剩后台 CLI 工蚁仍在运行时再调 `colony_wait`**（默认 120s 切片，绝不循环轮询；省略 `targetAnt` 仅等忙态 CLI 工蚁）。若 `colony_wait` 返回 `timedOut: true`，**先核对 `liveActivity` 与 `killRecommendation`**：只要为 `DO_NOT_KILL (active)` 或 `WARN_SLOW`，说明工蚁正在实时输出/推理（`high/xhigh` 档位自带 480s/600s 弹性超时与热会话 1 次自动续跑），**严禁盲目 `colony_kill`**，直接续等即可；仅在 `STALE` 确认卡死时才 `colony_kill` 并通过 `replacesTaskId`/`replacesAnt` 接替。
    - **实证门禁与快速升级**：任何工蚁与协调者在宣称完成前必须执行实际语法/单测/运行验证；遇阻塞立即回报协调者决策，不静默空转。
+   - **超时/异常替补收口（100% 进度 & 英文 Incident Log）**：当某只工蚁因 300s 超时或异常失败并由其他模型接替时，在 `colony_spawn` / `colony_send` / `colony_post` 中传入 `replacesTaskId` / `replacesAnt`（或在 `colony_plan(tasks:[...])` 中将原 `task_id` 改派或标记 `status: "recovered"`、`colony_kill(replacedBy, resolveErrors: true)`），服务端会自动将旧异常任务归档为 `recovered`（不计入失败和总分母，替补完工即可 100% 收口）并在英文 Incident Log 中记录故障切换摘要。
 7. **安全与官方通道红线**
    - 仅走本机官方渠道（Antigravity LS RPC、`codex exec`/`app-server`、`dsh --profile headless --json`），严禁反代，**严禁读取或输出任何凭据文件**。
    - `colony_spawn` 服务端默认 `sandbox: "read-only"`，严格校验 `read-only | workspace-write`——改码工蚁**必须显式传入 `sandbox: "workspace-write"`**；子任务 `cwd` 严禁越出蚁群根 `cwd`。

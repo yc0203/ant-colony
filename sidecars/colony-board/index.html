@@ -213,6 +213,308 @@
       --ac-shadow-lg: 0 6px 14px rgba(0, 0, 0, 0.34), 0 22px 50px rgba(0, 0, 0, 0.54);
     }
 
+    /* =========================================================================
+       Skin 2: Tactile Ink (手账硬边) — Light Warm Cream Paper & Dark Matte Charcoal
+       ========================================================================= */
+    :root[data-skin="tactile"] {
+      --ac-bg: #f6f1e7;
+      --ac-canvas-bg: #f6f1e7;
+      --ac-canvas: radial-gradient(circle at 1px 1px, rgba(24, 24, 27, 0.06) 1px, transparent 0) 0 0 / 18px 18px, #f6f1e7;
+      --ac-canvas-glass: transparent;
+      --ac-canvas-blur: none;
+      --ac-glass: #fffdf8;
+      --ac-glass-strong: #ffffff;
+      --ac-glass-line: #18181b;
+      --ac-glass-blur: none;
+
+      --ac-card: #fffdf8;
+      --ac-float: #ffffff;
+      --ac-surface-1: #efe8da;
+      --ac-surface-2: #e6dcc9;
+      --ac-elevated: #fffdf8;
+
+      --ov-frame-border: 1.5px solid #18181b;
+      --ov-frame-shadow: 0 3px 0 #18181b;
+      --ov-card-shadow: 0 3px 0 #18181b;
+      --ov-deck-front: #ffffff;
+      --ov-deck-middle: #f7f0e2;
+      --ov-deck-bottom: #ede4d1;
+      --ov-deck-front-shadow: 0 3px 0 #18181b;
+      --ov-deck-middle-shadow: 0 2px 0 #18181b;
+      --ov-deck-bottom-shadow: 0 2px 0 rgba(24, 24, 27, 0.72);
+      --ov-channel-shadow: 0 3px 0 #18181b;
+
+      --ac-fg: #18181b;
+      --ac-fg-2: #333338;
+      --ac-fg-muted: #57534e;
+      --ac-fg-faint: #78716c;
+      --ac-code-fg: #0f5132;
+
+      --ac-lime: #a3e635;
+      --ac-lime-vivid: #84cc16;
+      --ac-lime-ink: #18181b;
+      --ac-lime-text: #3f6212;
+      --ac-lime-tint: #ecfccb;
+      --ac-lime-border: #18181b;
+      --ac-lime-glow: rgba(163, 230, 53, 0.36);
+      --ov-hub-shadow: 0 0 0 1.5px #18181b, 0 3px 0 #18181b;
+
+      --ac-cta-bg: #18181b;
+      --ac-cta-fg: #fffdf8;
+      --ac-primary: #0e7490;
+      --ac-warn: #d97706;
+
+      --ac-card-border: #18181b;
+      --ac-line: rgba(24, 24, 27, 0.22);
+      --ac-line-strong: #18181b;
+      --ac-hover: rgba(24, 24, 27, 0.06);
+      --ac-press: rgba(24, 24, 27, 0.12);
+      --ac-spotlight: none;
+      --ac-quota-bar: rgba(24, 24, 27, 0.14);
+
+      --ac-card-rim: inset 0 0 0 0 transparent;
+      --ac-shadow-sm: 0 3px 0 #18181b;
+      --ac-shadow-md: 0 4px 0 #18181b;
+      --ac-shadow-lg: 0 5px 0 #18181b;
+      --ac-card-shadow: 0 3px 0 #18181b;
+    }
+
+    :root[data-skin="tactile"][data-theme="dark"]:not([data-theme-mode="light"]),
+    :root[data-skin="tactile"][data-theme-mode="dark"] {
+      --ac-bg: #18181b;
+      --ac-canvas-bg: #18181b;
+      --ac-canvas: radial-gradient(circle at 1px 1px, rgba(244, 240, 230, 0.06) 1px, transparent 0) 0 0 / 18px 18px, #18181b;
+      --ac-canvas-glass: transparent;
+      --ac-canvas-blur: none;
+      --ac-glass: #222227;
+      --ac-glass-strong: #27272d;
+      --ac-glass-line: #52525b;
+      --ac-glass-blur: none;
+
+      --ac-card: #222227;
+      --ac-float: #2c2c33;
+      --ac-surface-1: #2a2a31;
+      --ac-surface-2: #34343d;
+      --ac-elevated: #232329;
+
+      --ov-frame-border: 1.5px solid #52525b;
+      --ov-frame-shadow: 0 3px 0 #09090b;
+      --ov-card-shadow: 0 3px 0 #09090b;
+      --ov-deck-front: #28282f;
+      --ov-deck-middle: #222227;
+      --ov-deck-bottom: #1d1d22;
+      --ov-deck-front-shadow: 0 3px 0 #09090b;
+      --ov-deck-middle-shadow: 0 2px 0 #09090b;
+      --ov-deck-bottom-shadow: 0 2px 0 #09090b;
+      --ov-channel-shadow: 0 3px 0 #09090b;
+
+      --ac-fg: #f4f0e6;
+      --ac-fg-2: #d6d1c4;
+      --ac-fg-muted: #a1a1aa;
+      --ac-fg-faint: #71717a;
+      --ac-code-fg: #a5f3fc;
+
+      --ac-lime: #bef264;
+      --ac-lime-vivid: #bef264;
+      --ac-lime-ink: #18181b;
+      --ac-lime-text: #bef264;
+      --ac-lime-tint: rgba(190, 242, 100, 0.16);
+      --ac-lime-border: #bef264;
+      --ac-lime-glow: rgba(190, 242, 100, 0.36);
+      --ov-hub-shadow: 0 0 0 1.5px #09090b, 0 3px 0 #09090b;
+
+      --ac-cta-bg: #facc15;
+      --ac-cta-fg: #18181b;
+      --ac-primary: #22d3ee;
+      --ac-warn: #facc15;
+
+      --ac-card-border: #52525b;
+      --ac-line: rgba(244, 240, 230, 0.15);
+      --ac-line-strong: #71717a;
+      --ac-hover: rgba(244, 240, 230, 0.08);
+      --ac-press: rgba(244, 240, 230, 0.14);
+      --ac-spotlight: none;
+      --ac-quota-bar: rgba(244, 240, 230, 0.14);
+
+      --ac-card-rim: inset 0 0 0 0 transparent;
+      --ac-shadow-sm: 0 3px 0 #09090b;
+      --ac-shadow-md: 0 4px 0 #09090b;
+      --ac-shadow-lg: 0 5px 0 #09090b;
+      --ac-card-shadow: 0 3px 0 #09090b;
+    }
+
+    :root[data-skin="tactile"] .app-glass-sheet,
+    :root[data-skin="tactile"] .header,
+    :root[data-skin="tactile"] .tabs,
+    :root[data-skin="tactile"] .card,
+    :root[data-skin="tactile"] .ov-workspace,
+    :root[data-skin="tactile"] .ov-wf-card,
+    :root[data-skin="tactile"] .ov-goal-wrap > .goal-card,
+    :root[data-skin="tactile"] #tab-overview > .quota-card,
+    :root[data-skin="tactile"] .cfg-dd-portal,
+    :root[data-skin="tactile"] .glass-popover,
+    :root[data-skin="tactile"] .q-deck-card > .q-tile,
+    :root[data-skin="tactile"] .nest-player,
+    :root[data-skin="tactile"] .nest-shell,
+    :root[data-skin="tactile"] .nest-detail,
+    :root[data-skin="tactile"] .board-toolbar,
+    :root[data-skin="tactile"] .msg-row,
+    :root[data-skin="tactile"] .m-row,
+    :root[data-skin="tactile"] .standby-hero,
+    :root[data-skin="tactile"] .standby-guide {
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+    :root[data-skin="tactile"] .header {
+      border-bottom: 1.5px solid var(--ac-line-strong);
+      box-shadow: none;
+    }
+    :root[data-skin="tactile"] .tabs {
+      border: 1.5px solid var(--ac-line-strong);
+      box-shadow: 0 4px 0 var(--ac-line-strong);
+    }
+    :root[data-skin="tactile"][data-theme="dark"] .tabs,
+    :root[data-skin="tactile"][data-theme-mode="dark"] .tabs {
+      box-shadow: 0 4px 0 #09090b;
+    }
+    :root[data-skin="tactile"] .q-deck-card > .q-tile,
+    :root[data-skin="tactile"] .q-deck-stage[data-quota-deck="stacked"] .q-deck-card > .q-tile.highlight {
+      background: var(--ov-deck-front);
+      border: 1.5px solid var(--ac-card-border);
+    }
+
+    /* =========================================================================
+       Skin 3: Cyber Amber (生物荧光) — Light Porcelain Telemetry & Dark Bio-Hive
+       ========================================================================= */
+    :root[data-skin="cyber"] {
+      --ac-bg: #f4efe6;
+      --ac-canvas-bg: #efe8dc;
+      --ac-canvas:
+        radial-gradient(ellipse 68% 48% at 16% 6%, rgba(217, 119, 6, 0.13), transparent 62%),
+        radial-gradient(ellipse 60% 52% at 86% 12%, rgba(13, 148, 136, 0.12), transparent 60%),
+        radial-gradient(ellipse 72% 55% at 50% 96%, rgba(180, 83, 9, 0.08), transparent 64%),
+        #efe8dc;
+      --ac-canvas-glass: rgba(246, 241, 232, 0.62);
+      --ac-canvas-blur: blur(22px) saturate(135%);
+      --ac-glass: rgba(252, 249, 243, 0.84);
+      --ac-glass-strong: rgba(255, 253, 249, 0.92);
+      --ac-glass-line: rgba(180, 83, 9, 0.24);
+      --ac-glass-blur: blur(14px) saturate(140%);
+
+      --ac-card: rgba(253, 250, 245, 0.86);
+      --ac-float: #fffdf9;
+      --ac-surface-1: rgba(239, 232, 219, 0.78);
+      --ac-surface-2: rgba(229, 219, 203, 0.82);
+      --ac-elevated: rgba(255, 252, 247, 0.97);
+
+      --ov-frame-border: 1px solid rgba(180, 83, 9, 0.26);
+      --ov-frame-shadow: inset 0 1px 0 rgba(255, 253, 249, 0.90), 0 12px 30px rgba(45, 32, 16, 0.075);
+      --ov-card-shadow: 0 8px 22px rgba(45, 32, 16, 0.07), 0 0 0 1px rgba(180, 83, 9, 0.08);
+      --ov-deck-front: rgba(255, 252, 247, 0.94);
+      --ov-deck-middle: rgba(247, 241, 231, 0.88);
+      --ov-deck-bottom: rgba(238, 230, 216, 0.82);
+      --ov-deck-front-shadow: inset 0 1px 0 rgba(255, 253, 249, 0.95), 0 14px 28px rgba(45, 32, 16, 0.10);
+      --ov-deck-middle-shadow: 0 10px 20px rgba(45, 32, 16, 0.08);
+      --ov-deck-bottom-shadow: 0 10px 22px rgba(45, 32, 16, 0.06);
+      --ov-channel-shadow: inset 0 1px 0 rgba(255, 253, 249, 0.90), 0 10px 22px rgba(45, 32, 16, 0.085);
+
+      --ac-fg: #1b2228;
+      --ac-fg-2: #3b4650;
+      --ac-fg-muted: #5d6770;
+      --ac-fg-faint: #7d868e;
+      --ac-code-fg: #0f766e;
+
+      --ac-lime: #b45309;
+      --ac-lime-vivid: #d97706;
+      --ac-lime-ink: #fffbeb;
+      --ac-lime-text: #92400e;
+      --ac-lime-tint: rgba(217, 119, 6, 0.13);
+      --ac-lime-border: rgba(180, 83, 9, 0.36);
+      --ac-lime-glow: rgba(217, 119, 6, 0.38);
+      --ov-hub-shadow: 0 0 0 3px rgba(255, 251, 240, 0.88), 0 0 0 5px rgba(180, 83, 9, 0.22), 0 10px 22px rgba(180, 83, 9, 0.34);
+
+      --ac-cta-bg: #0f766e;
+      --ac-cta-fg: #f0fdfa;
+      --ac-primary: #0f766e;
+      --ac-warn: #b45309;
+
+      --ac-card-border: rgba(180, 83, 9, 0.22);
+      --ac-line: rgba(180, 83, 9, 0.16);
+      --ac-line-strong: rgba(180, 83, 9, 0.36);
+      --ac-spotlight: radial-gradient(ellipse at 32% 0%, rgba(217, 119, 6, 0.14), transparent 68%) 0 0 / 100% 96px no-repeat;
+      --ac-shadow-sm: 0 8px 22px rgba(45, 32, 16, 0.07), 0 0 0 1px rgba(180, 83, 9, 0.08);
+      --ac-card-shadow: var(--ac-card-rim), var(--ac-shadow-sm);
+    }
+
+    :root[data-skin="cyber"][data-theme="dark"]:not([data-theme-mode="light"]),
+    :root[data-skin="cyber"][data-theme-mode="dark"] {
+      --ac-bg: #070b14;
+      --ac-canvas-bg: #050811;
+      --ac-canvas:
+        radial-gradient(ellipse 66% 48% at 18% 8%, rgba(245, 158, 11, 0.13), transparent 62%),
+        radial-gradient(ellipse 58% 50% at 84% 14%, rgba(34, 211, 238, 0.12), transparent 62%),
+        radial-gradient(ellipse 68% 54% at 48% 94%, rgba(14, 165, 233, 0.09), transparent 64%),
+        #050811;
+      --ac-canvas-glass: rgba(8, 13, 24, 0.72);
+      --ac-canvas-blur: blur(26px) saturate(155%);
+      --ac-glass: rgba(12, 19, 34, 0.80);
+      --ac-glass-strong: rgba(15, 24, 42, 0.90);
+      --ac-glass-line: rgba(34, 211, 238, 0.28);
+      --ac-glass-blur: blur(18px) saturate(160%);
+
+      --ac-card: rgba(13, 21, 38, 0.82);
+      --ac-float: #162238;
+      --ac-surface-1: rgba(17, 27, 48, 0.78);
+      --ac-surface-2: rgba(23, 36, 62, 0.78);
+      --ac-elevated: rgba(11, 18, 32, 0.96);
+
+      --ov-frame-border: 1px solid rgba(34, 211, 238, 0.28);
+      --ov-frame-shadow: inset 0 1px 0 rgba(34, 211, 238, 0.16), 0 0 22px rgba(34, 211, 238, 0.08), 0 16px 36px rgba(0, 4, 14, 0.50);
+      --ov-card-shadow: inset 0 1px 0 rgba(34, 211, 238, 0.16), 0 0 18px rgba(34, 211, 238, 0.08), 0 12px 28px rgba(0, 4, 14, 0.46);
+      --ov-deck-front: rgba(16, 26, 46, 0.92);
+      --ov-deck-middle: rgba(12, 20, 36, 0.86);
+      --ov-deck-bottom: rgba(9, 15, 28, 0.80);
+      --ov-deck-front-shadow: inset 0 1px 0 rgba(34, 211, 238, 0.20), 0 16px 32px rgba(0, 4, 14, 0.56);
+      --ov-deck-middle-shadow: inset 0 1px 0 rgba(34, 211, 238, 0.12), 0 10px 22px rgba(0, 4, 14, 0.44);
+      --ov-deck-bottom-shadow: 0 12px 24px rgba(0, 4, 14, 0.36);
+      --ov-channel-shadow: inset 0 1px 0 rgba(34, 211, 238, 0.18), 0 14px 26px rgba(0, 4, 14, 0.46);
+
+      --ac-fg: #eef6ff;
+      --ac-fg-2: #bfd2e8;
+      --ac-fg-muted: #7f97b4;
+      --ac-fg-faint: #59708d;
+      --ac-code-fg: #67e8f9;
+
+      --ac-lime: #f59e0b;
+      --ac-lime-vivid: #fbbf24;
+      --ac-lime-ink: #070b14;
+      --ac-lime-text: #fbbf24;
+      --ac-lime-tint: rgba(245, 158, 11, 0.16);
+      --ac-lime-border: rgba(245, 158, 11, 0.42);
+      --ac-lime-glow: rgba(245, 158, 11, 0.52);
+      --ov-hub-shadow: 0 0 0 2px rgba(34, 211, 238, 0.38), 0 0 28px 4px rgba(245, 158, 11, 0.50), 0 8px 20px rgba(0, 4, 14, 0.46);
+
+      --ac-cta-bg: #f59e0b;
+      --ac-cta-fg: #070b14;
+      --ac-primary: #22d3ee;
+      --ac-warn: #fbbf24;
+
+      --ac-card-border: rgba(34, 211, 238, 0.24);
+      --ac-line: rgba(34, 211, 238, 0.16);
+      --ac-line-strong: rgba(245, 158, 11, 0.42);
+      --ac-spotlight: radial-gradient(ellipse at 34% 0%, rgba(245, 158, 11, 0.15), transparent 72%) 0 0 / 100% 100px no-repeat;
+      --ac-quota-bar: rgba(34, 211, 238, 0.16);
+      --ac-card-rim: inset 0 1px 0 rgba(34, 211, 238, 0.16);
+      --ac-shadow-sm: inset 0 1px 0 rgba(34, 211, 238, 0.16), 0 0 18px rgba(34, 211, 238, 0.08), 0 12px 28px rgba(0, 4, 14, 0.46);
+      --ac-card-shadow: var(--ac-shadow-sm);
+    }
+
+    :root[data-skin="cyber"] .q-deck-card > .q-tile,
+    :root[data-skin="cyber"] .q-deck-stage[data-quota-deck="stacked"] .q-deck-card > .q-tile.highlight {
+      background: var(--ov-deck-front);
+      border-color: var(--ac-card-border);
+    }
+
     *, *::before, *::after { box-sizing: border-box; }
     html {
       margin: 0 !important;
@@ -474,7 +776,8 @@
       flex-wrap: wrap;
     }
 
-    /* Day / Night / Auto Theme Switcher */
+    /* Day / Night / Auto Theme Switcher + 3-Skin Switcher */
+    .skin-switcher,
     .theme-switcher {
       display: inline-flex;
       align-items: center;
@@ -487,11 +790,12 @@
       box-shadow: inset 0 1px 4px rgba(18,22,18,0.08);
       flex-shrink: 0;
     }
+    .skin-btn,
     .theme-btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 3px;
+      gap: 4px;
       height: 20px;
       padding: 0 7px;
       border: 0;
@@ -504,20 +808,32 @@
       white-space: nowrap;
       transition: background-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
     }
-    .theme-btn svg {
-      width: 12px;
-      height: 12px;
+    .skin-swatch {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
       flex: none;
+      border: 1px solid rgba(0, 0, 0, 0.18);
     }
+    .skin-swatch.sw-frosted { background: linear-gradient(135deg, #ffffff 15%, #7bd120 85%); }
+    .skin-swatch.sw-tactile { background: linear-gradient(135deg, #f6f1e7 20%, #a3e635 80%); border-color: #18181b; }
+    .skin-swatch.sw-cyber { background: linear-gradient(135deg, #f59e0b 20%, #22d3ee 85%); }
+    .skin-btn:hover,
     .theme-btn:hover {
       color: var(--ac-fg);
       background: var(--ac-hover);
     }
+    .skin-btn.active,
     .theme-btn.active {
       background: var(--ac-float);
       color: var(--ac-fg);
       font-weight: 600;
       box-shadow: var(--ac-shadow-sm);
+    }
+    .theme-btn svg {
+      width: 12px;
+      height: 12px;
+      flex: none;
     }
 
     .pill-btn, .ghost-btn, .icon-btn {
@@ -1329,6 +1645,170 @@
     #tab-overview.active > .quota-card { grid-area: quota; min-width: 0; margin-bottom: 0; }
     #tab-overview.active > .ov-workspace { grid-area: workspace; min-width: 0; }
     #tab-overview.active > .ov-wf-card { min-width: 0; margin-bottom: 0; }
+    #tab-overview.active > .incident-log-card { grid-column: 1 / -1; min-width: 0; width: 100%; margin-bottom: 0; }
+
+    /* Conditional English Incident Log Panel (Bottom of Overview — rendered ONLY when incidents > 0) */
+    .incident-log-card {
+      padding: 13px 16px;
+      border: var(--ov-frame-border);
+      border-radius: 22px;
+      background: var(--ac-glass);
+      backdrop-filter: var(--ac-glass-blur);
+      -webkit-backdrop-filter: var(--ac-glass-blur);
+      box-shadow: var(--ov-card-shadow);
+    }
+    :root[data-skin="tactile"] .incident-log-card {
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+    .inc-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 9px;
+    }
+    .inc-head-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+    .inc-title {
+      margin: 0;
+      font-size: var(--type-sub);
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--ac-fg);
+    }
+    .inc-toggle-btn {
+      font-size: 11.5px;
+      height: 24px;
+      padding: 0 9px;
+      border-radius: 999px;
+      border: 1px solid var(--ac-line-strong);
+      background: var(--ac-surface-1);
+      color: var(--ac-fg-2);
+    }
+    .inc-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .inc-row {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 12px;
+      border: 1px solid var(--ac-line);
+      background: var(--ac-surface-1);
+      font-size: 12px;
+      line-height: 1.45;
+      min-width: 0;
+    }
+    .inc-row.is-open {
+      border-color: color-mix(in srgb, var(--ac-bad) 36%, var(--ac-line));
+      background: color-mix(in srgb, var(--ac-bad) 7%, var(--ac-surface-1));
+    }
+    .inc-ts {
+      flex: none;
+      font-family: var(--ac-mono);
+      font-size: 10.5px;
+      font-variant-numeric: tabular-nums;
+      color: var(--ac-fg-muted);
+    }
+    .inc-status {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      height: 18px;
+      padding: 0 6px;
+      border-radius: 999px;
+      font-family: var(--ac-mono);
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .inc-status.is-resolved {
+      background: color-mix(in srgb, var(--ac-ok) 16%, transparent);
+      color: var(--ac-ok);
+      border: 1px solid color-mix(in srgb, var(--ac-ok) 35%, transparent);
+    }
+    .inc-status.is-open {
+      background: color-mix(in srgb, var(--ac-bad) 16%, transparent);
+      color: var(--ac-bad);
+      border: 1px solid color-mix(in srgb, var(--ac-bad) 38%, transparent);
+    }
+    .inc-msg {
+      flex: 1;
+      min-width: 0;
+      font-family: var(--ac-mono);
+      font-size: 11.5px;
+      color: var(--ac-fg-2);
+      overflow-wrap: anywhere;
+    }
+    .wf-task-row .ti.recovered {
+      background: color-mix(in srgb, var(--ac-warn) 55%, var(--ac-ok));
+      color: transparent;
+    }
+    .wf-task-row.st-recovered {
+      opacity: 0.68;
+    }
+    .wf-task-row.st-recovered .wf-task-title {
+      color: var(--ac-fg-muted);
+      text-decoration: line-through;
+    }
+    .wf-rec-pill {
+      flex: none;
+      font-size: 10px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--ac-ok) 12%, var(--ac-surface-2));
+      color: var(--ac-fg-muted);
+      border: 1px solid var(--ac-line);
+      white-space: nowrap;
+    }
+    /* Live Worker Activity Telemetry Pill (3-Skin Compatible) */
+    .live-activity-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      max-width: 100%;
+      margin: 4px 0 8px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--ac-lime-border);
+      background: var(--ac-lime-tint);
+      color: var(--ac-fg);
+      font-family: var(--ac-mono);
+      font-size: 11px;
+      font-weight: 550;
+      line-height: 1.3;
+      font-variant-numeric: tabular-nums;
+      overflow: hidden;
+    }
+    .live-activity-pill-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+    .live-activity-pill-age {
+      flex: none;
+      color: var(--ac-lime-text);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .m-row .live-activity-pill {
+      margin: 6px 0 2px;
+    }
 
     @media (min-width: 840px) {
       #tab-overview.active {
@@ -1624,6 +2104,48 @@
       background: var(--ac-surface-1);
       border-radius: 999px;
       font-size: 16px;
+    }
+    .hud-launch-btn {
+      width: 28px;
+      height: 28px;
+      border: 1px solid var(--ac-line-strong);
+      background: var(--ac-surface-1);
+      color: var(--ac-fg-2);
+      border-radius: 999px;
+      box-shadow: var(--ac-card-rim);
+      transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.12s ease;
+    }
+    .hud-launch-btn:hover:not(:disabled) {
+      background: var(--ac-lime);
+      border-color: var(--ac-lime);
+      color: var(--ac-lime-ink);
+      transform: translateY(-1px);
+    }
+    .hud-launch-btn:disabled {
+      opacity: 0.55;
+      pointer-events: none;
+    }
+    .hud-toast {
+      position: fixed;
+      top: calc(var(--header-h, 58px) + 10px);
+      right: max(14px, var(--pad-x, 16px));
+      z-index: 130;
+      max-width: min(320px, calc(100vw - 28px));
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--ac-glass-line);
+      background: var(--ac-elevated);
+      backdrop-filter: blur(20px) saturate(160%);
+      -webkit-backdrop-filter: blur(20px) saturate(160%);
+      color: var(--ac-fg);
+      font-size: 12px;
+      font-weight: 600;
+      box-shadow: var(--ac-card-rim), var(--ac-shadow-md);
+      pointer-events: none;
+    }
+    .hud-toast.is-error {
+      border-color: color-mix(in srgb, var(--ac-bad) 45%, transparent);
+      color: var(--ac-bad);
     }
     #headerMenu {
       position-anchor: --header-menu;
@@ -6308,12 +6830,14 @@
     }
 
     @media (max-width: 520px) {
+      .skin-btn-lbl,
       .theme-btn-lbl {
         display: none;
       }
+      .skin-btn,
       .theme-btn {
-        padding: 0 6px;
-        width: 24px;
+        padding: 0 5px;
+        width: 22px;
       }
       .hdr-chip {
         padding: 0 6px;
@@ -6392,6 +6916,21 @@
       </div>
 
       <div class="header-actions">
+        <div id="skinSwitcher" class="skin-switcher" role="group" aria-label="界面皮肤切换">
+          <button type="button" class="skin-btn active" data-skin-set="frosted" aria-pressed="true" title="毛玻璃皮肤 (Frosted)" aria-label="毛玻璃皮肤">
+            <span class="skin-swatch sw-frosted" aria-hidden="true"></span>
+            <span class="skin-btn-lbl">毛玻璃</span>
+          </button>
+          <button type="button" class="skin-btn" data-skin-set="tactile" aria-pressed="false" title="手账硬边皮肤 (Tactile Ink)" aria-label="手账硬边皮肤">
+            <span class="skin-swatch sw-tactile" aria-hidden="true"></span>
+            <span class="skin-btn-lbl">手账</span>
+          </button>
+          <button type="button" class="skin-btn" data-skin-set="cyber" aria-pressed="false" title="生物荧光皮肤 (Cyber Amber)" aria-label="生物荧光皮肤">
+            <span class="skin-swatch sw-cyber" aria-hidden="true"></span>
+            <span class="skin-btn-lbl">荧光</span>
+          </button>
+        </div>
+
         <div id="themeSwitcher" class="theme-switcher" role="group" aria-label="主题模式切换">
           <button type="button" class="theme-btn active" data-theme-set="auto" aria-pressed="true" title="跟随宿主主题 (Auto)" aria-label="跟随宿主主题">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -6419,9 +6958,16 @@
           <span class="live-dot" aria-hidden="true"></span>
           <span id="autoRefreshLabel">Live</span>
         </button>
+
+        <button type="button" id="hudLaunchBtn" class="icon-btn hud-launch-btn" title="打开桌面悬浮小窗 (Floating HUD)" aria-label="打开桌面悬浮小窗 (Floating HUD)">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="2.5" width="12" height="11" rx="2.2"/>
+            <rect x="7.4" y="7" width="4.8" height="4.2" rx="1" fill="currentColor" stroke="none"/>
+          </svg>
+        </button>
       </div>
       <div class="header-right-grp">
-        <span id="pluginVersionTag" class="hdr-chip version-chip header-version-pill" title="当前 Ant Colony 插件版本">v1.3.6</span>
+        <span id="pluginVersionTag" class="hdr-chip version-chip header-version-pill" title="当前 Ant Colony 插件版本">v1.3.7</span>
         <button type="button" class="icon-btn header-menu-toggle" id="headerMenuToggle" popovertarget="headerMenu"
           aria-label="蚁群与版本菜单">⋯</button>
       </div>
@@ -6674,6 +7220,7 @@
   </nav>
 
   <div id="cfgDropdownPortal" class="cfg-dd-portal hidden" role="listbox" aria-label="选择模型"></div>
+  <div id="hudToast" class="hud-toast hidden" role="status" aria-live="polite"></div>
 
   <script>
     (() => {
@@ -6744,12 +7291,14 @@
         hotReloadTimer: null,
         hotSidecarProbeTimer: null,
         themeMode: "auto",
+        skin: "frosted",
         cfgOpenStage: null,
         cfgFocusIdx: -1,
 
         // Overview UI state
         progOpen: false,
         quotaOpen: false,
+        incidentsExpanded: false,
         wfCollapsed: new Set(),
 
         // Board UI state
@@ -6790,7 +7339,7 @@
         nestReplayTimer: null,
         nestReplaySpeed: 1,
         nestExpandAll: false,
-        pluginVersion: "1.3.6",
+        pluginVersion: "1.3.7",
         autoUpdateEnabled: false,
         autoUpdateToggling: false,
         updateChecking: false,
@@ -6810,9 +7359,12 @@
         overviewDockSlot: $("overviewDockSlot"),
         headerMenu: $("headerMenu"),
         headerMenuToggle: $("headerMenuToggle"),
+        hudLaunchBtn: $("hudLaunchBtn"),
+        hudToast: $("hudToast"),
         footerHome: $("footerHome"),
         dockHome: $("dockHome"),
         tabs: $("tabsIndicator").parentElement,
+        skinSwitcher: $("skinSwitcher"),
         themeSwitcher: $("themeSwitcher"),
         colonySelectWrap: $("colonySelectWrap"),
         colonySelect: $("colonySelect"),
@@ -6882,6 +7434,48 @@
          ======================================================================= */
       const THEME_STORAGE_KEY = "ant-colony-theme-mode";
       const VALID_THEME_MODES = new Set(["auto", "light", "dark"]);
+      const SKIN_STORAGE_KEY = "ant-colony-skin";
+      const VALID_SKINS = new Set(["frosted", "tactile", "cyber"]);
+
+      function loadInitialSkin() {
+        try {
+          const urlSkin = String(new URLSearchParams(window.location.search || "").get("skin") || "").trim().toLowerCase();
+          if (VALID_SKINS.has(urlSkin)) return urlSkin;
+        } catch {}
+        try {
+          const saved = String(window.localStorage.getItem(SKIN_STORAGE_KEY) || "").trim().toLowerCase();
+          if (VALID_SKINS.has(saved)) return saved;
+        } catch {}
+        return "frosted";
+      }
+
+      function syncSkinSwitcherUi() {
+        if (!el.skinSwitcher) return;
+        el.skinSwitcher.querySelectorAll("[data-skin-set]").forEach((btn) => {
+          const on = btn.dataset.skinSet === ui.skin;
+          btn.classList.toggle("active", on);
+          btn.setAttribute("aria-pressed", String(on));
+        });
+      }
+
+      function applySkin() {
+        const skin = VALID_SKINS.has(ui.skin) ? ui.skin : "frosted";
+        ui.skin = skin;
+        document.documentElement.setAttribute("data-skin", skin);
+        applyCanvasThemeOverride();
+        syncSkinSwitcherUi();
+      }
+
+      function setSkin(nextSkin, { persist = true } = {}) {
+        const normalized = VALID_SKINS.has(nextSkin) ? nextSkin : "frosted";
+        ui.skin = normalized;
+        if (persist) {
+          try {
+            window.localStorage.setItem(SKIN_STORAGE_KEY, normalized);
+          } catch {}
+        }
+        applySkin();
+      }
 
       function loadInitialThemeMode() {
         try {
@@ -6971,6 +7565,8 @@
       }
 
       ui.themeMode = loadInitialThemeMode();
+      ui.skin = loadInitialSkin();
+      document.documentElement.setAttribute("data-skin", ui.skin);
       let _themeSyncPending = false;
       const scheduleThemeSync = () => {
         if (_applyingThemeCanvas || _themeSyncPending) return;
@@ -6997,6 +7593,7 @@
         });
       }
       syncScheme();
+      applySkin();
 
       // Track sticky header height for Board toolbar pinning
       function syncHeaderHeight() {
@@ -7168,7 +7765,7 @@
         return "核心编码";
       }
 
-      const SAFE_STATES = new Set(["working", "queued", "waiting", "done", "idle", "error", "killed"]);
+      const SAFE_STATES = new Set(["working", "queued", "waiting", "done", "idle", "error", "killed", "recovered"]);
       function safeStateClass(state) {
         const s = String(state || "idle").trim().toLowerCase();
         return SAFE_STATES.has(s) ? s : "idle";
@@ -7214,6 +7811,7 @@
           case "queued": return { cls: "queued", label: "排队中", badge: "warn" };
           case "done": return { cls: "done", label: "已完成子任务", badge: "ok" };
           case "error": return { cls: "error", label: "异常", badge: "bad" };
+          case "recovered": return { cls: "recovered", label: "已替补", badge: "" };
           case "blocked": return { cls: "blocked", label: "受阻", badge: "warn" };
           case "killed": return { cls: "killed", label: "已回收", badge: "" };
           case "waiting": return { cls: "waiting", label: "待命", badge: "" };
@@ -7936,6 +8534,7 @@
               <div class="q-worker-pills">
                 <span class="q-eng-pill"><i aria-hidden="true"></i>Codex Engine</span>
                 ${cdx.source === "rollout_cache" ? '<span class="badge">静默缓存</span>' : ""}
+                ${(state.codexBackpressure || slots.codexBackpressure) ? '<span class="badge warn" title="Codex 触发短暂背压降并发，自动保护额度">背压限流中</span>' : ""}
                 <span class="q-reset-pill" title="${esc(cdxResetTxt)}">${esc(cdxResetTxt)}</span>
               </div>
               <div class="q-tube-rack" aria-label="Codex CLI 竖向试管额度">
@@ -8160,6 +8759,21 @@
         return { workers, matching, roster };
       }
 
+      function renderLiveActivityPillHtml(ant, serverTimeMs) {
+        if (!ant || safeStateClass(ant.state) !== "working") return "";
+        const summary = String(ant.last_activity_summary || "").replace(/\s+/g, " ").trim();
+        if (!summary) return "";
+        const actAt = Number(ant.last_activity_at || 0);
+        const refNow = Number.isFinite(Number(serverTimeMs)) && Number(serverTimeMs) > 0 ? Number(serverTimeMs) : Date.now();
+        const idleSec = actAt > 0 ? Math.max(0, Math.floor((refNow - actAt) / 1000)) : null;
+        const ageTxt = idleSec !== null ? `${idleSec}s ago` : "";
+        const fullTip = ageTxt ? `实时活动：${summary}（最近心跳 ${idleSec}s 前）` : `实时活动：${summary}`;
+        return `<div class="live-activity-pill" title="${esc(fullTip)}">
+          <span class="live-activity-pill-text">⚡ ${esc(summary)}</span>
+          ${ageTxt ? `<span class="live-activity-pill-age">· ${esc(ageTxt)}</span>` : ""}
+        </div>`;
+      }
+
       function renderWorkspaceHtml(state, allMembers, settleDeck) {
         const channel = ui.overviewChannel;
         const { workers, matching, roster } = getWorkspaceRosterForChannel(allMembers, channel);
@@ -8223,6 +8837,7 @@
                       <span class="badge">${esc(vendor)} Engine</span>
                       ${readout ? `<span class="badge">${esc(readout)}</span>` : ""}
                     </div>
+                    ${renderLiveActivityPillHtml(worker, state.timestamp || state.serverTime)}
                     <div class="workspace-worker-bottom">
                       <div class="workspace-avatars" aria-label="聚焦工蚁">${avatars.map(renderAvatar).join("")}
                         ${more > 0 ? `<button type="button" class="workspace-avatar workspace-roster-toggle" popovertarget="workspaceRoster" aria-label="打开成员速选">+${more}</button>` : ""}
@@ -8343,9 +8958,12 @@
           workspace: [ui.overviewChannel, ui.overviewWorker],
           channels: state.channels,
           slots: state.engineSlots,
+          bp: Boolean(state.codexBackpressure || state.codexConcurrency?.codexBackpressure),
           engTok: state.engineTokenStats,
-          ants: (state.ants || []).map((a) => `${a.name}:${a.state}:${a.channel}:${a.engine}:${a.model}:${a.role}:${a.total_tokens}:${a.last_duration_ms}:${a.updated_at}`),
+          ants: (state.ants || []).map((a) => `${a.name}:${a.state}:${a.channel}:${a.engine}:${a.model}:${a.role}:${a.total_tokens}:${a.last_duration_ms}:${a.last_activity_at || 0}:${a.last_activity_summary || ""}:${a.updated_at}`),
           tasks: (state.tasks || []).map((t) => `${t.task_id}:${t.title}:${t.group_id}:${t.group_title}:${t.status}:${t.assignee}:${t.updated_at}`),
+          inc: (state.incidents || []).map((x) => `${x.id}:${x.resolved}:${x.severity}:${x.message}:${x.resolved_at || ""}`),
+          incExp: ui.incidentsExpanded,
           q: state.quotas?.updatedAt,
           qr: state.quotas?.refreshing || ui.quotaRefreshing,
           head: state.head
@@ -8367,8 +8985,14 @@
         const working = Math.max(0, Number(p.working) || 0);
         const queued = Math.max(0, (Number(p.queued) || 0) + (Number(p.blocked) || 0));
         const errors = Math.max(0, Number(p.error) || 0);
+        const recovered = Math.max(
+          0,
+          Number.isFinite(Number(p.recovered))
+            ? Number(p.recovered)
+            : tasks.filter((t) => String(t.status || "").toLowerCase() === "recovered").length
+        );
         const donePct = total > 0 ? Math.max(0, Math.min(100, Math.round((completed / total) * 100))) : 0;
-        const progressTitle = `已完成 ${completed} · 执行中 ${working} · 排队 ${queued} · 异常 ${errors}`;
+        const progressTitle = `已完成 ${completed} · 执行中 ${working} · 排队 ${queued} · 异常 ${errors}${recovered > 0 ? ` · 已替补 ${recovered}` : ""}`;
         const shortGoal = String(col.goal || "").replace(/\s+/g, " ").trim() || "等待任务规划与并行执行";
         const roleCfg = state.roleConfig || { mode: "economy", roles: {} };
         const cfgModeLabel = roleCfg.mode === "performance" ? "🚀 性能优先" : "💰 节省优先";
@@ -8438,11 +9062,12 @@
           <div class="wf-scroll-body">
           ${groups.length ? `<div class="wf-stack">${railGroups
             .map((g) => {
-              const tot = g.tasks.length;
-              const doneCnt = g.tasks.filter((t) => String(t.status || "").toLowerCase() === "done").length;
-              const workCnt = g.tasks.filter((t) => String(t.status || "").toLowerCase() === "working").length;
-              const errCnt = g.tasks.filter((t) => String(t.status || "").toLowerCase() === "error").length;
-              const qCnt = g.tasks.filter((t) => {
+              const activeGroupTasks = g.tasks.filter((t) => String(t.status || "").toLowerCase() !== "recovered");
+              const tot = activeGroupTasks.length;
+              const doneCnt = activeGroupTasks.filter((t) => String(t.status || "").toLowerCase() === "done").length;
+              const workCnt = activeGroupTasks.filter((t) => String(t.status || "").toLowerCase() === "working").length;
+              const errCnt = activeGroupTasks.filter((t) => String(t.status || "").toLowerCase() === "error").length;
+              const qCnt = activeGroupTasks.filter((t) => {
                 const st = String(t.status || "").toLowerCase();
                 return st === "queued" || st === "blocked";
               }).length;
@@ -8463,11 +9088,12 @@
                       const tiTxt = st === "done" ? "✓" : st === "error" ? "!" : "";
                       const cleanTitle = cleanTaskTitleClient(t.title, t.assignee ? `@${t.assignee} 子任务` : "执行子任务");
                       const label = `<span class="wf-task-title" title="${esc(cleanTitle)}">${esc(cleanTitle)}</span>`;
+                      const recBadge = st === "recovered" ? `<span class="wf-rec-pill" title="Replaced after failure/timeout">Recovered</span>` : "";
                       return `<li class="wf-task-row st-${st}">
                         <span class="ti ${tiCls}" aria-label="${esc(tiCls)}">${tiTxt}</span>
                         ${t.assignee ? `<button type="button" class="wf-worker-link" ${ant && ant.state !== "killed" ? "data-overview-worker" : "data-filter-ant"}="${esc(t.assignee)}" title="@${esc(t.assignee)} · ${esc(cleanTitle)}">
-                          ${label}<span class="wf-worker-name">@${esc(t.assignee)}</span>
-                        </button>` : label}
+                          ${label}${recBadge}<span class="wf-worker-name">@${esc(t.assignee)}</span>
+                        </button>` : `${label}${recBadge}`}
                       </li>`;
                     })
                     .join("");
@@ -8525,6 +9151,7 @@
                   ${working > 0 ? `<span class="badge info">执行中 ${working}</span>` : ""}
                   ${queued > 0 ? `<span class="badge warn">排队 ${queued}</span>` : ""}
                   ${errors > 0 ? `<span class="badge bad">异常 ${errors}</span>` : ""}
+                  ${recovered > 0 ? `<span class="badge" title="Replaced after timeout/failure">Recovered ${recovered}</span>` : ""}
                 </div>
               </div>
               <div class="goal-ring-wrap" title="${esc(progressTitle)}">
@@ -8548,7 +9175,44 @@
         const membersStripHtml = renderWorkspaceHtml(state, sortedMembers, settleDeck);
         const quotaHtml = renderQuotaPanelHtml(state, { collapsible: true });
 
+        // Conditional English Incident Log (NEVER rendered when state.incidents is empty!)
+        const incidents = Array.isArray(state.incidents) ? state.incidents : [];
+        let incidentLogHtml = "";
+        if (incidents.length > 0) {
+          const openCnt = incidents.filter((item) => !item.resolved).length;
+          const resolvedCnt = incidents.length - openCnt;
+          const summaryParts = [];
+          if (openCnt > 0) summaryParts.push(`${openCnt} open`);
+          if (resolvedCnt > 0) summaryParts.push(`${resolvedCnt} resolved`);
+          const summaryText = summaryParts.join(" · ") || `${incidents.length} logged`;
+          const visibleIncidents = ui.incidentsExpanded || incidents.length <= 3 ? incidents : incidents.slice(0, 3);
+          const incRowsHtml = visibleIncidents
+            .map((item) => {
+              const isResolved = Boolean(item.resolved);
+              const ts = fmtTime(item.resolved_at || item.created_at) || "--:--:--";
+              return `<li class="inc-row${isResolved ? " is-resolved" : " is-open"}">
+                <span class="inc-ts">${esc(ts)}</span>
+                <span class="inc-status ${isResolved ? "is-resolved" : "is-open"}">${isResolved ? "RESOLVED" : "OPEN"}</span>
+                <span class="inc-msg">${esc(item.message || "Incident recorded.")}</span>
+              </li>`;
+            })
+            .join("");
+          incidentLogHtml = `<section class="card incident-log-card" id="incidentLogPanel" role="region" aria-label="Incident Log">
+            <div class="inc-head">
+              <div class="inc-head-left">
+                <h3 class="inc-title">Incident Log</h3>
+                <span class="badge ${openCnt > 0 ? "bad" : "ok"}">${esc(summaryText)}</span>
+              </div>
+              ${incidents.length > 3 ? `<button type="button" class="ghost-btn inc-toggle-btn" data-toggle-incidents aria-expanded="${String(ui.incidentsExpanded)}">${ui.incidentsExpanded ? "Show less ▴" : `Show all (${incidents.length}) ▾`}</button>` : ""}
+            </div>
+            <ul class="inc-list">${incRowsHtml}</ul>
+          </section>`;
+        }
+
         el.tabOverview.innerHTML = goalHtml + workflowHtml + membersStripHtml + quotaHtml;
+        if (incidentLogHtml) {
+          el.tabOverview.insertAdjacentHTML("beforeend", incidentLogHtml);
+        }
       }
 
       function animateDeckSelection(deck, previousCards, keyboard) {
@@ -9975,6 +10639,7 @@
                 ${a.total_tokens > 0 ? `<span class="badge num">${esc(fmtTokens(a.total_tokens))}</span>` : ""}
               </div>
               ${lp ? `<p class="m-now" style="margin-top:8px;white-space:normal;">最近发帖：${esc(makeMsgSummary(lp))}</p>` : ""}
+              ${renderLiveActivityPillHtml(a, state.timestamp || state.serverTime)}
               ${a.last_error ? `<div class="m-err">${esc(a.last_error)}</div>` : ""}
               <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">
                 <button type="button" class="ghost-btn" style="background:var(--ac-fill);color:var(--ac-fg);" data-filter-ant="${esc(a.name)}">在公告板筛选 @${esc(a.name)} →</button>
@@ -10281,7 +10946,7 @@
           st: state.colony?.status,
           ko: ui.killedOpen,
           head: state.head,
-          ants: (state.ants || []).map((a) => `${a.name}:${a.state}:${a.model}:${a.turns}:${a.last_duration_ms}:${a.last_error}:${a.total_tokens}:${a.currentTaskTokens || 0}:${a.colonyTokens || 0}`)
+          ants: (state.ants || []).map((a) => `${a.name}:${a.state}:${a.model}:${a.turns}:${a.last_duration_ms}:${a.last_error}:${a.last_activity_at || 0}:${a.last_activity_summary || ""}:${a.total_tokens}:${a.currentTaskTokens || 0}:${a.colonyTokens || 0}`)
         });
         if (!force && sig === ui.lastMembersSig) return;
         ui.lastMembersSig = sig;
@@ -10356,6 +11021,7 @@
                 ${dur ? `<span class="badge num">⏱ ${esc(dur)}</span>` : ""}
                 ${lp ? `<button type="button" class="seq-btn" data-jump-seq="${lp.seq}" title="跳转最新发帖 #${lp.seq}">#${lp.seq}</button>` : ""}
               </div>
+              ${renderLiveActivityPillHtml(a, state.timestamp || state.serverTime)}
               ${a.last_error ? `<div class="m-err">${esc(a.last_error)}</div>` : ""}
               <div class="m-foot">
                 <p class="m-now">${lp ? (safeSt === "working" ? `<span class="animate-shimmer-text">${esc(makeMsgSummary(lp))}</span>` : esc(makeMsgSummary(lp))) : esc(a.role || "worker")}</p>
@@ -10979,15 +11645,17 @@
         if (ui.activeTab === "nest") drawNest(forcePaint);
       }
 
-      async function fetchState(fullReset = false, { isCatchUp = false } = {}) {
+      async function fetchState(fullReset = false, { isCatchUp = false, hostFocusEvent = false } = {}) {
         const conv = currentConvId();
+        let convChanged = false;
         if (conv !== ui.convId) {
           ui.convId = conv;
           ui.selectedColonyId = "";
           fullReset = true;
+          convChanged = true;
         }
         if (ui.inFlight) {
-          if (!fullReset) return;
+          if (!fullReset && !hostFocusEvent) return;
           try { ui.fetchCtrl?.abort(); } catch {}
         }
         if (ui.catchUpTimer) {
@@ -11007,6 +11675,7 @@
           const payload = {};
           if (conv) payload.conversationId = conv;
           if (ui.selectedColonyId) payload.colonyId = ui.selectedColonyId;
+          if (hostFocusEvent || convChanged) payload.hostFocusEvent = true;
           if (!fullReset && ui.activeColonyId && ui.lastHead > 0) {
             payload.sinceHead = ui.lastHead;
             payload.clientColonyId = ui.activeColonyId;
@@ -11135,7 +11804,7 @@
         ui.lastVersionUiSig = vSig;
 
         if (el.pluginVersionTag) {
-          const v = String(ui.pluginVersion || "1.3.6").replace(/^v/, "");
+          const v = String(ui.pluginVersion || "1.3.7").replace(/^v/, "");
           el.pluginVersionTag.textContent = `v${v}`;
         }
         if (el.autoUpdateToggleBtn && el.autoUpdateLabel) {
@@ -11321,14 +11990,17 @@
         }
       }
 
-      function refreshOnBecomeVisible() {
+      function refreshOnBecomeVisible(ev) {
         if (isBoardHidden()) {
           ui.wasHidden = true;
           return;
         }
-        if (ui.wasHidden || !ui.state) {
+        const isExplicitFocus = ev?.type === "focus" || ev?.type === "visibilitychange";
+        if (ui.wasHidden || !ui.state || isExplicitFocus) {
           ui.wasHidden = false;
-          if (ui.autoRefresh) void fetchState(false);
+          if (ui.autoRefresh || isExplicitFocus) {
+            void fetchState(false, { hostFocusEvent: isExplicitFocus });
+          }
         }
       }
 
@@ -11349,10 +12021,73 @@
         syncAutoRefreshTimer();
       });
 
+      el.skinSwitcher?.addEventListener("click", (ev) => {
+        const btn = ev.target.closest("[data-skin-set]");
+        if (!btn) return;
+        setSkin(btn.dataset.skinSet, { persist: true });
+      });
+
       el.themeSwitcher?.addEventListener("click", (ev) => {
         const btn = ev.target.closest("[data-theme-set]");
         if (!btn) return;
         setThemeMode(btn.dataset.themeSet, { persist: true });
+      });
+
+      let _hudToastTimer = null;
+      function showHudToast(message, { isError = false, durationMs = 2600 } = {}) {
+        if (!el.hudToast) return;
+        el.hudToast.textContent = String(message || "");
+        el.hudToast.classList.toggle("is-error", Boolean(isError));
+        el.hudToast.classList.remove("hidden");
+        if (_hudToastTimer) clearTimeout(_hudToastTimer);
+        _hudToastTimer = setTimeout(() => {
+          el.hudToast?.classList.add("hidden");
+        }, durationMs);
+      }
+
+      async function openBrowserFallbackHud(hudUrl) {
+        const targetUrl = String(hudUrl || "/hud");
+        if (window.documentPictureInPicture && typeof window.documentPictureInPicture.requestWindow === "function") {
+          try {
+            const pipWin = await window.documentPictureInPicture.requestWindow({ width: 420, height: 480 });
+            pipWin.document.documentElement.style.cssText = "margin:0;padding:0;width:100%;height:100%;overflow:hidden;";
+            pipWin.document.body.style.cssText = "margin:0;padding:0;width:100%;height:100%;overflow:hidden;";
+            const iframe = pipWin.document.createElement("iframe");
+            iframe.src = targetUrl;
+            iframe.style.cssText = "border:0;width:100%;height:100%;display:block;";
+            pipWin.document.body.appendChild(iframe);
+            return true;
+          } catch {}
+        }
+        window.open(targetUrl, "ant-colony-hud", "width=420,height=480,menubar=no,toolbar=no,location=no,status=no");
+        return true;
+      }
+
+      let _hudLaunching = false;
+      el.hudLaunchBtn?.addEventListener("click", async () => {
+        if (_hudLaunching) return;
+        _hudLaunching = true;
+        el.hudLaunchBtn.disabled = true;
+        try {
+          const payload = {
+            ...(ui.convId ? { conversationId: ui.convId } : {}),
+            ...(ui.activeColonyId ? { colonyId: ui.activeColonyId } : {}),
+            theme: ui.themeMode || "auto",
+            skin: ui.skin || "frosted"
+          };
+          const res = await apiPost("/api/hud/launch", payload, 10000);
+          if (res?.mode === "windows_native") {
+            showHudToast("桌面悬浮小窗已启动");
+          } else {
+            await openBrowserFallbackHud(res?.hudUrl || "/hud");
+            showHudToast("已打开网页悬浮小窗");
+          }
+        } catch (err) {
+          showHudToast(`悬浮小窗启动失败：${err?.message || "未知错误"}`, { isError: true, durationMs: 3600 });
+        } finally {
+          _hudLaunching = false;
+          if (el.hudLaunchBtn) el.hudLaunchBtn.disabled = false;
+        }
       });
 
       el.cfgDropdownPortal?.addEventListener("click", (ev) => {
@@ -11604,6 +12339,12 @@
 
         if (ev.target.closest("[data-toggle-ov-roster]")) {
           ui.overviewRosterExpanded = !ui.overviewRosterExpanded;
+          if (ui.state) renderOverview(ui.state, true);
+          return;
+        }
+
+        if (ev.target.closest("[data-toggle-incidents]")) {
+          ui.incidentsExpanded = !ui.incidentsExpanded;
           if (ui.state) renderOverview(ui.state, true);
           return;
         }

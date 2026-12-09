@@ -1,4 +1,5 @@
 // Zero-dependency SQLite store for Ant Colony v1.3 (Node 22.16+ / 24+ node:sqlite)
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -14,7 +15,7 @@ process.emitWarning = (warning, ...args) => {
 
 const { DatabaseSync } = await import("node:sqlite");
 
-export const VALID_TASK_STATUSES = Object.freeze(["queued", "working", "done", "blocked", "error"]);
+export const VALID_TASK_STATUSES = Object.freeze(["queued", "working", "done", "blocked", "error", "recovered"]);
 
 const MAX_TASK_TITLE_LEN = 48;
 
@@ -107,12 +108,146 @@ export function resolveColonyDbPath() {
   return path.join(os.homedir(), ".gemini", "antigravity", "plugin_data", "ant-colony", "colony.db");
 }
 
+const FALSE_POSITIVE_ANCHOR_RE =
+  /(?:\b0\s+(?:errors?|failed|failures?|fail)\b|\bfail(?:ed|s)?\s*[:=]?\s*0\b|\berrors?\s*[:=]?\s*0\b|PARSE_ERRORS\s*=\s*0|\bfail\s+0\b)/i;
+const GENUINE_ANCHOR_RE =
+  /(?:\b(?:FAIL|FAILED|AssertionError|TypeError|ReferenceError|SyntaxError|RangeError|Exception|EPERM|ENOENT|EACCES|ETIMEDOUT|timed?\s*out|ERR_[A-Z0-9_]+)\b|\bError\s*:|^\s*(?:✖|✗|not ok\b)|[A-Za-z0-9_.-]+\.(?:m?js|cjs|ts|tsx|py|ps1|html|go|rs|java|cpp|h):\d+)/i;
+
+function isGenuineAnchorLine(line) {
+  const s = String(line || "").trim();
+  if (!s) return false;
+  if (FALSE_POSITIVE_ANCHOR_RE.test(s)) {
+    // Only keep if there is still a distinct fatal error token besides the "0 errors" phrase
+    const stripped = s.replace(FALSE_POSITIVE_ANCHOR_RE, "");
+    return /\b(?:AssertionError|TypeError|ReferenceError|SyntaxError|RangeError|Exception|EPERM|ENOENT|EACCES|ETIMEDOUT|timed?\s*out)\b|^\s*(?:✖|✗|not ok\b)/i.test(
+      stripped
+    );
+  }
+  return GENUINE_ANCHOR_RE.test(s);
+}
+
+/**
+ * Error- & structure-anchored compaction:
+ * Preserves head conclusion + +/-2 lines around genuine failure/verdict/file:line anchors
+ * (ignoring "0 errors" / "0 failed" false positives) + tail verdict, strictly <= maxChars.
+ */
+export function compactWithAnchors(rawText, maxChars = 1600) {
+  const text = String(rawText || "").replace(/\r\n/g, "\n").trim();
+  const limit = Math.max(80, Math.trunc(Number(maxChars) || 1600));
+  if (text.length <= limit) return text;
+
+  const lines = text.split("\n");
+  if (lines.length <= 2) {
+    const headLen = Math.max(32, Math.floor((limit - 5) * 0.65));
+    const tailLen = Math.max(16, limit - headLen - 5);
+    return `${text.slice(0, headLen).trimEnd()}\n...\n${text.slice(-tailLen).trimStart()}`;
+  }
+
+  const headBudget = Math.max(40, Math.floor(limit * 0.34));
+  const tailBudget = Math.max(32, Math.floor(limit * 0.24));
+  const anchorBudget = Math.max(32, limit - headBudget - tailBudget - 36);
+
+  const headLines = [];
+  let headUsed = 0;
+  let headEndIdx = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const ln = lines[i];
+    if (headUsed + ln.length + 1 > headBudget && headLines.length > 0) break;
+    headLines.push(ln.length > headBudget ? `${ln.slice(0, Math.max(20, headBudget - 1))}…` : ln);
+    headUsed += headLines[headLines.length - 1].length + 1;
+    headEndIdx = i;
+  }
+
+  const tailLines = [];
+  let tailUsed = 0;
+  let tailStartIdx = lines.length;
+  for (let i = lines.length - 1; i > headEndIdx; i--) {
+    const ln = lines[i];
+    if (tailUsed + ln.length + 1 > tailBudget && tailLines.length > 0) break;
+    const clipped = ln.length > tailBudget ? `…${ln.slice(-Math.max(20, tailBudget - 1))}` : ln;
+    tailLines.unshift(clipped);
+    tailUsed += clipped.length + 1;
+    tailStartIdx = i;
+  }
+
+  // Gather +/-2 line windows around genuine anchors in the middle section
+  const anchorIntervals = [];
+  for (let i = headEndIdx + 1; i < tailStartIdx; i++) {
+    if (isGenuineAnchorLine(lines[i])) {
+      const start = Math.max(headEndIdx + 1, i - 2);
+      const end = Math.min(tailStartIdx - 1, i + 2);
+      if (anchorIntervals.length > 0 && start <= anchorIntervals[anchorIntervals.length - 1][1] + 1) {
+        anchorIntervals[anchorIntervals.length - 1][1] = Math.max(anchorIntervals[anchorIntervals.length - 1][1], end);
+      } else {
+        anchorIntervals.push([start, end]);
+      }
+    }
+  }
+
+  const anchorBlocks = [];
+  let anchorUsed = 0;
+  for (const [start, end] of anchorIntervals) {
+    const blockLines = [];
+    for (let i = start; i <= end; i++) {
+      const ln = lines[i];
+      if (anchorUsed + ln.length + 1 > anchorBudget) break;
+      blockLines.push(ln);
+      anchorUsed += ln.length + 1;
+    }
+    if (blockLines.length > 0) {
+      anchorBlocks.push(blockLines.join("\n"));
+    }
+    if (anchorUsed >= anchorBudget) break;
+  }
+
+  const parts = [headLines.join("\n")];
+  if (anchorBlocks.length > 0) {
+    parts.push("... [anchors] ...");
+    parts.push(anchorBlocks.join("\n...\n"));
+  }
+  if (tailLines.length > 0) {
+    parts.push("...");
+    parts.push(tailLines.join("\n"));
+  }
+
+  const assembled = parts.join("\n");
+  if (assembled.length <= limit) return assembled;
+  return `${assembled.slice(0, limit - 1).trimEnd()}…`;
+}
+
+export function readBoundedGitStatus(cwd, { maxLines = 20, timeoutMs = 2000 } = {}) {
+  if (!cwd || typeof cwd !== "string") return "";
+  try {
+    if (!fs.existsSync(cwd)) return "";
+    const res = spawnSync("git", ["status", "--short"], {
+      cwd,
+      encoding: "utf8",
+      windowsHide: true,
+      timeout: Math.max(300, Math.min(5000, Number(timeoutMs) || 2000))
+    });
+    if (res.error || res.status !== 0) return "";
+    const lines = String(res.stdout || "")
+      .split(/\r?\n/)
+      .map((l) => l.trimEnd())
+      .filter(Boolean);
+    if (lines.length === 0) return "";
+    const cap = Math.max(1, Math.min(50, Number(maxLines) || 20));
+    if (lines.length <= cap) return lines.join("\n");
+    return `${lines.slice(0, cap).join("\n")}\n... (+${lines.length - cap} more files)`;
+  } catch {
+    return "";
+  }
+}
+
 function summarizeText(text, maxChars = 280) {
   const clean = String(text || "").replace(/\r\n/g, "\n").trim();
   if (!clean) return "";
   const firstLines = clean.split("\n").map((l) => l.trim()).filter(Boolean).join(" | ");
   if (firstLines.length <= maxChars) return firstLines;
-  return firstLines.slice(0, maxChars - 1) + "…";
+  const compacted = compactWithAnchors(clean, maxChars);
+  const flat = compacted.split("\n").map((l) => l.trim()).filter(Boolean).join(" | ");
+  if (flat.length <= maxChars) return flat;
+  return flat.slice(0, maxChars - 1) + "…";
 }
 
 function normalizeTaskStatus(status, fallback = "queued") {
@@ -179,6 +314,9 @@ export class ColonyStore {
         last_duration_ms INTEGER NOT NULL DEFAULT 0,
         last_error TEXT NOT NULL DEFAULT '',
         total_tokens INTEGER NOT NULL DEFAULT 0,
+        last_activity_at INTEGER NOT NULL DEFAULT 0,
+        last_activity_summary TEXT NOT NULL DEFAULT '',
+        injected_seqs_json TEXT NOT NULL DEFAULT '[]',
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
         PRIMARY KEY (colony_id, name)
@@ -229,6 +367,20 @@ export class ColonyStore {
         updated_at INTEGER NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS incidents (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        colony_id TEXT NOT NULL,
+        severity TEXT NOT NULL DEFAULT 'warn',
+        kind TEXT NOT NULL DEFAULT 'failover',
+        failed_ant TEXT NOT NULL DEFAULT '',
+        replacement_ant TEXT NOT NULL DEFAULT '',
+        task_id TEXT NOT NULL DEFAULT '',
+        message TEXT NOT NULL,
+        resolved INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        resolved_at INTEGER
+      );
+
       CREATE INDEX IF NOT EXISTS idx_messages_colony_seq ON messages(colony_id, seq);
       CREATE INDEX IF NOT EXISTS idx_messages_colony_channel_seq ON messages(colony_id, channel, seq);
       CREATE INDEX IF NOT EXISTS idx_ants_colony_state ON ants(colony_id, state);
@@ -238,6 +390,8 @@ export class ColonyStore {
       CREATE INDEX IF NOT EXISTS idx_tasks_colony_assignee ON tasks(colony_id, assignee);
       CREATE INDEX IF NOT EXISTS idx_tasks_colony_assignee_updated ON tasks(colony_id, assignee, updated_at DESC, created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_colonies_updated_at ON colonies(updated_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_incidents_colony_created ON incidents(colony_id, created_at DESC, id DESC);
+      CREATE INDEX IF NOT EXISTS idx_incidents_colony_resolved ON incidents(colony_id, resolved, task_id);
     `);
   }
 
@@ -326,6 +480,61 @@ export class ColonyStore {
     }
     if (!this._hasColumn("tasks", "group_desc")) {
       this.db.exec("ALTER TABLE tasks ADD COLUMN group_desc TEXT NOT NULL DEFAULT '';");
+    }
+    if (!this._hasColumn("ants", "last_activity_at")) {
+      this.db.exec("ALTER TABLE ants ADD COLUMN last_activity_at INTEGER NOT NULL DEFAULT 0;");
+    }
+    if (!this._hasColumn("ants", "last_activity_summary")) {
+      this.db.exec("ALTER TABLE ants ADD COLUMN last_activity_summary TEXT NOT NULL DEFAULT '';");
+    }
+    if (!this._hasColumn("ants", "injected_seqs_json")) {
+      this.db.exec("ALTER TABLE ants ADD COLUMN injected_seqs_json TEXT NOT NULL DEFAULT '[]';");
+    }
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS incidents (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        colony_id TEXT NOT NULL,
+        severity TEXT NOT NULL DEFAULT 'warn',
+        kind TEXT NOT NULL DEFAULT 'failover',
+        failed_ant TEXT NOT NULL DEFAULT '',
+        replacement_ant TEXT NOT NULL DEFAULT '',
+        task_id TEXT NOT NULL DEFAULT '',
+        message TEXT NOT NULL,
+        resolved INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        resolved_at INTEGER
+      );
+      CREATE INDEX IF NOT EXISTS idx_incidents_colony_created ON incidents(colony_id, created_at DESC, id DESC);
+      CREATE INDEX IF NOT EXISTS idx_incidents_colony_resolved ON incidents(colony_id, resolved, task_id);
+    `);
+    this._ensureMessagesFts();
+  }
+
+  _ensureMessagesFts() {
+    try {
+      this.db.exec(`
+        CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
+          colony_id UNINDEXED,
+          seq UNINDEXED,
+          channel UNINDEXED,
+          sender,
+          summary,
+          content,
+          tokenize = 'unicode61'
+        );
+      `);
+      const msgCount = Number(this.db.prepare("SELECT COUNT(*) AS cnt FROM messages").get()?.cnt || 0);
+      const ftsCount = Number(this.db.prepare("SELECT COUNT(*) AS cnt FROM messages_fts").get()?.cnt || 0);
+      if (msgCount > ftsCount) {
+        this.db.exec("DELETE FROM messages_fts;");
+        this.db.exec(`
+          INSERT INTO messages_fts (colony_id, seq, channel, sender, summary, content)
+          SELECT colony_id, seq, channel, sender, summary, content FROM messages;
+        `);
+      }
+      this._ftsAvailable = true;
+    } catch {
+      this._ftsAvailable = false;
     }
   }
 
@@ -472,9 +681,24 @@ export class ColonyStore {
 
     let recoveredTasks = 0;
     const touchedColonies = new Set();
+    const findTaskStmt = this._stmt(
+      "SELECT task_id, title FROM tasks WHERE colony_id = ? AND assignee = ? ORDER BY updated_at DESC, created_at DESC LIMIT 1"
+    );
     for (const row of affected) {
+      const latestTask = findTaskStmt.get(row.colony_id, row.name) || null;
       const res = updateTaskStmt.run(now, row.colony_id, row.name);
       recoveredTasks += Number(res?.changes || 0);
+      const taskHint = latestTask?.title ? ` on "${latestTask.title}"` : "";
+      this.recordIncident({
+        colonyId: row.colony_id,
+        severity: "warn",
+        kind: "zombie_recovery",
+        failedAnt: row.name,
+        taskId: latestTask?.task_id || "",
+        message: `[zombie_recovery] @${row.name} CLI worker was interrupted by MCP restart${taskHint}; awaiting retry or replacement.`,
+        resolved: false,
+        createdAt: now
+      });
       if (!touchedColonies.has(row.colony_id)) {
         touchedColonies.add(row.colony_id);
         touchColonyStmt.run(now, row.colony_id);
@@ -486,6 +710,435 @@ export class ColonyStore {
       recoveredTasks,
       ants: affected.map((r) => ({ colonyId: r.colony_id, name: r.name }))
     };
+  }
+
+  recordIncident({
+    colonyId,
+    severity = "warn",
+    kind = "failover",
+    failedAnt = "",
+    replacementAnt = "",
+    taskId = "",
+    message = "",
+    resolved = false,
+    createdAt = Date.now(),
+    resolvedAt = null
+  } = {}) {
+    const cleanColony = String(colonyId || "").trim();
+    const cleanMsg = String(message || "").trim();
+    if (!cleanColony || !cleanMsg) return null;
+    const rawSev = String(severity || "warn").trim().toLowerCase();
+    const cleanSev = rawSev === "error" || rawSev === "info" ? rawSev : "warn";
+    const cleanKind = String(kind || "failover").trim() || "failover";
+    const cleanFailed = String(failedAnt || "").trim();
+    const cleanReplacement = String(replacementAnt || "").trim();
+    const cleanTask = String(taskId || "").trim();
+    const ts = Number.isFinite(Number(createdAt)) ? Math.trunc(Number(createdAt)) : Date.now();
+    const isResolved = resolved ? 1 : 0;
+    const resTs = isResolved
+      ? Number.isFinite(Number(resolvedAt)) && Number(resolvedAt) > 0
+        ? Math.trunc(Number(resolvedAt))
+        : ts
+      : null;
+
+    const info = this._stmt(`
+      INSERT INTO incidents (
+        colony_id, severity, kind, failed_ant, replacement_ant, task_id, message, resolved, created_at, resolved_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(cleanColony, cleanSev, cleanKind, cleanFailed, cleanReplacement, cleanTask, cleanMsg, isResolved, ts, resTs);
+    this._stmt("UPDATE colonies SET updated_at = ? WHERE id = ?").run(ts, cleanColony);
+    return this._stmt("SELECT * FROM incidents WHERE id = ?").get(Number(info.lastInsertRowid)) || null;
+  }
+
+  resolveIncident(id, { replacementAnt = "", message = "", kind = "", severity = "", resolvedAt = Date.now() } = {}) {
+    const numId = Math.trunc(Number(id) || 0);
+    if (numId <= 0) return null;
+    const existing = this._stmt("SELECT * FROM incidents WHERE id = ?").get(numId);
+    if (!existing) return null;
+    const ts = Number.isFinite(Number(resolvedAt)) ? Math.trunc(Number(resolvedAt)) : Date.now();
+    const cleanReplacement = String(replacementAnt || "").trim();
+    const cleanMsg = String(message || "").trim();
+    const cleanKind = String(kind || "").trim();
+    const rawSev = String(severity || "").trim().toLowerCase();
+    const cleanSev = rawSev === "error" || rawSev === "warn" || rawSev === "info" ? rawSev : "";
+
+    this._stmt(`
+      UPDATE incidents SET
+        resolved = 1,
+        resolved_at = ?,
+        replacement_ant = CASE WHEN ? != '' THEN ? ELSE replacement_ant END,
+        message = CASE WHEN ? != '' THEN ? ELSE message END,
+        kind = CASE WHEN ? != '' THEN ? ELSE kind END,
+        severity = CASE WHEN ? != '' THEN ? ELSE severity END
+      WHERE id = ?
+    `).run(
+      ts,
+      cleanReplacement,
+      cleanReplacement,
+      cleanMsg,
+      cleanMsg,
+      cleanKind,
+      cleanKind,
+      cleanSev,
+      cleanSev,
+      numId
+    );
+    this._stmt("UPDATE colonies SET updated_at = ? WHERE id = ?").run(ts, existing.colony_id);
+    return this._stmt("SELECT * FROM incidents WHERE id = ?").get(numId) || null;
+  }
+
+  resolveIncidentsByTarget({
+    colonyId,
+    taskId = "",
+    failedAnt = "",
+    replacementAnt = "",
+    message = "",
+    kind = "",
+    severity = "warn",
+    resolvedAt = Date.now(),
+    createIfMissing = false
+  } = {}) {
+    const cleanColony = String(colonyId || "").trim();
+    if (!cleanColony) return [];
+    const cleanTask = String(taskId || "").trim();
+    const cleanFailed = String(failedAnt || "").trim();
+    const cleanReplacement = String(replacementAnt || "").trim();
+    const cleanMsg = String(message || "").trim();
+    const cleanKind = String(kind || "").trim();
+    const ts = Number.isFinite(Number(resolvedAt)) ? Math.trunc(Number(resolvedAt)) : Date.now();
+
+    let matches = [];
+    if (cleanTask) {
+      matches = this._stmt(
+        "SELECT * FROM incidents WHERE colony_id = ? AND resolved = 0 AND task_id = ? ORDER BY id ASC"
+      ).all(cleanColony, cleanTask);
+    }
+    if (matches.length === 0 && cleanFailed) {
+      if (cleanTask) {
+        matches = this._stmt(
+          "SELECT * FROM incidents WHERE colony_id = ? AND resolved = 0 AND failed_ant = ? AND (task_id = '' OR task_id = ?) ORDER BY id ASC"
+        ).all(cleanColony, cleanFailed, cleanTask);
+      } else {
+        matches = this._stmt(
+          "SELECT * FROM incidents WHERE colony_id = ? AND resolved = 0 AND failed_ant = ? ORDER BY id ASC"
+        ).all(cleanColony, cleanFailed);
+      }
+    }
+
+    if (matches.length > 0) {
+      return matches
+        .map((row) =>
+          this.resolveIncident(row.id, {
+            replacementAnt: cleanReplacement,
+            message: cleanMsg,
+            kind: cleanKind,
+            severity,
+            resolvedAt: ts
+          })
+        )
+        .filter(Boolean);
+    }
+
+    if (createIfMissing && cleanMsg) {
+      const created = this.recordIncident({
+        colonyId: cleanColony,
+        severity,
+        kind: cleanKind || "failover",
+        failedAnt: cleanFailed,
+        replacementAnt: cleanReplacement,
+        taskId: cleanTask,
+        message: cleanMsg,
+        resolved: true,
+        createdAt: ts,
+        resolvedAt: ts
+      });
+      return created ? [created] : [];
+    }
+
+    return [];
+  }
+
+  listIncidents(colonyId, limit = 50) {
+    const cleanColony = String(colonyId || "").trim();
+    if (!cleanColony) return [];
+    const cap = Math.max(1, Math.min(200, Math.trunc(Number(limit) || 50)));
+    return this._stmt(
+      "SELECT * FROM incidents WHERE colony_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+    ).all(cleanColony, cap);
+  }
+
+  getLatestTaskForAssignee(colonyId, assignee) {
+    if (!colonyId || !assignee) return null;
+    return (
+      this._stmt(
+        "SELECT * FROM tasks WHERE colony_id = ? AND assignee = ? ORDER BY updated_at DESC, created_at DESC LIMIT 1"
+      ).get(colonyId, assignee) || null
+    );
+  }
+
+  clearStaleAntError(colonyId, antName, { markKilled = false } = {}) {
+    const cleanName = String(antName || "").trim();
+    if (!colonyId || !cleanName) return null;
+    const ant = this.getAnt(colonyId, cleanName);
+    if (!ant || ant.state !== "error") return ant;
+    const row = this._stmt(
+      "SELECT COUNT(*) AS cnt FROM tasks WHERE colony_id = ? AND assignee = ? AND status = 'error'"
+    ).get(colonyId, cleanName);
+    if (Number(row?.cnt || 0) > 0) return ant;
+    return this.updateAntState(colonyId, cleanName, {
+      state: markKilled ? "killed" : "waiting",
+      lastError: ""
+    });
+  }
+
+  _buildFailoverIncidentDetails(colonyId, { failedAnt = "", taskId = "", title = "", replacementAnt = "", completed = false } = {}) {
+    const cleanFailed = String(failedAnt || "").trim();
+    const cleanReplacement = String(replacementAnt || "").trim();
+    const cleanTitle = String(title || taskId || "subtask").trim();
+    const ant = cleanFailed ? this.getAnt(colonyId, cleanFailed) : null;
+    const openInc = taskId
+      ? this._stmt("SELECT * FROM incidents WHERE colony_id = ? AND resolved = 0 AND task_id = ? ORDER BY id DESC LIMIT 1").get(colonyId, taskId)
+      : cleanFailed
+        ? this._stmt("SELECT * FROM incidents WHERE colony_id = ? AND resolved = 0 AND failed_ant = ? ORDER BY id DESC LIMIT 1").get(colonyId, cleanFailed)
+        : null;
+    const errBasis = `${openInc?.kind || ""} ${openInc?.message || ""} ${ant?.last_error || ""}`;
+    const isTimeout = /timed?\s*out|timeout|超时/i.test(errBasis);
+    const secMatch = errBasis.match(/after\s+(\d+)s\b/i) || errBasis.match(/(\d+)\s*s\b/i) || errBasis.match(/(\d+)\s*秒/);
+    const reasonText = isTimeout
+      ? secMatch
+        ? `timed out after ${secMatch[1]}s`
+        : "timed out"
+      : "failed";
+    const kind = isTimeout ? "timeout_failover" : "failover";
+    const who = cleanFailed ? `@${cleanFailed}` : "Previous worker";
+    let message;
+    if (cleanReplacement && completed) {
+      message = `[${kind}] ${who} ${reasonText} on "${cleanTitle}"; replaced by @${cleanReplacement} and completed.`;
+    } else if (cleanReplacement) {
+      message = `[${kind}] ${who} ${reasonText} on "${cleanTitle}"; reassigned to @${cleanReplacement}.`;
+    } else if (completed) {
+      message = `[${kind}] ${who} ${reasonText} on "${cleanTitle}"; recovered and completed.`;
+    } else {
+      message = `[${kind}] ${who} ${reasonText} on "${cleanTitle}"; error recovered.`;
+    }
+    return { kind, message };
+  }
+
+  recoverTaskError(
+    colonyId,
+    {
+      oldTaskId = "",
+      failedAnt = "",
+      recoveredFrom = "",
+      replacementAnt = "",
+      newTaskId = "",
+      newTaskTitle = "",
+      completed = false,
+      includeBlocked = false
+    } = {}
+  ) {
+    const cleanColony = String(colonyId || "").trim();
+    if (!cleanColony) return { recoveredTasks: [], resolvedIncidents: [] };
+
+    let targetTaskId = String(oldTaskId || "").trim();
+    let targetFailedAnt = String(failedAnt || "").trim();
+    const cleanFrom = String(recoveredFrom || "").trim();
+    if (cleanFrom) {
+      const fromTask = this.getTask(cleanColony, cleanFrom);
+      if (fromTask && !targetTaskId) {
+        targetTaskId = fromTask.task_id;
+      } else if (!targetFailedAnt) {
+        targetFailedAnt = cleanFrom.replace(/^@/, "");
+      }
+    }
+
+    const cleanReplacement = String(replacementAnt || "").trim();
+    const cleanNewTaskId = String(newTaskId || "").trim();
+    const now = Date.now();
+    const tasksToRecover = [];
+    const seenTaskIds = new Set();
+
+    if (targetTaskId) {
+      const found = this.getTask(cleanColony, targetTaskId);
+      if (found) {
+        if (!targetFailedAnt && found.assignee) targetFailedAnt = found.assignee;
+        if (
+          found.task_id !== cleanNewTaskId &&
+          (found.status === "error" || (includeBlocked && found.status === "blocked"))
+        ) {
+          seenTaskIds.add(found.task_id);
+          tasksToRecover.push(found);
+        }
+      }
+    }
+
+    if (targetFailedAnt && tasksToRecover.length === 0) {
+      const statuses = includeBlocked ? ["error", "blocked"] : ["error"];
+      const placeholders = statuses.map(() => "?").join(",");
+      const rows = this.db
+        .prepare(`SELECT * FROM tasks WHERE colony_id = ? AND assignee = ? AND status IN (${placeholders})`)
+        .all(cleanColony, targetFailedAnt, ...statuses);
+      for (const row of rows) {
+        if (row.task_id !== cleanNewTaskId && !seenTaskIds.has(row.task_id)) {
+          seenTaskIds.add(row.task_id);
+          tasksToRecover.push(row);
+        }
+      }
+    }
+
+    const recoveredTasks = [];
+    const resolvedIncidents = [];
+    const touchedAnts = new Set();
+
+    for (const oldTask of tasksToRecover) {
+      this._stmt("UPDATE tasks SET status = 'recovered', updated_at = ? WHERE colony_id = ? AND task_id = ?").run(
+        now,
+        cleanColony,
+        oldTask.task_id
+      );
+      const updated = this.getTask(cleanColony, oldTask.task_id);
+      if (updated) recoveredTasks.push(updated);
+      const failedOwner = oldTask.assignee || targetFailedAnt;
+      if (failedOwner) touchedAnts.add(failedOwner);
+
+      const { kind, message } = this._buildFailoverIncidentDetails(cleanColony, {
+        failedAnt: failedOwner,
+        taskId: oldTask.task_id,
+        title: oldTask.title || newTaskTitle || oldTask.task_id,
+        replacementAnt: cleanReplacement,
+        completed
+      });
+      const incList = this.resolveIncidentsByTarget({
+        colonyId: cleanColony,
+        taskId: oldTask.task_id,
+        failedAnt: failedOwner,
+        replacementAnt: cleanReplacement,
+        kind,
+        severity: "warn",
+        message,
+        resolvedAt: now,
+        createIfMissing: true
+      });
+      resolvedIncidents.push(...incList);
+    }
+
+    // Even if the same task_id was updated in place (so tasksToRecover is empty), still resolve open incidents & clear stale ant error
+    if (tasksToRecover.length === 0 && (targetTaskId || targetFailedAnt)) {
+      if (targetFailedAnt) touchedAnts.add(targetFailedAnt);
+      const refTask = targetTaskId ? this.getTask(cleanColony, targetTaskId) : null;
+      const { kind, message } = this._buildFailoverIncidentDetails(cleanColony, {
+        failedAnt: targetFailedAnt,
+        taskId: targetTaskId,
+        title: newTaskTitle || refTask?.title || targetTaskId || "subtask",
+        replacementAnt: cleanReplacement,
+        completed
+      });
+      const incList = this.resolveIncidentsByTarget({
+        colonyId: cleanColony,
+        taskId: targetTaskId,
+        failedAnt: targetFailedAnt,
+        replacementAnt: cleanReplacement,
+        kind,
+        severity: "warn",
+        message,
+        resolvedAt: now,
+        createIfMissing: Boolean(targetFailedAnt && cleanReplacement && targetFailedAnt !== cleanReplacement)
+      });
+      resolvedIncidents.push(...incList);
+    }
+
+    for (const antName of touchedAnts) {
+      this.clearStaleAntError(cleanColony, antName);
+    }
+    if (recoveredTasks.length > 0) {
+      this._stmt("UPDATE colonies SET updated_at = ? WHERE id = ?").run(now, cleanColony);
+    }
+
+    return { recoveredTasks, resolvedIncidents };
+  }
+
+  finalizeIncidentsForReplacement(colonyId, replacementAnt, { taskId = "", taskTitle = "" } = {}) {
+    const cleanColony = String(colonyId || "").trim();
+    const cleanRep = String(replacementAnt || "").trim();
+    if (!cleanColony || !cleanRep) return [];
+    const now = Date.now();
+    const updated = [];
+
+    // 1. Upgrade any failover incidents previously marked "reassigned to @rep." -> "replaced by @rep and completed."
+    const repRows = this._stmt(
+      "SELECT * FROM incidents WHERE colony_id = ? AND replacement_ant = ? ORDER BY id DESC LIMIT 10"
+    ).all(cleanColony, cleanRep);
+    const suffix = `reassigned to @${cleanRep}.`;
+    for (const row of repRows) {
+      const msg = String(row.message || "");
+      if (msg.includes(suffix)) {
+        const nextMsg = msg.replace(suffix, `replaced by @${cleanRep} and completed.`);
+        const res = this.resolveIncident(row.id, {
+          replacementAnt: cleanRep,
+          message: nextMsg,
+          resolvedAt: now
+        });
+        if (res) updated.push(res);
+      } else if (Number(row.resolved || 0) === 0) {
+        const res = this.resolveIncident(row.id, { replacementAnt: cleanRep, resolvedAt: now });
+        if (res) updated.push(res);
+      }
+    }
+
+    // 2. Also resolve any open incident on the same taskId or failed self-retry
+    const cleanTaskId = String(taskId || "").trim();
+    if (cleanTaskId) {
+      const selfResolved = this.resolveIncidentsByTarget({
+        colonyId: cleanColony,
+        taskId: cleanTaskId,
+        failedAnt: cleanRep,
+        replacementAnt: cleanRep,
+        kind: "retry_recovered",
+        severity: "warn",
+        message: `[retry_recovered] @${cleanRep} recovered and completed "${taskTitle || cleanTaskId}".`,
+        resolvedAt: now,
+        createIfMissing: false
+      });
+      updated.push(...selfResolved);
+    } else {
+      const selfOpen = this._stmt(
+        "SELECT * FROM incidents WHERE colony_id = ? AND resolved = 0 AND failed_ant = ? ORDER BY id ASC"
+      ).all(cleanColony, cleanRep);
+      for (const row of selfOpen) {
+        const t = row.task_id ? this.getTask(cleanColony, row.task_id) : null;
+        const title = taskTitle || t?.title || row.task_id || "subtask";
+        const res = this.resolveIncident(row.id, {
+          replacementAnt: cleanRep,
+          kind: "retry_recovered",
+          severity: "warn",
+          message: `[retry_recovered] @${cleanRep} recovered and completed "${title}".`,
+          resolvedAt: now
+        });
+        if (res) updated.push(res);
+      }
+    }
+
+    // 3. Auto-recover any superseded error task with exact same normalized title owned by a different ant
+    const cleanTitle = String(taskTitle || "").trim();
+    if (cleanTitle) {
+      const dupErrors = this._stmt(
+        "SELECT * FROM tasks WHERE colony_id = ? AND status = 'error' AND title = ? AND assignee != ?"
+      ).all(cleanColony, cleanTitle, cleanRep);
+      for (const dup of dupErrors) {
+        const rec = this.recoverTaskError(cleanColony, {
+          oldTaskId: dup.task_id,
+          failedAnt: dup.assignee,
+          replacementAnt: cleanRep,
+          newTaskId: cleanTaskId,
+          newTaskTitle: cleanTitle,
+          completed: true
+        });
+        updated.push(...rec.resolvedIncidents);
+      }
+    }
+
+    return updated;
   }
 
   upsertAnt({
@@ -547,11 +1200,38 @@ export class ColonyStore {
       patch.totalTokens !== undefined
         ? Math.max(0, Math.round(Number(patch.totalTokens) || 0))
         : currentTokens + addedTokens;
+    const nextActivityAt =
+      patch.lastActivityAt !== undefined
+        ? Math.max(0, Math.trunc(Number(patch.lastActivityAt) || 0))
+        : Number(current.last_activity_at || 0);
+    const nextActivitySummary =
+      patch.lastActivitySummary !== undefined
+        ? String(patch.lastActivitySummary || "").slice(0, 120)
+        : String(current.last_activity_summary || "");
+    const sessionChanged =
+      patch.sessionId !== undefined &&
+      String(patch.sessionId || "") !== String(current.session_id || "") &&
+      Boolean(current.session_id);
+    const nextInjectedJson =
+      patch.injectedSeqs !== undefined
+        ? JSON.stringify(
+            Array.from(
+              new Set(
+                (Array.isArray(patch.injectedSeqs) ? patch.injectedSeqs : [])
+                  .map((n) => Math.trunc(Number(n)))
+                  .filter((n) => Number.isInteger(n) && n > 0)
+              )
+            ).sort((a, b) => a - b)
+          )
+        : sessionChanged
+          ? "[]"
+          : String(current.injected_seqs_json || "[]");
 
     this._stmt(`
       UPDATE ants SET
         state = ?, model = ?, effort = ?, sandbox = ?, session_id = ?, turns = ?,
-        last_duration_ms = ?, last_error = ?, total_tokens = ?, updated_at = ?
+        last_duration_ms = ?, last_error = ?, total_tokens = ?,
+        last_activity_at = ?, last_activity_summary = ?, injected_seqs_json = ?, updated_at = ?
       WHERE colony_id = ? AND name = ?
     `).run(
       nextState,
@@ -563,12 +1243,53 @@ export class ColonyStore {
       nextDur,
       nextErr,
       nextTokens,
+      nextActivityAt,
+      nextActivitySummary,
+      nextInjectedJson,
       now,
       colonyId,
       name
     );
     this._stmt("UPDATE colonies SET updated_at = ? WHERE id = ?").run(now, colonyId);
     return this.getAnt(colonyId, name);
+  }
+
+  updateAntActivity(colonyId, name, { lastActivityAt = Date.now(), lastActivitySummary = "" } = {}) {
+    if (!colonyId || !name) return;
+    const ts = Number.isFinite(Number(lastActivityAt)) ? Math.max(0, Math.trunc(Number(lastActivityAt))) : Date.now();
+    const summary = String(lastActivitySummary || "").replace(/\s+/g, " ").trim().slice(0, 72);
+    this._stmt(
+      "UPDATE ants SET last_activity_at = ?, last_activity_summary = ?, updated_at = ? WHERE colony_id = ? AND name = ?"
+    ).run(ts, summary, Date.now(), colonyId, name);
+  }
+
+  getAntInjectedSeqs(colonyId, name) {
+    const ant = this.getAnt(colonyId, name);
+    if (!ant || !ant.injected_seqs_json) return [];
+    try {
+      const parsed = JSON.parse(ant.injected_seqs_json);
+      if (!Array.isArray(parsed)) return [];
+      return parsed.map((n) => Math.trunc(Number(n))).filter((n) => Number.isInteger(n) && n > 0);
+    } catch {
+      return [];
+    }
+  }
+
+  recordAntInjectedSeqs(colonyId, name, seqs = []) {
+    if (!colonyId || !name || !Array.isArray(seqs) || seqs.length === 0) return [];
+    const existing = this.getAntInjectedSeqs(colonyId, name);
+    const merged = Array.from(
+      new Set([
+        ...existing,
+        ...seqs.map((s) => Math.trunc(Number(String(s).replace(/^#/, "")))).filter((n) => Number.isInteger(n) && n > 0)
+      ])
+    ).sort((a, b) => a - b);
+    this._stmt("UPDATE ants SET injected_seqs_json = ? WHERE colony_id = ? AND name = ?").run(
+      JSON.stringify(merged),
+      colonyId,
+      name
+    );
+    return merged;
   }
 
   upsertTask({
@@ -580,7 +1301,9 @@ export class ColonyStore {
     resultSeq = 0,
     groupId = "",
     groupTitle = "",
-    groupDesc = ""
+    groupDesc = "",
+    replacesTaskId = "",
+    recoveredFrom = ""
   }) {
     const now = Date.now();
     const cleanTaskId = String(taskId || (assignee ? `task-${assignee}` : `task-${now.toString(36)}`)).trim();
@@ -593,6 +1316,7 @@ export class ColonyStore {
     const cleanGroupId = String(groupId || "").trim();
     const cleanGroupTitle = String(groupTitle || "").trim();
     const cleanGroupDesc = String(groupDesc || "").trim();
+    const prevTask = this.getTask(colonyId, cleanTaskId);
 
     this._stmt(`
       INSERT INTO tasks (colony_id, task_id, title, assignee, status, result_seq, group_id, group_title, group_desc, created_at, updated_at)
@@ -622,6 +1346,54 @@ export class ColonyStore {
       cleanTitle
     );
     this._stmt("UPDATE colonies SET updated_at = ? WHERE id = ?").run(now, colonyId);
+    const saved = this.getTask(colonyId, cleanTaskId);
+
+    // Handle explicit replacesTaskId / recoveredFrom failover links
+    if (replacesTaskId || recoveredFrom) {
+      this.recoverTaskError(colonyId, {
+        oldTaskId: replacesTaskId,
+        recoveredFrom,
+        replacementAnt: cleanAssignee || saved?.assignee || "",
+        newTaskId: cleanTaskId,
+        newTaskTitle: saved?.title || insertTitle,
+        completed: cleanStatus === "done"
+      });
+    }
+
+    // Handle in-place transition of an error task -> working/done/queued/recovered
+    if (prevTask && prevTask.status === "error" && cleanStatus !== "error") {
+      const effectiveAssignee = cleanAssignee || prevTask.assignee || "";
+      if (cleanStatus === "recovered") {
+        this.recoverTaskError(colonyId, {
+          oldTaskId: cleanTaskId,
+          failedAnt: prevTask.assignee || "",
+          replacementAnt: effectiveAssignee !== prevTask.assignee ? effectiveAssignee : "",
+          newTaskTitle: saved?.title || prevTask.title,
+          completed: false
+        });
+      } else if (prevTask.assignee && effectiveAssignee && effectiveAssignee !== prevTask.assignee) {
+        this.recoverTaskError(colonyId, {
+          oldTaskId: cleanTaskId,
+          failedAnt: prevTask.assignee,
+          replacementAnt: effectiveAssignee,
+          newTaskId: cleanTaskId,
+          newTaskTitle: saved?.title || prevTask.title,
+          completed: cleanStatus === "done"
+        });
+      } else if (cleanStatus === "done") {
+        if (prevTask.assignee) this.clearStaleAntError(colonyId, prevTask.assignee);
+        this.finalizeIncidentsForReplacement(colonyId, effectiveAssignee, {
+          taskId: cleanTaskId,
+          taskTitle: saved?.title || prevTask.title
+        });
+      }
+    } else if (cleanStatus === "done" && (cleanAssignee || saved?.assignee)) {
+      this.finalizeIncidentsForReplacement(colonyId, cleanAssignee || saved.assignee, {
+        taskId: cleanTaskId,
+        taskTitle: saved?.title || insertTitle
+      });
+    }
+
     return this.getTask(colonyId, cleanTaskId);
   }
 
@@ -662,32 +1434,52 @@ export class ColonyStore {
       WHERE colony_id = ? AND task_id = ?
     `).run(cleanStatus, cleanResultSeq, cleanResultSeq, now, colonyId, target.task_id);
     this._stmt("UPDATE colonies SET updated_at = ? WHERE id = ?").run(now, colonyId);
-    return this.getTask(colonyId, target.task_id);
+    const updated = this.getTask(colonyId, target.task_id);
+    if (cleanStatus === "done") {
+      const doneAssignee = updated?.assignee || assignee || "";
+      if (target.status === "error" && target.assignee) {
+        this.clearStaleAntError(colonyId, target.assignee);
+      }
+      if (doneAssignee) {
+        this.finalizeIncidentsForReplacement(colonyId, doneAssignee, {
+          taskId: target.task_id,
+          taskTitle: updated?.title || target.title || ""
+        });
+      }
+    } else if (cleanStatus === "recovered" && target.assignee) {
+      this.clearStaleAntError(colonyId, target.assignee);
+    }
+    return updated;
   }
 
   getProgress(colonyId) {
     const taskRow = this._stmt(`
       SELECT
-        COUNT(*) AS total,
+        COUNT(*) AS raw_total,
+        COALESCE(SUM(CASE WHEN status != 'recovered' THEN 1 ELSE 0 END), 0) AS total,
         COALESCE(SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END), 0) AS completed,
         COALESCE(SUM(CASE WHEN status = 'working' THEN 1 ELSE 0 END), 0) AS working,
         COALESCE(SUM(CASE WHEN status = 'queued' THEN 1 ELSE 0 END), 0) AS queued,
         COALESCE(SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END), 0) AS error,
-        COALESCE(SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END), 0) AS blocked
+        COALESCE(SUM(CASE WHEN status = 'blocked' THEN 1 ELSE 0 END), 0) AS blocked,
+        COALESCE(SUM(CASE WHEN status = 'recovered' THEN 1 ELSE 0 END), 0) AS recovered
       FROM tasks WHERE colony_id = ?
     `).get(colonyId);
 
-    const taskTotal = Number(taskRow?.total || 0);
-    if (taskTotal > 0) {
+    const rawTotal = Number(taskRow?.raw_total || 0);
+    if (rawTotal > 0) {
+      const total = Number(taskRow.total || 0);
       const completed = Number(taskRow.completed || 0);
+      const recovered = Number(taskRow.recovered || 0);
       return {
-        total: taskTotal,
+        total,
         completed,
         working: Number(taskRow.working || 0),
         queued: Number(taskRow.queued || 0),
         error: Number(taskRow.error || 0),
         blocked: Number(taskRow.blocked || 0),
-        pct: Math.round((completed / taskTotal) * 100),
+        recovered,
+        pct: total > 0 ? Math.round((completed / total) * 100) : recovered > 0 ? 100 : 0,
         derived: false
       };
     }
@@ -711,6 +1503,7 @@ export class ColonyStore {
       queued: Number(antRow?.queued || 0),
       error: Number(antRow?.error || 0),
       blocked: 0,
+      recovered: 0,
       pct: total > 0 ? Math.round((completed / total) * 100) : 0,
       derived: true
     };
@@ -857,6 +1650,14 @@ export class ColonyStore {
         tokCount,
         now
       );
+      if (this._ftsAvailable) {
+        try {
+          this._stmt(`
+            INSERT INTO messages_fts (colony_id, seq, channel, sender, summary, content)
+            VALUES (?, ?, ?, ?, ?, ?)
+          `).run(colonyId, nextSeq, channel, sender, cleanSummary, cleanContent);
+        } catch {}
+      }
       this._stmt("UPDATE colonies SET updated_at = ? WHERE id = ?").run(now, colonyId);
       this.db.exec("COMMIT;");
     } catch (err) {
@@ -916,6 +1717,155 @@ export class ColonyStore {
   getLatestSeq(colonyId) {
     const row = this._stmt("SELECT MAX(seq) AS max_seq FROM messages WHERE colony_id = ?").get(colonyId);
     return Number(row?.max_seq || 0);
+  }
+
+  searchMessages(colonyId, query, { channel = "", limit = 10 } = {}) {
+    const cleanColony = String(colonyId || "").trim();
+    const rawQuery = String(query || "").trim();
+    if (!cleanColony || !rawQuery) return [];
+    const cap = Math.max(1, Math.min(50, Math.trunc(Number(limit) || 10)));
+    const cleanChannel = typeof channel === "string" && channel.trim() && channel.trim() !== "*" ? channel.trim() : "";
+
+    const buildMatchSnippet = (text, needle, maxLen = 160) => {
+      const flat = String(text || "").replace(/\s+/g, " ").trim();
+      if (flat.length <= maxLen) return flat;
+      const idx = flat.toLowerCase().indexOf(needle.toLowerCase());
+      if (idx < 0) return `${flat.slice(0, maxLen - 1)}…`;
+      const half = Math.floor((maxLen - needle.length) / 2);
+      const start = Math.max(0, idx - Math.max(20, half));
+      const end = Math.min(flat.length, start + maxLen);
+      return `${start > 0 ? "…" : ""}${flat.slice(start, end).trim()}${end < flat.length ? "…" : ""}`;
+    };
+
+    // 1. Primary path: SQLite FTS5 BM25 search with match-centered snippets
+    if (this._ftsAvailable) {
+      const tokens = rawQuery
+        .split(/\s+/)
+        .map((t) => t.replace(/"/g, "").trim())
+        .filter(Boolean)
+        .slice(0, 8);
+      if (tokens.length > 0) {
+        const ftsMatchExpr = tokens.map((t) => `"${t}"`).join(" AND ");
+        try {
+          const rows = cleanChannel
+            ? this._stmt(`
+                SELECT m.*, snippet(messages_fts, 5, '«', '»', '…', 24) AS snippet, bm25(messages_fts) AS rank
+                FROM messages_fts
+                JOIN messages m ON m.colony_id = messages_fts.colony_id AND m.seq = messages_fts.seq
+                WHERE messages_fts.colony_id = ? AND messages_fts.channel = ? AND messages_fts MATCH ?
+                ORDER BY rank ASC, m.seq DESC
+                LIMIT ?
+              `).all(cleanColony, cleanChannel, ftsMatchExpr, cap)
+            : this._stmt(`
+                SELECT m.*, snippet(messages_fts, 5, '«', '»', '…', 24) AS snippet, bm25(messages_fts) AS rank
+                FROM messages_fts
+                JOIN messages m ON m.colony_id = messages_fts.colony_id AND m.seq = messages_fts.seq
+                WHERE messages_fts.colony_id = ? AND messages_fts MATCH ?
+                ORDER BY rank ASC, m.seq DESC
+                LIMIT ?
+              `).all(cleanColony, ftsMatchExpr, cap);
+          if (rows.length > 0) {
+            return rows.map((r) => ({
+              ...r,
+              snippet: String(r.snippet || "").trim() || buildMatchSnippet(r.content || r.summary, rawQuery, 160)
+            }));
+          }
+        } catch {
+          // Fall through to LIKE fallback on any FTS5 syntax quirk
+        }
+      }
+    }
+
+    // 2. Automatic LIKE substring fallback (handles CJK substrings without spaces & special chars)
+    const escaped = rawQuery.replace(/[\\%_]/g, "\\$&");
+    const likePattern = `%${escaped}%`;
+    const rows = cleanChannel
+      ? this._stmt(`
+          SELECT * FROM messages
+          WHERE colony_id = ? AND channel = ?
+            AND (content LIKE ? ESCAPE '\\' OR summary LIKE ? ESCAPE '\\' OR sender LIKE ? ESCAPE '\\')
+          ORDER BY seq DESC
+          LIMIT ?
+        `).all(cleanColony, cleanChannel, likePattern, likePattern, likePattern, cap)
+      : this._stmt(`
+          SELECT * FROM messages
+          WHERE colony_id = ?
+            AND (content LIKE ? ESCAPE '\\' OR summary LIKE ? ESCAPE '\\' OR sender LIKE ? ESCAPE '\\')
+          ORDER BY seq DESC
+          LIMIT ?
+        `).all(cleanColony, likePattern, likePattern, likePattern, cap);
+
+    return rows.map((r) => ({
+      ...r,
+      snippet: buildMatchSnippet(r.content || r.summary, rawQuery, 160)
+    }));
+  }
+
+  buildColonyCheckpoint(colonyId, { cwd = "", maxChars = 4500 } = {}) {
+    const col = this.getColony(colonyId);
+    if (!col) return "";
+    const limit = Math.max(600, Math.min(8000, Math.trunc(Number(maxChars) || 4500)));
+    const progress = this.getProgress(col.id);
+    const tasks = this.listTasks(col.id);
+    const ants = this.listAnts(col.id);
+    const incidents = this.listIncidents(col.id, 12);
+    const keyMsgs = this._stmt(`
+      SELECT seq, sender, kind, summary FROM messages
+      WHERE colony_id = ? AND kind IN ('plan', 'decision', 'done', 'error')
+      ORDER BY seq DESC LIMIT 6
+    `)
+      .all(col.id)
+      .reverse();
+
+    const sections = [
+      `## Colony Checkpoint (${col.id})`,
+      `- **Title**: ${col.title} | **Status**: ${col.status} | **Progress**: ${progress.completed}/${progress.total} (${progress.pct}%${progress.recovered ? `, recovered ${progress.recovered}` : ""}${progress.error ? `, error ${progress.error}` : ""})`,
+      col.goal ? `- **Goal**: ${String(col.goal).replace(/\s+/g, " ").trim().slice(0, 320)}` : ""
+    ].filter(Boolean);
+
+    if (tasks.length > 0) {
+      sections.push("### Tasks");
+      for (const t of tasks.slice(0, 20)) {
+        sections.push(`- [${t.status}] \`${t.task_id}\` ${t.title}${t.assignee ? ` (@${t.assignee})` : ""}`);
+      }
+      if (tasks.length > 20) sections.push(`- ... (+${tasks.length - 20} more tasks)`);
+    }
+
+    const warmAnts = ants.filter((a) => a.name !== "coordinator" && a.state !== "killed");
+    if (warmAnts.length > 0) {
+      sections.push("### Ants & Warm Sessions");
+      for (const a of warmAnts.slice(0, 16)) {
+        const warmTag = a.session_id ? "warm" : "cold";
+        const act = a.last_activity_summary ? ` | live: ${a.last_activity_summary}` : "";
+        sections.push(`- @${a.name} [${a.role} | ${a.engine}:${a.model} | ${a.state} | ${warmTag}${act}]`);
+      }
+    }
+
+    if (incidents.length > 0) {
+      sections.push("### Incidents");
+      for (const inc of incidents.slice(0, 8)) {
+        const badge = Number(inc.resolved) ? "RESOLVED" : "OPEN";
+        sections.push(`- [${badge}] ${inc.message}`);
+      }
+    }
+
+    if (keyMsgs.length > 0) {
+      sections.push("### Key Board Seqs");
+      for (const m of keyMsgs) {
+        sections.push(`- #${m.seq} [${m.sender}/${m.kind}]: ${String(m.summary || "").slice(0, 160)}`);
+      }
+    }
+
+    const effectiveCwd = cwd || col.cwd || "";
+    const gitStatus = readBoundedGitStatus(effectiveCwd, { maxLines: 15 });
+    if (gitStatus) {
+      sections.push("### Workspace Git Status");
+      sections.push("```");
+      sections.push(gitStatus);
+      sections.push("```");
+    }
+
+    return compactWithAnchors(sections.join("\n"), limit);
   }
 
   getSetting(key, fallback = null) {

@@ -9,18 +9,123 @@ import {
   HARD_MAX_CODEX_CONCURRENCY,
   buildRoleIdentityConstraint
 } from "./routing.mjs";
+import { compactWithAnchors } from "./store.mjs";
 
 export const EFFORT_PATTERN = /^[a-z0-9_-]+$/i;
 export const VALID_SANDBOXES = Object.freeze(["read-only", "workspace-write"]);
 export const CLI_STATUS_CACHE_TTL_MS = 15_000;
 const CLI_STATUS_NEGATIVE_TTL_MS = 3_000;
 const QUOTA_ERROR_PATTERN = /ACCOUNT_QUOTA_EXCEEDED|\b429\b|quota[_ ]?exceeded|rate[_ ]?limit/i;
+const TRANSIENT_RESUME_ERROR_PATTERN =
+  /timed?\s*out|idle timed out|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up|network|\b502\b|\b503\b|\b504\b/i;
+const BACKPRESSURE_ERROR_PATTERN = /ACCOUNT_QUOTA_EXCEEDED|\b429\b|quota[_ ]?exceeded|rate[_ ]?limit|timed?\s*out|idle timed out/i;
+const BACKPRESSURE_WINDOW_MS = 120_000;
+const BACKPRESSURE_DURATION_MS = 60_000;
+const ACTIVITY_SQLITE_THROTTLE_MS = 2_500;
 const DSH_WIN_CMD_MAX_PROMPT_CHARS = 6000;
 const DEFAULT_MAX_STDOUT_CHARS = 4 * 1024 * 1024;
 const DEFAULT_MAX_STDERR_CHARS = 1 * 1024 * 1024;
 const STREAM_HEAD_RESERVE_CHARS = 16 * 1024;
 const MAX_JSONL_CARRY_CHARS = 64 * 1024;
 const LOCAL_PATH_KEYS = ["CODEX_INSTALL_DIR", "CODEX_HOME", "DSH_INSTALL_DIR"];
+
+export function computeKillRecommendation(idleSec) {
+  const sec = Math.max(0, Number(idleSec) || 0);
+  if (sec < 120) return "DO_NOT_KILL (active)";
+  if (sec < 240) return "WARN_SLOW";
+  return "STALE";
+}
+
+export function resolveEffortIdleTimeoutSec(effort, fallbackSec = 300) {
+  const eff = String(effort || "").trim().toLowerCase();
+  if (eff === "xhigh" || eff === "max" || eff === "ultra") return 600;
+  if (eff === "high") return 480;
+  if (eff === "low" || eff === "medium") return 300;
+  return Math.max(15, Math.min(3600, Number(fallbackSec) || 300));
+}
+
+function stepDownEffortOnTimeout(effort) {
+  const eff = String(effort || "").trim().toLowerCase();
+  if (eff === "high" || eff === "xhigh" || eff === "max" || eff === "ultra") return "medium";
+  return eff || "medium";
+}
+
+export function extractActivitySummaryFromJsonlEvent(ev, engine = "codex") {
+  if (!ev || typeof ev !== "object") return "";
+  const clip = (s, max = 72) => {
+    const clean = String(s || "").replace(/\s+/g, " ").trim();
+    if (!clean) return "";
+    return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
+  };
+  const t = String(ev.type || "").toLowerCase();
+  if (t === "thread.started") return "session started";
+  if (t === "turn.started") return "turn started";
+  if (t === "turn.completed") return "turn completed";
+  if (t === "status" && engine === "dsh") return "refining prompt";
+  if (t === "final" && engine === "dsh") return "finalizing output";
+
+  const item = ev.item && typeof ev.item === "object" ? ev.item : null;
+  if (item) {
+    const it = String(item.type || "").toLowerCase();
+    if (it === "command_execution" || it === "local_shell_call" || it === "shell_call") {
+      const cmd = item.command || item.cmd || item.input?.command || "";
+      return clip(cmd ? `running: ${cmd}` : "running command");
+    }
+    if (it === "file_change" || it === "patch_apply" || it === "apply_patch") {
+      const targetFile =
+        item.file ||
+        item.path ||
+        (Array.isArray(item.changes) && item.changes[0]?.path) ||
+        (Array.isArray(item.files) && item.files[0]) ||
+        "";
+      return clip(targetFile ? `editing ${path.basename(String(targetFile))}` : "editing files");
+    }
+    if (it === "reasoning") {
+      const txt = typeof item.text === "string" ? item.text.trim() : "";
+      if (txt) return clip(`reasoning: ${txt.split("\n")[0]}`);
+      return "reasoning";
+    }
+    if (it === "mcp_tool_call" || it === "function_call" || it === "tool_call") {
+      const toolName = item.tool || item.name || item.function?.name || "";
+      return clip(toolName ? `tool: ${toolName}` : "calling tool");
+    }
+    if (it === "agent_message" || it === "message") {
+      return "drafting response";
+    }
+  }
+
+  if (t.includes("reasoning")) return "reasoning";
+  if (t.includes("command") || t.includes("exec")) return "running command";
+  if (t.includes("file") || t.includes("patch")) return "editing files";
+  if (t.includes("tool")) return "calling tool";
+  if (t === "error" || ev.error) return "handling error";
+  return "streaming output";
+}
+
+function readPostTurnGitDiffStat(cwd, { maxLines = 4, timeoutMs = 2000 } = {}) {
+  if (!cwd || typeof cwd !== "string") return "";
+  try {
+    if (!fs.existsSync(cwd)) return "";
+    const res = spawnSync("git", ["diff", "--stat"], {
+      cwd,
+      encoding: "utf8",
+      windowsHide: true,
+      timeout: Math.max(300, Math.min(5000, Number(timeoutMs) || 2000))
+    });
+    if (res.error || res.status !== 0) return "";
+    const lines = String(res.stdout || "")
+      .split(/\r?\n/)
+      .map((l) => l.trimEnd())
+      .filter(Boolean);
+    if (lines.length === 0) return "";
+    const cap = Math.max(1, Math.min(8, Number(maxLines) || 4));
+    if (lines.length <= cap) return lines.join("\n");
+    // Keep top (cap-1) files + final summary line ("N files changed, ...")
+    return [...lines.slice(0, cap - 1), lines[lines.length - 1]].join("\n");
+  } catch {
+    return "";
+  }
+}
 
 const _cliStatusCache = new Map();
 
@@ -577,7 +682,9 @@ export function composeIsolatedPrompt(
     isWarmResume = false,
     previousSandbox = "",
     previousRole = "",
-    roleIdentity = undefined
+    roleIdentity = undefined,
+    alreadyInjectedSeqs = [],
+    failoverDelta = ""
   } = {}
 ) {
   const parts = [];
@@ -602,21 +709,51 @@ export function composeIsolatedPrompt(
     }
   }
 
+  const cleanFailover = String(failoverDelta || "").trim();
+  if (cleanFailover) {
+    parts.push(cleanFailover);
+  }
+
   if (Array.isArray(refMessages) && refMessages.length > 0) {
-    parts.push("【精准引用的看板前置信息（仅注入与你任务直接相关的条目，保持上下文精简）】");
-    let used = 0;
-    for (const msg of refMessages) {
-      const header = `- #${msg.seq} [${msg.sender}${msg.sender_model ? ` · ${msg.sender_model}` : ""}] (${msg.channel}):`;
-      let body = String(msg.content || "").trim();
-      const budget = Math.max(300, maxRefChars - used);
-      if (body.length > budget) {
-        body = body.slice(0, budget - 20) + "\n...[已截断，完整版见看板]";
+    const seenSet = new Set(
+      (Array.isArray(alreadyInjectedSeqs) ? alreadyInjectedSeqs : [])
+        .map((n) => Math.trunc(Number(n)))
+        .filter((n) => Number.isInteger(n) && n > 0)
+    );
+    const reusedSeqs = [];
+    const freshRefs = [];
+    if (isWarmResume && seenSet.size > 0) {
+      for (const msg of refMessages) {
+        const seqNum = Math.trunc(Number(msg?.seq));
+        if (seqNum > 0 && seenSet.has(seqNum)) reusedSeqs.push(seqNum);
+        else freshRefs.push(msg);
       }
-      parts.push(`${header}\n${body}`);
-      used += body.length;
-      if (used >= maxRefChars) break;
+    } else {
+      freshRefs.push(...refMessages);
     }
-    parts.push("---\n【你的具体任务】");
+
+    if (reusedSeqs.length > 0) {
+      const reusedLabel = reusedSeqs.map((s) => `#${s}`).join(", ");
+      const freshLabel = freshRefs.length > 0 ? `；本次仅追加：${freshRefs.map((m) => `#${m.seq}`).join(", ")}` : "（无新增前置引用）";
+      parts.push(`已注入前置引用：${reusedLabel}（热缓存已保留）${freshLabel}`);
+    }
+
+    if (freshRefs.length > 0) {
+      parts.push("【精准引用的看板前置信息（仅注入与你任务直接相关的条目，保持上下文精简）】");
+      let used = 0;
+      for (const msg of freshRefs) {
+        const header = `- #${msg.seq} [${msg.sender}${msg.sender_model ? ` · ${msg.sender_model}` : ""}] (${msg.channel}):`;
+        let body = String(msg.content || "").trim();
+        const budget = Math.max(300, maxRefChars - used);
+        if (body.length > budget) {
+          body = `${compactWithAnchors(body, Math.max(120, budget - 24))}\n...[已锚点压缩，完整版见看板]`;
+        }
+        parts.push(`${header}\n${body}`);
+        used += body.length;
+        if (used >= maxRefChars) break;
+      }
+      parts.push("---\n【你的具体任务】");
+    }
   }
   if (cleanBrief) {
     parts.push(cleanBrief);
@@ -981,10 +1118,73 @@ export class ColonyRunner extends EventEmitter {
     this.activeCodex = 0;
     this.codexQueue = []; // entries: { key, colonyId, name, runToken, resolve, cancelled }
     this.runningProcs = new Map(); // key `${colonyId}:${name}` -> { child, engine, runToken }
+    this.liveActivities = new Map(); // key `${colonyId}:${name}` -> live telemetry snapshot
+    this._codexFailureTimestamps = [];
+    this._codexBackpressureUntil = 0;
     this._runSeq = 0;
   }
 
-  getMaxCodexConcurrency(colonyId) {
+  isCodexBackpressureActive(now = Date.now()) {
+    if (this._codexBackpressureUntil > now) return true;
+    if (this._codexBackpressureUntil > 0 && this._codexBackpressureUntil <= now) {
+      this._codexBackpressureUntil = 0;
+      try {
+        this.store?.setSetting?.("codex_backpressure_until", "0");
+      } catch {}
+    }
+    return false;
+  }
+
+  recordCodexFailure(errMsg = "", now = Date.now()) {
+    if (!BACKPRESSURE_ERROR_PATTERN.test(String(errMsg || ""))) return false;
+    this._codexFailureTimestamps = this._codexFailureTimestamps.filter((ts) => now - ts <= BACKPRESSURE_WINDOW_MS);
+    this._codexFailureTimestamps.push(now);
+    if (this._codexFailureTimestamps.length >= 2) {
+      this._codexBackpressureUntil = Math.max(this._codexBackpressureUntil, now + BACKPRESSURE_DURATION_MS);
+      try {
+        this.store?.setSetting?.("codex_backpressure_until", String(this._codexBackpressureUntil));
+      } catch {}
+      return true;
+    }
+    return false;
+  }
+
+  clearCodexBackpressure() {
+    this._codexFailureTimestamps = [];
+    this._codexBackpressureUntil = 0;
+    try {
+      this.store?.setSetting?.("codex_backpressure_until", "0");
+    } catch {}
+  }
+
+  getLiveActivities(colonyId = "") {
+    const now = Date.now();
+    const out = [];
+    for (const [key, rec] of this.liveActivities.entries()) {
+      if (colonyId && rec.colonyId !== colonyId) continue;
+      const proc = this.runningProcs.get(key);
+      const pidAlive = Boolean(proc?.child && proc.child.exitCode === null && !proc.child.killed);
+      const lastAt = rec.lastEventAt || rec.startedAt || now;
+      const idleSec = Math.max(0, Math.round((now - lastAt) / 1000));
+      out.push({
+        colonyId: rec.colonyId,
+        name: rec.name,
+        engine: rec.engine,
+        startedAt: rec.startedAt,
+        lastEventAt: rec.lastEventAt,
+        idleSec,
+        eventCount: rec.eventCount,
+        lastEventType: rec.lastEventType,
+        lastActivitySummary: rec.lastActivitySummary,
+        bytesReceived: rec.bytesReceived,
+        pidAlive,
+        killRecommendation: computeKillRecommendation(idleSec)
+      });
+    }
+    return out;
+  }
+
+  getConfiguredMaxCodexConcurrency(colonyId) {
     const col = this.store.getColony(colonyId);
     const val = col?.max_codex_concurrency;
     const raw =
@@ -995,12 +1195,24 @@ export class ColonyRunner extends EventEmitter {
     return Math.max(1, Math.min(HARD_MAX_CODEX_CONCURRENCY, normalized));
   }
 
+  getMaxCodexConcurrency(colonyId) {
+    const configured = this.getConfiguredMaxCodexConcurrency(colonyId);
+    if (this.isCodexBackpressureActive()) {
+      return 1;
+    }
+    return configured;
+  }
+
   getSlotStats(colonyId) {
     const activeQueued = this.codexQueue.filter((q) => !q.cancelled);
+    const backpressure = this.isCodexBackpressureActive();
     return {
       activeCodex: this.activeCodex,
       queuedCodex: activeQueued.length,
       maxCodexConcurrency: this.getMaxCodexConcurrency(colonyId),
+      configuredMaxCodexConcurrency: this.getConfiguredMaxCodexConcurrency(colonyId),
+      codexBackpressure: backpressure,
+      ...(backpressure ? { backpressureUntil: this._codexBackpressureUntil } : {}),
       runningAnts: Array.from(this.runningProcs.keys()),
       queuedAnts: activeQueued.map((q) => q.key)
     };
@@ -1010,6 +1222,16 @@ export class ColonyRunner extends EventEmitter {
     const current = this.runningProcs.get(key);
     if (current && current.runToken === runToken) {
       this.runningProcs.delete(key);
+    }
+  }
+
+  _clearLiveActivity(key, runToken, colonyId, name) {
+    const current = this.liveActivities.get(key);
+    if (current && current.runToken === runToken) {
+      this.liveActivities.delete(key);
+      try {
+        this.store?.updateAntActivity?.(colonyId, name, { lastActivityAt: Date.now(), lastActivitySummary: "" });
+      } catch {}
     }
   }
 
@@ -1064,6 +1286,12 @@ export class ColonyRunner extends EventEmitter {
       killChildProcess(procEntry.child);
       cancelled = true;
     }
+    if (this.liveActivities.has(key)) {
+      this.liveActivities.delete(key);
+      try {
+        this.store?.updateAntActivity?.(colonyId, name, { lastActivityAt: Date.now(), lastActivitySummary: "" });
+      } catch {}
+    }
 
     return cancelled;
   }
@@ -1087,6 +1315,7 @@ export class ColonyRunner extends EventEmitter {
         killedProcesses += 1;
       }
     }
+    this.liveActivities.clear();
 
     this.activeCodex = 0;
     return { killedProcesses, dequeuedWaiters };
@@ -1097,8 +1326,10 @@ export class ColonyRunner extends EventEmitter {
     name,
     prompt,
     timeoutSec = 300,
+    explicitTimeout = false,
     idleTimeoutMs = null,
     maxTimeoutMs = null,
+    allowAutoResume = undefined,
     resume = false,
     recipient = "coordinator",
     kind = "reply",
@@ -1139,7 +1370,16 @@ export class ColonyRunner extends EventEmitter {
 
       this.store.updateAntState(colonyId, name, { state: "working", lastError: "" });
       this.store.updateTaskForAssignee?.(colonyId, name, { status: "working", taskId });
-      const boundedSec = Math.max(15, Math.min(3600, Number(timeoutSec) || 300));
+
+      // Effort-aware idle timeout when caller omitted explicit timeoutSec (or left default 300)
+      const callerPassedCustomTimeout =
+        explicitTimeout === true ||
+        (timeoutSec !== undefined && timeoutSec !== null && Number(timeoutSec) !== 300);
+      const defaultEffortSec =
+        fresh.engine === "codex" ? resolveEffortIdleTimeoutSec(fresh.effort, 300) : 300;
+      const boundedSec = callerPassedCustomTimeout
+        ? Math.max(15, Math.min(3600, Number(timeoutSec) || 300))
+        : defaultEffortSec;
       const resolvedIdleMs =
         idleTimeoutMs !== null && idleTimeoutMs !== undefined
           ? Math.max(100, Number(idleTimeoutMs))
@@ -1147,84 +1387,188 @@ export class ColonyRunner extends EventEmitter {
       const resolvedMaxMs =
         maxTimeoutMs !== null && maxTimeoutMs !== undefined
           ? Math.max(resolvedIdleMs, Number(maxTimeoutMs))
-          : Math.min(3600 * 1000, Math.max(resolvedIdleMs * 3, 1800 * 1000));
+          : Math.min(3600 * 1000, Math.max(resolvedIdleMs * 3, 2400 * 1000));
+
+      const activityRec = {
+        colonyId,
+        name,
+        engine: fresh.engine,
+        runToken,
+        startedAt,
+        lastEventAt: startedAt,
+        eventCount: 0,
+        lastEventType: "started",
+        lastActivitySummary: "starting worker",
+        bytesReceived: 0,
+        lastDbSyncAt: 0
+      };
+      this.liveActivities.set(key, activityRec);
+      try {
+        this.store.updateAntActivity?.(colonyId, name, {
+          lastActivityAt: startedAt,
+          lastActivitySummary: activityRec.lastActivitySummary
+        });
+        activityRec.lastDbSyncAt = startedAt;
+      } catch {}
 
       let resultText = "";
       let nextSessionId = fresh.session_id || "";
       liveSessionId = nextSessionId;
       let totalTokens = 0;
 
-      if (fresh.engine === "codex") {
-        // Prefer native Rust codex.exe directly (windowsHide: true) to avoid codex.js console popup on Windows
-        const bin = resolveNativeCodexExe() || resolveCodexBin();
-        const isResume = Boolean(resume && fresh.session_id);
-        const args = isResume ? ["exec", "resume"] : ["exec"];
-        if (fresh.model) {
-          args.push("-m", fresh.model);
-        }
-        if (fresh.effort) {
-          const safeEffort = assertValidEffort(fresh.effort);
-          args.push("-c", `model_reasoning_effort=${safeEffort}`);
-        }
-        if (isResume) {
-          // Verified via `codex exec resume --help`: resume uses `-c sandbox_mode=<mode>` (does not accept `-s`/`--sandbox`)
-          if (fresh.sandbox) {
-            const safeSandbox = assertValidSandbox(fresh.sandbox);
-            args.push("-c", `sandbox_mode=${safeSandbox}`);
-          }
-        } else {
-          if (fresh.sandbox) args.push("-s", assertValidSandbox(fresh.sandbox));
-          if (fresh.cwd) args.push("-C", fresh.cwd);
-          if (fresh.worktree) args.push("--worktree");
-        }
-        args.push("--skip-git-repo-check", "--json");
-        if (isResume) {
-          args.push(fresh.session_id, "-");
-        } else {
-          args.push("-");
-        }
+      const syncActivityToStore = (force = false) => {
+        const now = Date.now();
+        if (!force && now - activityRec.lastDbSyncAt < ACTIVITY_SQLITE_THROTTLE_MS) return;
+        activityRec.lastDbSyncAt = now;
+        try {
+          this.store.updateAntActivity?.(colonyId, name, {
+            lastActivityAt: activityRec.lastEventAt,
+            lastActivitySummary: activityRec.lastActivitySummary
+          });
+        } catch {}
+      };
 
+      const makeStreamActivityHandler = (engineName) => {
         let jsonlCarry = "";
-        const handleCodexActivity = (chunk, streamName) => {
-          if (streamName !== "stdout" || liveSessionId) return;
+        return (chunk, streamName) => {
+          const now = Date.now();
+          activityRec.lastEventAt = now;
+          activityRec.bytesReceived += chunk ? chunk.length : 0;
+          if (streamName !== "stdout") {
+            syncActivityToStore(false);
+            return;
+          }
           jsonlCarry += chunk;
           if (jsonlCarry.length > MAX_JSONL_CARRY_CHARS) {
             jsonlCarry = jsonlCarry.slice(-MAX_JSONL_CARRY_CHARS);
           }
           const lines = jsonlCarry.split(/\r?\n/);
           jsonlCarry = lines.pop() ?? "";
+          let meaningfulUpdate = false;
           for (const line of lines) {
             const trimmed = line.trim();
             if (!trimmed.startsWith("{")) continue;
             try {
               const ev = JSON.parse(trimmed);
-              const found =
-                ev.type === "thread.started" && typeof ev.thread_id === "string"
-                  ? ev.thread_id
-                  : ev.session_id
-                    ? String(ev.session_id)
-                    : "";
-              if (found) {
-                liveSessionId = found;
-                nextSessionId = found;
-                jsonlCarry = "";
-                this.store.updateAntState(colonyId, name, { sessionId: found });
-                break;
+              activityRec.eventCount += 1;
+              if (ev.type) activityRec.lastEventType = String(ev.type);
+              if (!liveSessionId) {
+                const found =
+                  ev.type === "thread.started" && typeof ev.thread_id === "string"
+                    ? ev.thread_id
+                    : ev.session_id
+                      ? String(ev.session_id)
+                      : ev.sessionId
+                        ? String(ev.sessionId)
+                        : "";
+                if (found) {
+                  liveSessionId = found;
+                  nextSessionId = found;
+                  this.store.updateAntState(colonyId, name, { sessionId: found });
+                }
+              }
+              const summary = extractActivitySummaryFromJsonlEvent(ev, engineName);
+              if (summary) {
+                activityRec.lastActivitySummary = summary;
+                meaningfulUpdate = true;
               }
             } catch {}
           }
+          syncActivityToStore(meaningfulUpdate && activityRec.eventCount <= 2);
         };
+      };
 
-        const res = await spawnCliWithStdin(bin, args, {
-          cwd: fresh.cwd || process.cwd(),
-          stdinText: prompt,
-          timeoutMs: resolvedIdleMs,
-          idleTimeoutMs: resolvedIdleMs,
-          maxTimeoutMs: resolvedMaxMs,
-          onChild: (child) => this.runningProcs.set(key, { child, engine: "codex", runToken }),
-          onActivity: handleCodexActivity
-        });
-        this._clearRunningProc(key, runToken);
+      if (fresh.engine === "codex") {
+        // Prefer native Rust codex.exe directly (windowsHide: true) to avoid codex.js console popup on Windows
+        const bin = resolveNativeCodexExe() || resolveCodexBin();
+        let autoResumeAttempted = false;
+        let runEffort = fresh.effort || "";
+        let runResume = Boolean(resume && fresh.session_id);
+        let runSessionId = fresh.session_id || "";
+        let runPrompt = prompt;
+        let res = null;
+
+        while (true) {
+          const args = runResume ? ["exec", "resume"] : ["exec"];
+          if (fresh.model) {
+            args.push("-m", fresh.model);
+          }
+          if (runEffort) {
+            const safeEffort = assertValidEffort(runEffort);
+            args.push("-c", `model_reasoning_effort=${safeEffort}`);
+          }
+          if (runResume) {
+            // Verified via `codex exec resume --help`: resume uses `-c sandbox_mode=<mode>` (does not accept `-s`/`--sandbox`)
+            if (fresh.sandbox) {
+              const safeSandbox = assertValidSandbox(fresh.sandbox);
+              args.push("-c", `sandbox_mode=${safeSandbox}`);
+            }
+          } else {
+            if (fresh.sandbox) args.push("-s", assertValidSandbox(fresh.sandbox));
+            if (fresh.cwd) args.push("-C", fresh.cwd);
+            if (fresh.worktree) args.push("--worktree");
+          }
+          args.push("--skip-git-repo-check", "--json");
+          if (runResume) {
+            args.push(runSessionId, "-");
+          } else {
+            args.push("-");
+          }
+
+          try {
+            res = await spawnCliWithStdin(bin, args, {
+              cwd: fresh.cwd || process.cwd(),
+              stdinText: runPrompt,
+              timeoutMs: resolvedIdleMs,
+              idleTimeoutMs: resolvedIdleMs,
+              maxTimeoutMs: resolvedMaxMs,
+              onChild: (child) => this.runningProcs.set(key, { child, engine: "codex", runToken }),
+              onActivity: makeStreamActivityHandler("codex")
+            });
+            this._clearRunningProc(key, runToken);
+            break;
+          } catch (attemptErr) {
+            this._clearRunningProc(key, runToken);
+            const errMsg = attemptErr?.message || String(attemptErr);
+            const afterAttempt = this.store.getAnt(colonyId, name);
+            const isKilled = !afterAttempt || afterAttempt.state === "killed";
+            const canAutoResume =
+              !autoResumeAttempted &&
+              !isKilled &&
+              Boolean(liveSessionId) &&
+              TRANSIENT_RESUME_ERROR_PATTERN.test(errMsg) &&
+              (allowAutoResume === true || (allowAutoResume !== false && resolvedIdleMs >= 5000));
+
+            if (!canAutoResume) {
+              throw attemptErr;
+            }
+
+            autoResumeAttempted = true;
+            const isTimeoutErr = /timed?\s*out|idle timed out/i.test(errMsg);
+            const nextEffort = isTimeoutErr ? stepDownEffortOnTimeout(runEffort) : runEffort;
+            const reasonLabel = isTimeoutErr ? "idle timeout" : "transient connection error";
+            runResume = true;
+            runSessionId = liveSessionId;
+            runEffort = nextEffort;
+            runPrompt = "Continue from your last state and finish the current task.";
+            activityRec.lastEventAt = Date.now();
+            activityRec.lastEventType = "auto_resume";
+            activityRec.lastActivitySummary = `auto-resuming warm session (${nextEffort || "default"})`;
+            syncActivityToStore(true);
+            try {
+              this.store.recordIncident?.({
+                colonyId,
+                severity: "info",
+                kind: "auto_resume",
+                failedAnt: name,
+                replacementAnt: name,
+                taskId,
+                message: `[auto_resume] @${name} hit ${reasonLabel} with warm session; auto-resumed session ${liveSessionId.slice(0, 12)} (${nextEffort || "default"}) to preserve Prompt Cache.`,
+                resolved: true
+              });
+            } catch {}
+          }
+        }
 
         const afterCodex = this.store.getAnt(colonyId, name);
         if (!afterCodex || afterCodex.state === "killed") {
@@ -1269,7 +1613,8 @@ export class ColonyRunner extends EventEmitter {
           timeoutMs: resolvedIdleMs,
           idleTimeoutMs: resolvedIdleMs,
           maxTimeoutMs: resolvedMaxMs,
-          onChild: (child) => this.runningProcs.set(key, { child, engine: "dsh", runToken })
+          onChild: (child) => this.runningProcs.set(key, { child, engine: "dsh", runToken }),
+          onActivity: makeStreamActivityHandler("dsh")
         });
         this._clearRunningProc(key, runToken);
 
@@ -1314,6 +1659,14 @@ export class ColonyRunner extends EventEmitter {
         return { ok: false, skipped: true, reason: "killed" };
       }
 
+      // P1-3: Lightweight post-turn git diff --stat manifest for workspace-write CLI turns
+      if (fresh.sandbox === "workspace-write" && fresh.cwd) {
+        const diffStat = readPostTurnGitDiffStat(fresh.cwd, { maxLines: 4 });
+        if (diffStat && !resultText.includes("[git diff --stat]")) {
+          resultText = `${resultText}\n\n[git diff --stat]\n${diffStat}`;
+        }
+      }
+
       const elapsed = Date.now() - startedAt;
       const msg = this.store.postMessage({
         colonyId,
@@ -1336,6 +1689,8 @@ export class ColonyRunner extends EventEmitter {
         incrementTurn: true,
         lastDurationMs: elapsed,
         lastError: "",
+        lastActivityAt: Date.now(),
+        lastActivitySummary: "",
         addTokens: totalTokens
       });
       this.store.updateTaskForAssignee?.(colonyId, name, {
@@ -1362,10 +1717,15 @@ export class ColonyRunner extends EventEmitter {
       }
       const elapsed = Date.now() - startedAt;
       const errMsg = err?.message || String(err);
+      if (ant.engine === "codex") {
+        this.recordCodexFailure(errMsg);
+      }
       this.store.updateAntState(colonyId, name, {
         state: "error",
         lastDurationMs: elapsed,
         lastError: errMsg,
+        lastActivityAt: Date.now(),
+        lastActivitySummary: "",
         ...(liveSessionId && !currentOnErr.session_id ? { sessionId: liveSessionId } : {})
       });
       this.store.updateTaskForAssignee?.(colonyId, name, { status: "error", taskId });
@@ -1385,6 +1745,7 @@ export class ColonyRunner extends EventEmitter {
       return { ok: false, seq: msg.seq, durationMs: elapsed, error: errMsg };
     } finally {
       this._clearRunningProc(key, runToken);
+      this._clearLiveActivity(key, runToken, colonyId, name);
       if (acquiredCodex) {
         this._releaseCodexSlot();
       }

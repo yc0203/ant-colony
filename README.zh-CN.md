@@ -11,7 +11,7 @@
 零第三方依赖 · 仅走官方 CLI 与原生 RPC · 内置实时 Sidecar 看板
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
-[![Version v1.3.6](https://img.shields.io/badge/Version-v1.3.6-f59e0b.svg)](plugin.json)
+[![Version v1.3.7](https://img.shields.io/badge/Version-v1.3.7-f59e0b.svg)](plugin.json)
 [![Node.js 22.16+ or 24+](https://img.shields.io/badge/Node.js-22.16%2B_(22.x)_or_24%2B-38bdf8.svg)](plugin.json)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-3b82f6.svg)](server/mcp-server.mjs)
 [![Official CLIs Only](https://img.shields.io/badge/Channel-Official%20CLI%20Only-22c55e.svg)](SECURITY.md)
@@ -162,7 +162,7 @@ node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs
 
 ```text
 ant-colony/
-├── plugin.json                  # 插件清单（v1.3.6）与推荐提示词
+├── plugin.json                  # 插件清单（v1.3.7）与推荐提示词
 ├── mcp_config.json              # 零依赖 stdio MCP 服务配置
 ├── SECURITY.md                  # 安全境界与零凭据红线说明
 ├── assets/                      # Logo、深浅色自适应架构 SVG 与演示视频资源
@@ -179,7 +179,14 @@ ant-colony/
 ## 更新日志
 
 <details>
-<summary><b>查看完整版本更新记录（当前最新 v1.3.6，点击展开）</b></summary>
+<summary><b>查看完整版本更新记录（当前最新 v1.3.7，点击展开）</b></summary>
+
+### v1.3.7
+- **零依赖桌面悬浮小窗（Floating HUD）**：新增 Windows 原生透明置顶悬浮窗（[hud-host.ps1](sidecars/colony-board/hud-host.ps1)，支持 `WS_EX_NOACTIVATE` 不抢焦点、原生 `DragMove()` 拖拽吸边、默认顶部居中 `262×36px` 精简进度胶囊、鼠标悬停丝滑展开工蚁卡、实时派单/完工/可点报错弹幕、父进程退出自动回收）及 macOS JXA 原生浮窗与跨平台 Web `/hud` + `<50ms` SSE 实时推送，主看板顶栏一键唤起。
+- **新增两套深浅双模 UI 皮肤（共 3 套 × 6 种视觉）**：在默认 **毛玻璃（`frosted`）** 基础上，新增 **手账硬边（`tactile`）** 与 **生物荧光（`cyber`）** 两套风格鲜明的完整皮肤，支持主看板、网页浮窗与 Windows 桌面浮窗三端联动切换与持久化。
+- **防超时实时心跳、保缓存上下文工程与英文 `Incident Log`**：
+  - 彻底修复超时/替补后进度卡死问题：引入 `recovered`（已替补）任务状态，替补完成后进度干净达成 **100%**，并在总览底部按需展示英文 **`Incident Log`**（无异常时完全隐藏不占位）。
+  - 移除 Codex JSONL 解析早退，透出实时工蚁动作心跳与 `killRecommendation` 防蚁后盲杀；新增 `effort` 自适应看门狗（`high=480s` / `xhigh=600s`）+ **1 次热会话自动续跑（Warm Auto-Resume）**保住 Prompt Cache；新增热会话 `#seq` 自动去重、锚点保留式智能截断（`compactWithAnchors`）、零依赖 SQLite **FTS5 渐进式检索**（`colony_board(query)`）、零 LLM 确定性检查点（`colony_status(includeCheckpoint: true)`）、替补前沿增量与 Codex 自适应背压保护。
 
 ### v1.3.6
 - **工蚁/引擎全链路 Token 统计与蚁后风渐变毛玻璃卡片**：在 `Members` 成员页为每只工蚁展示当前任务与本群累计 Token 花费（`.m-tok-kpi`），并将 `Members` 与 `Board` 卡片全面升级为蚁后同款 `135deg` 引擎主题渐变毛玻璃质感；首页三大引擎额度卡片统一新增放大清晰的「本群用量」Token 统计胶囊，并清理了进度圆环内冗余数字与 Antigravity 下方冗长模型列表。

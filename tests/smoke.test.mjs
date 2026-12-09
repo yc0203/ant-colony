@@ -28,8 +28,13 @@ const PLUGIN_ROOT = path.resolve(__dirname, "..");
 const MCP_SERVER_PATH = path.join(PLUGIN_ROOT, "server", "mcp-server.mjs");
 const SIDECAR_SERVER_PATH = path.join(PLUGIN_ROOT, "sidecars", "colony-board", "server.mjs");
 const SIDECAR_HTML_PATH = path.join(PLUGIN_ROOT, "sidecars", "colony-board", "index.html");
+const HUD_HTML_PATH = path.join(PLUGIN_ROOT, "sidecars", "colony-board", "hud.html");
+const HUD_LAUNCHER_PATH = path.join(PLUGIN_ROOT, "sidecars", "colony-board", "hud-launcher.mjs");
+const HUD_HOST_PS1_PATH = path.join(PLUGIN_ROOT, "sidecars", "colony-board", "hud-host.ps1");
+const HUD_MAC_HOST_PATH = path.join(PLUGIN_ROOT, "sidecars", "colony-board", "hud-host-mac.js");
+const HUD_WORKER_PATH = path.join(PLUGIN_ROOT, "sidecars", "colony-board", "hud-worker.js");
 
-const { ColonyStore, sanitizeTaskTitle } = await import(
+const { ColonyStore, compactWithAnchors, sanitizeTaskTitle } = await import(
   pathToFileURL(path.join(PLUGIN_ROOT, "server", "store.mjs")).href
 );
 const {
@@ -59,12 +64,15 @@ const {
   assertValidSandbox,
   clearCliStatusCache,
   composeIsolatedPrompt,
+  computeKillRecommendation,
   detectCliStatus,
+  extractActivitySummaryFromJsonlEvent,
   parseCodexJsonlOutput,
   parseDshJsonlOutput,
   readLocalPluginConfig,
   resolveCodexBin,
   resolveDshBin,
+  resolveEffortIdleTimeoutSec,
   resolveLocalConfigPath,
   resolveNativeCodexExe,
   spawnCliWithStdin
@@ -78,12 +86,36 @@ const {
   readLocalVersion
 } = await import(pathToFileURL(path.join(PLUGIN_ROOT, "server", "updater.mjs")).href);
 const {
+  closeAllHudStreamClients,
+  createStandaloneServer,
+  getHudPingPayload,
+  getHudStatePayload,
+  getLastSidecarHostFocus,
   getStatePayload,
+  handleHudLaunch,
   handleSelectColony,
   handleRefreshQuotas,
   handleRoleConfigUpdate,
+  recordSidecarHostFocus,
+  resetSidecarHostFocus,
   closeRuntimeStore
 } = await import(pathToFileURL(SIDECAR_SERVER_PATH).href);
+const {
+  buildHudUrl,
+  buildWindowsHudSpawnArgs,
+  closeActiveHudProcess,
+  closeHudHttpBridge,
+  ensureHudHttpBridge,
+  getActiveHudHttpBridge,
+  getActiveHudProcess,
+  isHudSpawnSuppressedInTests,
+  launchFloatingHud,
+  normalizeHudSkin,
+  normalizeHudTheme,
+  normalizeLoopbackApiBase,
+  resolveWindowsPowerShellExecutable,
+  sanitizeHudColonyId
+} = await import(pathToFileURL(HUD_LAUNCHER_PATH).href);
 
 const EXPECTED_TOOLS = [
   "colony_models",
@@ -265,7 +297,7 @@ process.exit(0);
 test("1. Static v1.3 manifest, portable binary resolution, routing defaults, security redlines, NTFS junction fix & v1.3 UI checks", () => {
   const pluginJson = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, "plugin.json"), "utf8"));
   assert.equal(pluginJson.name, "ant-colony");
-  assert.equal(pluginJson.version, "1.3.6");
+  assert.equal(pluginJson.version, "1.3.7");
   assert.equal(pluginJson.logo, "assets/logo.svg");
   assert.ok(Array.isArray(pluginJson.suggestedPrompts) && pluginJson.suggestedPrompts.length >= 1);
 
@@ -336,7 +368,7 @@ test("1. Static v1.3 manifest, portable binary resolution, routing defaults, sec
   assert.equal(QUOTA_TTL_MS, 300_000, "QUOTA_TTL_MS must be 300000ms (5 minutes)");
   const quotaSrc = fs.readFileSync(path.join(PLUGIN_ROOT, "server", "quota.mjs"), "utf8");
   const runnersSrc = fs.readFileSync(path.join(PLUGIN_ROOT, "server", "runners.mjs"), "utf8");
-  assert.match(quotaSrc, /version:\s*"1\.3\.6"/, "quota.mjs clientInfo.version must be 1.3.6");
+  assert.match(quotaSrc, /version:\s*"1\.3\.7"/, "quota.mjs clientInfo.version must be 1.3.7");
   const uiHtml = fs.readFileSync(path.join(PLUGIN_ROOT, "sidecars", "colony-board", "index.html"), "utf8");
   assert.match(uiHtml, /<span class="q-name-text">Antigravity<\/span>/, "Antigravity quota card title must be concise");
   assert.doesNotMatch(uiHtml, /class="q-models-row"/, "Antigravity quota card omits redundant model breakdown rows");
@@ -1130,7 +1162,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     const initResp = await client.request("initialize", { protocolVersion: "2024-11-05" });
     assert.equal(initResp.jsonrpc, "2.0");
     assert.equal(initResp.result.serverInfo.name, "ant-colony");
-    assert.equal(initResp.result.serverInfo.version, "1.3.6");
+    assert.equal(initResp.result.serverInfo.version, "1.3.7");
     assert.equal(initResp.result.protocolVersion, "2024-11-05");
     assert.ok(initResp.result.capabilities.tools);
 
@@ -1158,7 +1190,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     // Verify startup P0-1 recovery marked pre-restart orphaned CLI ant & task as error
     const preStatus = await client.callTool("colony_status", { colonyId: "pre-restart", conversationId: "conv-pre" });
     assert.equal(preStatus.isError, false);
-    assert.equal(preStatus.data.serverVersion, "1.3.6");
+    assert.equal(preStatus.data.serverVersion, "1.3.7");
     assert.equal(preStatus.data.ants.find((a) => a.name === "stale-codex").state, "error");
     assert.equal(preStatus.data.tasks.find((t) => t.task_id === "task-stale-codex").status, "error");
 
@@ -1166,7 +1198,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     const modelsRes = await client.callTool("colony_models", {});
     assert.equal(modelsRes.isError, false);
     assert.equal(modelsRes.data.ok, true);
-    assert.equal(modelsRes.data.serverVersion, "1.3.6");
+    assert.equal(modelsRes.data.serverVersion, "1.3.7");
     assert.ok(modelsRes.data.codexConcurrency && typeof modelsRes.data.codexConcurrency.maxCodexConcurrency === "number");
     assert.equal(modelsRes.data.hardMaxCodexConcurrency, 4);
     assert.equal(modelsRes.data.roleRouting.architect.engine, "native");
@@ -1188,7 +1220,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
       maxCodexConcurrency: 99
     });
     assert.equal(initRound1.isError, false);
-    assert.equal(initRound1.data.serverVersion, "1.3.6");
+    assert.equal(initRound1.data.serverVersion, "1.3.7");
     assert.equal(initRound1.data.reusedColony, false);
     assert.equal(initRound1.data.configConfirmed, false, "New colony must start unconfirmed before role config gate");
     assert.equal(initRound1.data.roleConfig?.mode, "economy", "Default roleConfig mode should be economy");
@@ -1746,7 +1778,7 @@ test("5. Sidecar v1.3 (strict missingConversationId refusal, 3-engine engineSlot
     const healthJson = await healthRes.json();
     assert.equal(healthJson.ok, true);
     assert.equal(healthJson.mode, "standalone");
-    assert.equal(healthJson.version, "1.3.6");
+    assert.equal(healthJson.version, "1.3.7");
 
     // HTTP Security checks
     assert.equal((await fetch(`${baseUrl}/api/state`)).status, 405);
@@ -1812,7 +1844,7 @@ test("5. Sidecar v1.3 (strict missingConversationId refusal, 3-engine engineSlot
     assert.equal(standaloneAll.status, 200);
     assert.equal(standaloneAll.json.isolatedByConversation, false);
     assert.equal(standaloneAll.json.colonies.length, 2);
-    assert.equal(standaloneAll.json.pluginVersion, "1.3.6");
+    assert.equal(standaloneAll.json.pluginVersion, "1.3.7");
     assert.equal(standaloneAll.json.autoUpdateEnabled, false);
 
     // /api/auto-update persistence
@@ -1949,8 +1981,8 @@ test("7. Updater SemVer/GitHub check, merged LS GetUserStatus quota & missing-vs
 
   try {
     // 7a. Updater SemVer & release/manifest check
-    assert.equal(readLocalVersion(PLUGIN_ROOT), "1.3.6");
-    assert.equal(compareVersions("1.3.6", "1.3.5"), 1);
+    assert.equal(readLocalVersion(PLUGIN_ROOT), "1.3.7");
+    assert.equal(compareVersions("1.3.7", "1.3.6"), 1);
     assert.equal(compareVersions("v1.3.1", "1.3.1"), 0);
     assert.equal(parseVersion("1.3.1-beta.1")?.pre[0], "beta");
 
@@ -3241,4 +3273,1138 @@ test("10. Update reload modes, Git config preservation, external paths & Token u
   assert.equal(await readSpawnedHome(), fileHome);
   process.env.CODEX_HOME = envHome;
   assert.equal(await readSpawnedHome(), envHome);
+});
+
+test("11. Floating HUD v1.3.7 (hud-launcher, Sidecar HTTP bridge, /hud & /api/hud/* APIs, hud.html CSP & diffHudEvents, index.html launcher, hud-host.ps1 PS5.1 AST & -SelfTest)", async (t) => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ant-colony-hud-test11-"));
+  const dbPath = path.join(tmpDir, "hud-t11.db");
+  const emptyCodexHome = path.join(tmpDir, "codex-home");
+  fs.mkdirSync(emptyCodexHome, { recursive: true });
+
+  const prevDbPath = process.env.ANT_COLONY_DB_PATH;
+  const prevSkipLive = process.env.ANT_COLONY_SKIP_LIVE_QUOTA;
+  const prevCodexHome = process.env.CODEX_HOME;
+
+  t.after(async () => {
+    closeActiveHudProcess();
+    closeAllHudStreamClients();
+    resetSidecarHostFocus();
+    await closeHudHttpBridge();
+    closeRuntimeStore();
+    resetQuotaMemoryCache();
+    if (prevDbPath === undefined) delete process.env.ANT_COLONY_DB_PATH;
+    else process.env.ANT_COLONY_DB_PATH = prevDbPath;
+    if (prevSkipLive === undefined) delete process.env.ANT_COLONY_SKIP_LIVE_QUOTA;
+    else process.env.ANT_COLONY_SKIP_LIVE_QUOTA = prevSkipLive;
+    if (prevCodexHome === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = prevCodexHome;
+    cleanupTempDir(tmpDir);
+  });
+
+  // 11a. Syntax, security redlines & hud-launcher.mjs / hud-host-mac.js / hud-worker.js unit contracts
+  for (const jsFile of [HUD_LAUNCHER_PATH, HUD_MAC_HOST_PATH, HUD_WORKER_PATH]) {
+    const chk = spawnSync(process.execPath, ["--check", jsFile], { encoding: "utf8", windowsHide: true });
+    assert.equal(chk.status, 0, `node --check failed for ${path.basename(jsFile)}: ${chk.stderr}`);
+    assert.equal(chk.stderr, "", `Unexpected stderr checking ${path.basename(jsFile)}`);
+    const src = fs.readFileSync(jsFile, "utf8").replace(/^\s*\/\/.*$/gm, "");
+    assert.doesNotMatch(src, /auth\.json|\.credentials\.yaml/i, `${path.basename(jsFile)} must not reference credentials`);
+  }
+
+  const launcherSrc = fs.readFileSync(HUD_LAUNCHER_PATH, "utf8");
+  assert.match(launcherSrc, /windowsHide:\s*true/, "hud-launcher.mjs must spawn PowerShell with windowsHide: true");
+
+  assert.equal(normalizeHudTheme("DARK"), "dark");
+  assert.equal(normalizeHudTheme("light"), "light");
+  assert.equal(normalizeHudTheme("invalid"), "auto");
+  assert.equal(normalizeHudSkin("TACTILE"), "tactile");
+  assert.equal(normalizeHudSkin("cyber"), "cyber");
+  assert.equal(normalizeHudSkin("frosted"), "frosted");
+  assert.equal(normalizeHudSkin("unknown"), "frosted");
+  assert.equal(sanitizeHudColonyId("col_123:abc-1.0"), "col_123:abc-1.0");
+  assert.equal(sanitizeHudColonyId("bad; rm -rf /"), "");
+  assert.equal(normalizeLoopbackApiBase("http://127.0.0.1:39421/"), "http://127.0.0.1:39421");
+  assert.equal(normalizeLoopbackApiBase("http://localhost:8080"), "http://localhost:8080");
+  assert.equal(normalizeLoopbackApiBase("http://[::1]:9000"), "http://[::1]:9000");
+  assert.equal(normalizeLoopbackApiBase("https://127.0.0.1:39421"), "");
+  assert.equal(normalizeLoopbackApiBase("http://evil.example:80"), "");
+  assert.equal(buildHudUrl("http://127.0.0.1:39421", { colonyId: "col-1", theme: "dark" }), "http://127.0.0.1:39421/hud?colonyId=col-1&theme=dark");
+  assert.equal(buildHudUrl("http://127.0.0.1:39421", { colonyId: "col-1", theme: "dark", skin: "frosted" }), "http://127.0.0.1:39421/hud?colonyId=col-1&theme=dark");
+  assert.equal(buildHudUrl("http://127.0.0.1:39421", { colonyId: "col-1", theme: "dark", skin: "cyber" }), "http://127.0.0.1:39421/hud?colonyId=col-1&theme=dark&skin=cyber");
+  assert.equal(buildHudUrl("http://127.0.0.1:39421", { theme: "auto" }), "http://127.0.0.1:39421/hud");
+
+  const winArgs = buildWindowsHudSpawnArgs({
+    scriptPath: "C:\\mock\\hud-host.ps1",
+    apiBase: "http://127.0.0.1:39421",
+    colonyId: "col-1",
+    theme: "dark"
+  });
+  assert.ok(winArgs.includes("-WindowStyle") && winArgs.includes("Hidden"));
+  assert.ok(winArgs.includes("-STA"), "Windows WPF HUD must run in STA apartment");
+  assert.ok(winArgs.includes("-ExecutionPolicy") && winArgs.includes("Bypass"));
+  assert.ok(winArgs.includes("-ApiBase") && winArgs.includes("http://127.0.0.1:39421"));
+  assert.ok(winArgs.includes("-ColonyId") && winArgs.includes("col-1"));
+  assert.ok(winArgs.includes("-Theme") && winArgs.includes("dark"));
+  assert.ok(!winArgs.includes("-Skin"), "Default frosted skin must omit -Skin flag");
+
+  const winCyberArgs = buildWindowsHudSpawnArgs({
+    scriptPath: "C:\\mock\\hud-host.ps1",
+    apiBase: "http://127.0.0.1:39421",
+    colonyId: "col-1",
+    theme: "dark",
+    skin: "cyber"
+  });
+  assert.ok(winCyberArgs.includes("-Skin") && winCyberArgs.includes("cyber"), "Non-default skin must pass -Skin flag");
+
+  // Absolute PowerShell resolution + fallback
+  const psAbs = resolveWindowsPowerShellExecutable({
+    fsImpl: { existsSync: () => true },
+    env: { SystemRoot: "C:\\Windows" }
+  });
+  assert.match(psAbs, /WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe$/i);
+  assert.equal(
+    resolveWindowsPowerShellExecutable({ fsImpl: { existsSync: () => false }, env: { SystemRoot: "C:\\Windows" } }),
+    "powershell.exe"
+  );
+
+  // NODE_TEST_CONTEXT suppresses real OS spawns unless custom spawnImpl is injected
+  assert.equal(isHudSpawnSuppressedInTests(), true);
+  const testSuppressedLaunch = launchFloatingHud({
+    apiBase: "http://127.0.0.1:39421",
+    colonyId: "col-test",
+    theme: "dark",
+    platform: "darwin"
+  });
+  assert.equal(testSuppressedLaunch.ok, true);
+  assert.equal(testSuppressedLaunch.mode, "browser_fallback");
+  assert.equal(testSuppressedLaunch.reason, "test_context_suppressed");
+  assert.equal(testSuppressedLaunch.hudUrl, "http://127.0.0.1:39421/hud?colonyId=col-test&theme=dark");
+
+  // Injectable Windows native spawn (absolute PowerShell, -STA, detached:false, ANT_COLONY_HUD_PARENT_PID, active tracking)
+  const spawnCalls = [];
+  let unrefCalled = false;
+  let killedWinPid = false;
+  const mockWinLaunch = launchFloatingHud({
+    apiBase: "http://127.0.0.1:39421",
+    colonyId: "col-win",
+    theme: "light",
+    skin: "tactile",
+    platform: "win32",
+    scriptPath: HUD_HOST_PS1_PATH,
+    fsImpl: { existsSync: () => true },
+    spawnImpl: (cmd, args, opts) => {
+      spawnCalls.push({ cmd, args, opts });
+      return { pid: 4242, exitCode: null, killed: false, on() {}, unref() { unrefCalled = true; }, kill() { killedWinPid = true; } };
+    }
+  });
+  assert.equal(mockWinLaunch.ok, true);
+  assert.equal(mockWinLaunch.mode, "windows_native");
+  assert.equal(mockWinLaunch.pid, 4242);
+  assert.equal(spawnCalls.length, 1);
+  assert.match(spawnCalls[0].cmd, /WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe$/i);
+  assert.equal(spawnCalls[0].opts.windowsHide, true);
+  assert.equal(spawnCalls[0].opts.detached, false, "Windows powershell.exe must not use detached:true (DETACHED_PROCESS causes instant exit 0)");
+  assert.equal(spawnCalls[0].opts.shell, false);
+  assert.equal(spawnCalls[0].opts.env?.ANT_COLONY_HUD_PARENT_PID, String(process.pid));
+  assert.ok(spawnCalls[0].args.includes("-Skin") && spawnCalls[0].args.includes("tactile"));
+  assert.equal(unrefCalled, true);
+  assert.equal(getActiveHudProcess()?.pid, 4242);
+  closeActiveHudProcess();
+  assert.equal(killedWinPid, true);
+  assert.equal(getActiveHudProcess(), null);
+
+  // Injectable macOS native JXA launch (`macos_native`) + Linux `unsupported_platform` fallback
+  const macCalls = [];
+  const mockMacNative = launchFloatingHud({
+    apiBase: "http://127.0.0.1:39421",
+    colonyId: "col-mac",
+    theme: "dark",
+    skin: "cyber",
+    platform: "darwin",
+    macScriptPath: HUD_MAC_HOST_PATH,
+    fsImpl: { existsSync: () => true },
+    spawnImpl: (cmd, args, opts) => {
+      macCalls.push({ cmd, args, opts });
+      return { pid: 5151, exitCode: null, killed: false, on() {}, unref() {}, kill() {} };
+    }
+  });
+  assert.equal(mockMacNative.ok, true);
+  assert.equal(mockMacNative.mode, "macos_native");
+  assert.equal(mockMacNative.pid, 5151);
+  assert.equal(macCalls.length, 1);
+  assert.equal(macCalls[0].cmd, "osascript");
+  assert.deepEqual(macCalls[0].args, ["-l", "JavaScript", HUD_MAC_HOST_PATH]);
+  assert.equal(macCalls[0].opts.env?.ANT_COLONY_HUD_URL, "http://127.0.0.1:39421/hud?colonyId=col-mac&theme=dark&skin=cyber");
+  closeActiveHudProcess();
+
+  const mockLinuxFallback = launchFloatingHud({
+    apiBase: "http://127.0.0.1:39421",
+    colonyId: "col-lin",
+    theme: "dark",
+    platform: "linux",
+    spawnImpl: () => assert.fail("Linux should return browser_fallback without spawning")
+  });
+  assert.equal(mockLinuxFallback.ok, true);
+  assert.equal(mockLinuxFallback.mode, "browser_fallback");
+  assert.equal(mockLinuxFallback.reason, "unsupported_platform");
+
+  const badBaseLaunch = launchFloatingHud({ apiBase: "https://evil.example" });
+  assert.equal(badBaseLaunch.ok, false);
+
+  // 11b. Seed DB + verify SidecarApp lazy HTTP bridge + live /hud, /api/hud/ping, /api/hud/state, /api/hud/launch
+  const store = new ColonyStore(dbPath);
+  try {
+    store.createColony({ id: "hud-active", conversationId: "conv-hud-a", title: "Active HUD Colony", goal: "Working colony", cwd: tmpDir });
+    store.confirmColonyRoleConfig("hud-active", null, { confirmed: true });
+    store.upsertAnt({ colonyId: "hud-active", name: "worker-1", role: "coder-sol", engine: "codex", model: "gpt-6.2-sol", state: "working" });
+    store.updateAntState("hud-active", "worker-1", { addTokens: 1500 });
+    store.upsertTask({ colonyId: "hud-active", taskId: "ht-1", title: "Active task", assignee: "worker-1", status: "working" });
+    for (let i = 1; i <= 25; i++) {
+      store.postMessage({ colonyId: "hud-active", channel: "code", sender: "worker-1", content: `HUD message #${i}` });
+    }
+
+    store.createColony({ id: "hud-idle-newer", conversationId: "conv-hud-b", title: "Newer Idle Colony", goal: "Finished", cwd: tmpDir, status: "done" });
+    store.upsertAnt({ colonyId: "hud-idle-newer", name: "done-1", role: "coder-neon", engine: "native", model: "gemini-4-neon-high", state: "done" });
+    store.upsertTask({ colonyId: "hud-idle-newer", taskId: "ht-2", title: "Done task", assignee: "done-1", status: "done" });
+    store.db.prepare("UPDATE colonies SET updated_at = ? WHERE id = ?").run(Date.now() + 60_000, "hud-idle-newer");
+  } finally {
+    store.close();
+  }
+
+  process.env.ANT_COLONY_DB_PATH = dbPath;
+  process.env.ANT_COLONY_SKIP_LIVE_QUOTA = "1";
+  process.env.CODEX_HOME = emptyCodexHome;
+  resetQuotaMemoryCache();
+
+  // Direct handler + lazy HTTP bridge lifecycle
+  const directPing = getHudPingPayload({ mode: "sidecar" });
+  assert.equal(directPing.ok, true);
+  assert.equal(directPing.mode, "sidecar");
+  const directAuto = getHudStatePayload({ followMode: "auto" }, { mode: "sidecar" });
+  assert.equal(directAuto.ok, true);
+  assert.equal(directAuto.followedColonyId, "hud-active", "auto mode must prioritize working colony over newer idle colony");
+  assert.equal(directAuto.messages.length, 20, "HUD state messages must cap at latest 20");
+  assert.equal(directAuto.engineTokenStats.codex.tokens, 1500);
+
+  const bridge = await ensureHudHttpBridge({
+    createServer: () => createStandaloneServer({ closeStoreOnClose: false }),
+    preferredPort: 0
+  });
+  assert.ok(getActiveHudHttpBridge() === bridge);
+  assert.match(bridge.apiBase, /^http:\/\/127\.0\.0\.1:\d+$/);
+
+  const bridgePing = await (await fetch(`${bridge.apiBase}/api/hud/ping`)).json();
+  assert.equal(bridgePing.ok, true);
+  const bridgeLaunch = await handleHudLaunch({ colonyId: "hud-active", theme: "dark", preferBrowser: true }, { mode: "sidecar" });
+  assert.equal(bridgeLaunch.ok, true);
+  assert.equal(bridgeLaunch.mode, "browser_fallback");
+  assert.equal(bridgeLaunch.apiBase, bridge.apiBase);
+
+  await closeHudHttpBridge();
+  assert.equal(getActiveHudHttpBridge(), null, "closeHudHttpBridge must cleanly stop and clear bridge");
+  closeRuntimeStore();
+
+  // Live standalone Sidecar HTTP server check for /hud, /api/hud/ping, /api/hud/state, /api/hud/launch & 0-byte stderr
+  const hudSidecarProc = spawn(process.execPath, [SIDECAR_SERVER_PATH], {
+    cwd: path.dirname(SIDECAR_SERVER_PATH),
+    env: {
+      ...process.env,
+      ANT_COLONY_DB_PATH: dbPath,
+      CODEX_HOME: emptyCodexHome,
+      ANT_COLONY_SKIP_LIVE_QUOTA: "1",
+      SIDECAR_FORCE_HTTP: "1",
+      ANT_COLONY_PORT: "0"
+    },
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true
+  });
+  let hudSidecarStderr = "";
+  hudSidecarProc.stderr.setEncoding("utf8");
+  hudSidecarProc.stderr.on("data", (d) => { hudSidecarStderr += d; });
+
+  const hudBaseUrl = await new Promise((resolve, reject) => {
+    let buf = "";
+    const timer = setTimeout(() => reject(new Error(`HUD Sidecar start timeout: ${buf} | ${hudSidecarStderr}`)), 8000);
+    hudSidecarProc.stdout.setEncoding("utf8");
+    hudSidecarProc.stdout.on("data", (chunk) => {
+      buf += chunk;
+      const m = buf.match(/http:\/\/127\.0\.0\.1:(\d+)/);
+      if (m) { clearTimeout(timer); resolve(m[0]); }
+    });
+  });
+
+  try {
+    const hudHtmlRes = await fetch(`${hudBaseUrl}/hud`);
+    assert.equal(hudHtmlRes.status, 200);
+    assert.ok(hudHtmlRes.headers.get("content-security-policy"), "GET /hud must include strict CSP header");
+    assert.equal(hudHtmlRes.headers.get("x-content-type-options"), "nosniff");
+    assert.match(await hudHtmlRes.text(), /id="hudPill"/);
+
+    assert.equal((await fetch(`${hudBaseUrl}/api/hud/state`)).status, 405);
+    assert.equal((await fetch(`${hudBaseUrl}/api/hud/state`, { method: "POST", headers: { "Content-Type": "text/plain" }, body: "{}" })).status, 415);
+    assert.equal((await fetch(`${hudBaseUrl}/api/hud/state`, { method: "POST", headers: { "Content-Type": "application/json", Origin: "https://evil.example" }, body: "{}" })).status, 403);
+
+    // No-Origin native WPF request succeeds
+    const noOriginState = await fetch(`${hudBaseUrl}/api/hud/state`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ followMode: "auto" })
+    });
+    assert.equal(noOriginState.status, 200);
+    const noOriginJson = await noOriginState.json();
+    assert.equal(noOriginJson.followedColonyId, "hud-active");
+
+    // Locked mode + missing colonyId graceful fallback to auto
+    const lockedJson = await (await fetch(`${hudBaseUrl}/api/hud/state`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ followMode: "locked", colonyId: "hud-idle-newer" })
+    })).json();
+    assert.equal(lockedJson.followMode, "locked");
+    assert.equal(lockedJson.followedColonyId, "hud-idle-newer");
+
+    const fallbackJson = await (await fetch(`${hudBaseUrl}/api/hud/state`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ followMode: "locked", colonyId: "deleted-colony" })
+    })).json();
+    assert.equal(fallbackJson.followMode, "auto");
+    assert.equal(fallbackJson.followedColonyId, "hud-active");
+
+    const httpLaunch = await (await fetch(`${hudBaseUrl}/api/hud/launch`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: hudBaseUrl },
+      body: JSON.stringify({ colonyId: "hud-active", theme: "light", skin: "cyber", preferBrowser: true })
+    })).json();
+    assert.equal(httpLaunch.ok, true);
+    assert.equal(httpLaunch.mode, "browser_fallback");
+    assert.equal(httpLaunch.hudUrl, `${hudBaseUrl}/hud?colonyId=hud-active&theme=light&skin=cyber`);
+
+    // GET /hud-worker.js anti-throttle ticker asset
+    const workerRes = await fetch(`${hudBaseUrl}/hud-worker.js`);
+    assert.equal(workerRes.status, 200);
+    assert.match(workerRes.headers.get("content-type") || "", /application\/javascript/i);
+    assert.equal(workerRes.headers.get("x-content-type-options"), "nosniff");
+    assert.match(await workerRes.text(), /postMessage/);
+
+    // GET /api/hud/stream SSE live push (405 on POST, 403 on evil Origin, 200 event: state on valid GET)
+    assert.equal((await fetch(`${hudBaseUrl}/api/hud/stream`, { method: "POST" })).status, 405);
+    assert.equal((await fetch(`${hudBaseUrl}/api/hud/stream`, { headers: { Origin: "https://evil.example" } })).status, 403);
+    const sseAbort = new AbortController();
+    const sseRes = await fetch(`${hudBaseUrl}/api/hud/stream?followMode=auto`, { signal: sseAbort.signal });
+    assert.equal(sseRes.status, 200);
+    assert.match(sseRes.headers.get("content-type") || "", /text\/event-stream/i);
+    const sseReader = sseRes.body.getReader();
+    const sseDecoder = new TextDecoder();
+    let sseChunk = "";
+    try {
+      while (!sseChunk.includes("event: state") || !sseChunk.includes("\n\n")) {
+        const { value, done } = await sseReader.read();
+        if (done) break;
+        sseChunk += sseDecoder.decode(value, { stream: true });
+      }
+    } finally {
+      sseAbort.abort();
+      try { await sseReader.cancel(); } catch {}
+    }
+    assert.match(sseChunk, /event:\s*state/);
+    assert.match(sseChunk, /"followedColonyId":"hud-active"/);
+
+    assert.equal(Buffer.byteLength(hudSidecarStderr, "utf8"), 0, `HUD Sidecar emitted stderr: ${hudSidecarStderr}`);
+  } finally {
+    hudSidecarProc.kill("SIGTERM");
+    await new Promise((r) => {
+      if (hudSidecarProc.exitCode !== null) return r();
+      const t = setTimeout(r, 3000);
+      hudSidecarProc.once("exit", () => { clearTimeout(t); r(); });
+    });
+  }
+
+  // Multi-window-safe 3-tier Auto-Follow (working > hostFocusEvent > newest idle; passive poll ignored)
+  const focusStore = new ColonyStore(dbPath);
+  try {
+    focusStore.updateAntState("hud-active", "worker-1", { state: "done" });
+    focusStore.upsertTask({ colonyId: "hud-active", taskId: "ht-1", title: "Active task", assignee: "worker-1", status: "done" });
+  } finally {
+    focusStore.close();
+  }
+  resetSidecarHostFocus();
+  // Explicit hostFocusEvent on conv-hud-a focuses hud-active (older) over hud-idle-newer
+  getStatePayload({ conversationId: "conv-hud-a", hostFocusEvent: true }, { mode: "sidecar" });
+  assert.equal(getLastSidecarHostFocus()?.conversationId, "conv-hud-a");
+  // Passive poll on conv-hud-b without hostFocusEvent MUST NOT hijack focus
+  getStatePayload({ conversationId: "conv-hud-b" }, { mode: "sidecar" });
+  assert.equal(getLastSidecarHostFocus()?.conversationId, "conv-hud-a", "Passive poll must not overwrite hostFocusEvent");
+  const focusedAuto = getHudStatePayload({ followMode: "auto" }, { mode: "sidecar" });
+  assert.equal(focusedAuto.followedColonyId, "hud-active", "Tier-2 focused conversation must beat newer unfocused idle colony");
+  resetSidecarHostFocus();
+  const newestFallback = getHudStatePayload({ followMode: "auto" }, { mode: "sidecar" });
+  assert.equal(newestFallback.followedColonyId, "hud-idle-newer", "Tier-3 fallback must pick most recently updated idle colony");
+  closeRuntimeStore();
+
+  // 11c. hud.html CSP, inline JS syntax, diffHudEvents unit tests & index.html #hudLaunchBtn contract
+  const hudHtml = fs.readFileSync(HUD_HTML_PATH, "utf8");
+  const hudScriptMatch = hudHtml.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(hudScriptMatch && hudScriptMatch[1].length > 1000, "hud.html must contain inline <script>");
+  new vm.Script(hudScriptMatch[1], { filename: "sidecars/colony-board/hud.html" });
+
+  assert.doesNotMatch(hudHtml, /https?:\/\//i, "CSP violation: hud.html must NOT reference external http(s):// resources");
+  assert.doesNotMatch(hudHtml, /@import\b/i, "CSP violation: hud.html must NOT use @import");
+  assert.doesNotMatch(hudHtml, /auth\.json|\.credentials\.yaml/i, "Security violation: hud.html must NOT reference credentials");
+
+  // Extract pure diffHudEvents & helpers from hud.html and unit-test them directly
+  const hudPureStart = hudHtml.indexOf("function esc(str)");
+  const hudPureEnd = hudHtml.indexOf("function pushDanmakuEvents(events)");
+  assert.ok(hudPureStart > 0 && hudPureEnd > hudPureStart, "hud.html must expose pure diffHudEvents & shouldShowDanmaku block");
+  const hudPrefs = { danmakuMode: "all" };
+  const hudEngine = vm.runInNewContext(
+    hudHtml.slice(hudPureStart, hudPureEnd) + "\n({ diffHudEvents, shouldShowDanmaku })",
+    { prefs: hudPrefs }
+  );
+
+  // Zero stale spam on initial load
+  const snap0 = {
+    followedColonyId: "col-dm",
+    configConfirmed: true,
+    progress: { total: 2, completed: 0, working: 1, queued: 1, error: 0, pct: 0 },
+    ants: [
+      { name: "ant-a", engine: "codex", model: "gpt-6.2-sol", state: "working", last_duration_ms: 0 },
+      { name: "ant-b", engine: "native", model: "gemini-4-neon-high", state: "queued", last_duration_ms: 0 }
+    ],
+    tasks: [
+      { task_id: "t1", title: "实现功能 A", assignee: "ant-a", status: "working" },
+      { task_id: "t2", title: "核验功能 B", assignee: "ant-b", status: "queued" }
+    ]
+  };
+  assert.equal(hudEngine.diffHudEvents(null, snap0).length, 0, "First load must emit zero danmaku");
+
+  // Transitions: t1 done + t2 working (dispatch) + ant-err error
+  const snap1 = {
+    followedColonyId: "col-dm",
+    configConfirmed: true,
+    progress: { total: 2, completed: 1, working: 1, queued: 0, error: 1, pct: 50 },
+    ants: [
+      { name: "ant-a", engine: "codex", model: "gpt-6.2-sol", state: "done", last_duration_ms: 42000 },
+      { name: "ant-b", engine: "native", model: "gemini-4-neon-high", state: "working", last_duration_ms: 0 },
+      { name: "ant-err", engine: "codex", model: "gpt-6.2-sol", state: "error", last_error: "单测失败" }
+    ],
+    tasks: [
+      { task_id: "t1", title: "实现功能 A", assignee: "ant-a", status: "done" },
+      { task_id: "t2", title: "核验功能 B", assignee: "ant-b", status: "working" }
+    ]
+  };
+  const evs1 = hudEngine.diffHudEvents(snap0, snap1);
+  assert.ok(evs1.some((e) => e.kind === "done" && e.text.includes("@ant-a") && e.text.includes("42s")));
+  assert.ok(evs1.some((e) => e.kind === "dispatch" && e.text.includes("@ant-b")));
+  assert.ok(evs1.some((e) => e.kind === "error" && e.clickable === true && e.antName === "ant-err"));
+
+  // Danmaku filter modes: all / alerts / off
+  hudPrefs.danmakuMode = "all";
+  assert.equal(evs1.filter((e) => hudEngine.shouldShowDanmaku(e)).length, evs1.length);
+  hudPrefs.danmakuMode = "alerts";
+  assert.deepEqual(Array.from(evs1).filter((e) => hudEngine.shouldShowDanmaku(e)).map((e) => e.kind), ["error"]);
+  hudPrefs.danmakuMode = "off";
+  assert.equal(evs1.filter((e) => hudEngine.shouldShowDanmaku(e)).length, 0);
+
+  // 100% milestone event
+  const snapDone = {
+    followedColonyId: "col-dm",
+    configConfirmed: true,
+    progress: { total: 2, completed: 2, working: 0, queued: 0, error: 0, pct: 100 },
+    engineTokenStats: { totalTokens: 12500 },
+    ants: [
+      { name: "ant-a", engine: "codex", model: "gpt-6.2-sol", state: "done" },
+      { name: "ant-b", engine: "native", model: "gemini-4-neon-high", state: "done" }
+    ],
+    tasks: [
+      { task_id: "t1", title: "实现功能 A", assignee: "ant-a", status: "done" },
+      { task_id: "t2", title: "核验功能 B", assignee: "ant-b", status: "done" }
+    ]
+  };
+  const evsDone = hudEngine.diffHudEvents(snap1, snapDone);
+  assert.ok(evsDone.some((e) => e.kind === "milestone" && e.text.includes("2/2 任务全部完成")));
+
+  // Main board index.html & hud.html 3-Skin System, SSE, Web Worker & #hudLaunchBtn contracts
+  assert.doesNotMatch(hudHtml, /font-variation-settings:\s*[^;]*(?:wdth|ROND)/i, "hud.html must NOT use wdth/ROND");
+  assert.match(hudHtml, /id="skinBtn"/, "hud.html must include #skinBtn palette toggle");
+  assert.match(hudHtml, /:root\[data-skin="tactile"\]/, "hud.html must define tactile skin overrides");
+  assert.match(hudHtml, /:root\[data-skin="cyber"\]/, "hud.html must define cyber skin overrides");
+  assert.match(hudHtml, /EventSource\(/, "hud.html must connect to SSE live stream");
+  assert.match(hudHtml, /\/api\/hud\/stream/, "hud.html must subscribe to /api/hud/stream");
+  assert.match(hudHtml, /hud-worker\.js/, "hud.html must wire hud-worker.js anti-throttle ticker");
+
+  const indexHtml = fs.readFileSync(SIDECAR_HTML_PATH, "utf8");
+  assert.doesNotMatch(indexHtml, /font-variation-settings:\s*[^;]*(?:wdth|ROND)/i, "index.html must NOT use wdth/ROND");
+  assert.match(indexHtml, /id="skinSwitcher"/, "index.html header must render #skinSwitcher");
+  assert.match(indexHtml, /data-skin-set="frosted"[\s\S]*?data-skin-set="tactile"[\s\S]*?data-skin-set="cyber"/, "#skinSwitcher must expose frosted/tactile/cyber options");
+  assert.match(indexHtml, /:root\[data-skin="tactile"\]/, "index.html must define tactile skin overrides");
+  assert.match(indexHtml, /:root\[data-skin="cyber"\]/, "index.html must define cyber skin overrides");
+  assert.match(indexHtml, /ant-colony-skin/, "index.html must persist selected skin in localStorage");
+  assert.match(indexHtml, /hostFocusEvent/, "index.html must emit hostFocusEvent for multi-window-safe HUD auto-follow");
+  assert.match(indexHtml, /id="hudLaunchBtn"/, "index.html header must render #hudLaunchBtn");
+  assert.match(indexHtml, /id="hudToast"/, "index.html must include #hudToast feedback pill");
+  assert.match(indexHtml, /\/api\/hud\/launch/, "index.html #hudLaunchBtn must call /api/hud/launch");
+  assert.match(indexHtml, /documentPictureInPicture/, "index.html must support Document Picture-in-Picture browser fallback");
+
+  // 11d. Windows native WPF host (hud-host.ps1): UTF-8 BOM, security redline, Wave 2 WS_EX_NOACTIVATE & 3-Skin, PS 5.1 AST parse & -SelfTest
+  const psBytes = fs.readFileSync(HUD_HOST_PS1_PATH);
+  assert.ok(psBytes.length >= 3 && psBytes[0] === 0xef && psBytes[1] === 0xbb && psBytes[2] === 0xbf, "hud-host.ps1 must have UTF-8 BOM for PowerShell 5.1 compatibility");
+  const psText = psBytes.toString("utf8");
+  assert.doesNotMatch(psText, /auth\.json|\.credentials\.yaml/i, "hud-host.ps1 must never reference credentials");
+  assert.match(psText, /WS_EX_NOACTIVATE/, "hud-host.ps1 must set WS_EX_NOACTIVATE to avoid stealing focus");
+  assert.match(psText, /MA_NOACTIVATE/, "hud-host.ps1 must handle WM_MOUSEACTIVATE with MA_NOACTIVATE");
+  assert.match(psText, /\[string\]\$Skin\s*=\s*"frosted"/, "hud-host.ps1 must expose -Skin parameter defaulting to frosted");
+  assert.match(psText, /BtnSkin/, "hud-host.ps1 must render BtnSkin skin-cycling button");
+  assert.match(psText, /ANT_COLONY_HUD_PARENT_PID/, "hud-host.ps1 must support ParentPid orphan auto-exit");
+  assert.match(psText, /Write-HudCrashLog/, "hud-host.ps1 must include bounded crash log diagnostics");
+
+  if (process.platform === "win32") {
+    const parseRes = spawnSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        `$t=$null;$e=$null;[void][System.Management.Automation.Language.Parser]::ParseFile(${JSON.stringify(HUD_HOST_PS1_PATH)},[ref]$t,[ref]$e);if($e.Count -gt 0){$e|Out-String|Write-Error;exit 1};Write-Output "PARSE_OK"`
+      ],
+      { encoding: "utf8", windowsHide: true, timeout: 15_000 }
+    );
+    assert.equal(parseRes.status, 0, `hud-host.ps1 PS 5.1 parse failed: ${parseRes.stderr}`);
+    assert.match(parseRes.stdout, /PARSE_OK/);
+
+    const selfTestRes = spawnSync(
+      "powershell.exe",
+      ["-NoProfile", "-ExecutionPolicy", "Bypass", "-STA", "-File", HUD_HOST_PS1_PATH, "-Skin", "cyber", "-Theme", "dark", "-SelfTest"],
+      { encoding: "utf8", windowsHide: true, timeout: 25_000 }
+    );
+    assert.equal(selfTestRes.status, 0, `hud-host.ps1 -SelfTest failed: ${selfTestRes.stderr}`);
+    assert.match(selfTestRes.stdout, /SELFTEST_OK/);
+    assert.match(selfTestRes.stdout, /palettes=6/);
+    assert.match(selfTestRes.stdout, /noactivate=ok/);
+  }
+});
+
+test("12. Wave 3 Failover Progress Recovery (100% on replacement), Persistent English Incident Log & Smooth Top-Center HUD", async (t) => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ant-colony-wave3-t12-"));
+  const dbPath = path.join(tmpDir, "wave3-unit.db");
+  const mcpDbPath = path.join(tmpDir, "wave3-mcp.db");
+  const emptyCodexHome = path.join(tmpDir, "codex-home");
+  fs.mkdirSync(emptyCodexHome, { recursive: true });
+  const { codexDir, dshDir } = createMockCliInstallDirs(tmpDir);
+
+  const prevDbPath = process.env.ANT_COLONY_DB_PATH;
+  const prevSkipLive = process.env.ANT_COLONY_SKIP_LIVE_QUOTA;
+  const prevCodexHome = process.env.CODEX_HOME;
+
+  t.after(() => {
+    closeRuntimeStore();
+    resetQuotaMemoryCache();
+    if (prevDbPath === undefined) delete process.env.ANT_COLONY_DB_PATH;
+    else process.env.ANT_COLONY_DB_PATH = prevDbPath;
+    if (prevSkipLive === undefined) delete process.env.ANT_COLONY_SKIP_LIVE_QUOTA;
+    else process.env.ANT_COLONY_SKIP_LIVE_QUOTA = prevSkipLive;
+    if (prevCodexHome === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = prevCodexHome;
+    cleanupTempDir(tmpDir);
+  });
+
+  // 12a. Store incidents table, recovered task progress exclusion & conditional zombie incident
+  const store = new ColonyStore(dbPath);
+  try {
+    const cleanCol = store.createColony({ id: "w3-clean", conversationId: "conv-w3-clean", title: "Clean Colony", cwd: tmpDir });
+    store.upsertTask({ colonyId: cleanCol.id, taskId: "ct-1", title: "Clean task", assignee: "dev-1", status: "done" });
+    assert.deepEqual(store.listIncidents(cleanCol.id, 50), [], "Clean colony with zero issues must have empty incidents []");
+    const cleanProg = store.getProgress(cleanCol.id);
+    assert.equal(cleanProg.pct, 100);
+    assert.equal(cleanProg.recovered, 0);
+    assert.equal(cleanProg.error, 0);
+
+    // No stale CLI ants => recoverOrphanedCliAnts creates 0 incidents
+    const noZombies = store.recoverOrphanedCliAnts();
+    assert.equal(noZombies.recoveredAnts, 0);
+    assert.deepEqual(store.listIncidents(cleanCol.id, 50), []);
+
+    // Simulate 300s timeout on failCol -> open English incident -> replacement completes -> 100% / error: 0 / recovered: 1 / resolved incident
+    const failCol = store.createColony({ id: "w3-fail", conversationId: "conv-w3-fail", title: "Failover Colony", cwd: tmpDir });
+    store.upsertAnt({ colonyId: failCol.id, name: "coder-sol", role: "coder-sol", engine: "codex", model: "gpt-6.2-sol", state: "error", lastError: "CLI timed out after 300s" });
+    store.upsertAnt({ colonyId: failCol.id, name: "coder-neon", role: "coder-neon", engine: "native", model: "gemini-4-neon-high", state: "working" });
+    store.upsertTask({ colonyId: failCol.id, taskId: "ft-1", title: "HUD drag animation", assignee: "coder-sol", status: "error" });
+    store.upsertTask({ colonyId: failCol.id, taskId: "ft-2", title: "Skin tokens", assignee: "coder-neon", status: "done" });
+    store.recordIncident({
+      colonyId: failCol.id,
+      severity: "error",
+      kind: "timeout",
+      failedAnt: "coder-sol",
+      taskId: "ft-1",
+      message: '[timeout] @coder-sol timed out after 300s on "HUD drag animation"; awaiting replacement.'
+    });
+
+    const beforeProg = store.getProgress(failCol.id);
+    assert.equal(beforeProg.error, 1);
+    assert.equal(beforeProg.pct, 50);
+    assert.equal(store.listIncidents(failCol.id)[0].resolved, 0);
+
+    // Replace ft-1 with ft-1-fix assigned to coder-neon and mark done
+    store.upsertTask({
+      colonyId: failCol.id,
+      taskId: "ft-1-fix",
+      title: "HUD drag animation",
+      assignee: "coder-neon",
+      status: "done",
+      replacesTaskId: "ft-1"
+    });
+
+    assert.equal(store.getTask(failCol.id, "ft-1").status, "recovered", "Superseded error task must become 'recovered'");
+    assert.notEqual(store.getAnt(failCol.id, "coder-sol").state, "error", "Replaced ant's stale error state must be cleared");
+    const afterProg = store.getProgress(failCol.id);
+    assert.equal(afterProg.total, 2, "Recovered task must be excluded from active total");
+    assert.equal(afterProg.completed, 2);
+    assert.equal(afterProg.error, 0, "Recovered task must not count as active error");
+    assert.equal(afterProg.recovered, 1);
+    assert.equal(afterProg.pct, 100, "Completed replacement must yield 100% progress");
+
+    const resolvedIncs = store.listIncidents(failCol.id, 50);
+    assert.equal(resolvedIncs.length, 1);
+    assert.equal(resolvedIncs[0].resolved, 1);
+    assert.equal(resolvedIncs[0].replacement_ant, "coder-neon");
+    assert.match(resolvedIncs[0].message, /replaced by @coder-neon and completed/i);
+
+    // Zombie CLI recovery records an English [zombie_recovery] incident only when a stale CLI ant exists
+    const zCol = store.createColony({ id: "w3-zombie", conversationId: "conv-w3-z", title: "Zombie Incident", cwd: tmpDir });
+    store.upsertAnt({ colonyId: zCol.id, name: "stale-codex", role: "coder-sol", engine: "codex", model: "gpt-6.2-sol", state: "working" });
+    store.upsertTask({ colonyId: zCol.id, taskId: "zt-1", title: "Stale job", assignee: "stale-codex", status: "working" });
+    const zRes = store.recoverOrphanedCliAnts();
+    assert.equal(zRes.recoveredAnts, 1);
+    const zIncs = store.listIncidents(zCol.id, 50);
+    assert.ok(zIncs.some((i) => i.kind === "zombie_recovery" && /\[zombie_recovery\]/i.test(i.message)));
+  } finally {
+    store.close();
+  }
+
+  // 12b. Live MCP E2E failover (replacesTaskId, colony_plan tasks reassignment, colony_kill resolveErrors) + Sidecar & HUD API parity
+  const client = new McpTestClient(mcpDbPath, {
+    CODEX_HOME: emptyCodexHome,
+    CODEX_INSTALL_DIR: codexDir,
+    DSH_INSTALL_DIR: dshDir
+  });
+  try {
+    await client.request("initialize", { protocolVersion: "2024-11-05" });
+
+    // Clean colony via MCP -> incidents: []
+    const cleanInit = await client.callTool("colony_init", {
+      conversationId: "conv-mcp-clean",
+      title: "MCP Clean Colony",
+      cwd: tmpDir
+    });
+    assert.equal(cleanInit.isError, false);
+    const cleanStatus = await client.callTool("colony_status", { conversationId: "conv-mcp-clean" });
+    assert.deepEqual(cleanStatus.data.incidents, []);
+    assert.equal(cleanStatus.data.progress.recovered, 0);
+
+    // Failover colony via MCP
+    const failInit = await client.callTool("colony_init", {
+      conversationId: "conv-mcp-failover",
+      title: "MCP Failover E2E",
+      cwd: tmpDir
+    });
+    assert.equal(failInit.isError, false);
+    await client.callTool("colony_configure", {
+      conversationId: "conv-mcp-failover",
+      mode: "economy",
+      applyPreset: true,
+      confirm: true
+    });
+
+    // Spawn worker-bad and fail it with 300s timeout via colony_post(markAntState='error')
+    const spBad = await client.callTool("colony_spawn", {
+      conversationId: "conv-mcp-failover",
+      name: "worker-bad",
+      role: "coder-neon",
+      engine: "native",
+      model: "gemini-4-neon-high",
+      sandbox: "workspace-write",
+      taskTitle: "Implement smooth HUD hover",
+      brief: "Implement hover animation"
+    });
+    assert.equal(spBad.isError, false);
+    const failedTaskId = spBad.data.task.task_id;
+
+    const errPost = await client.callTool("colony_post", {
+      conversationId: "conv-mcp-failover",
+      sender: "worker-bad",
+      channel: "code",
+      kind: "post",
+      markAntState: "error",
+      taskId: failedTaskId,
+      content: "Timed out after 300s waiting for worker response"
+    });
+    assert.equal(errPost.isError, false);
+
+    const statusDuringErr = await client.callTool("colony_status", { conversationId: "conv-mcp-failover" });
+    assert.equal(statusDuringErr.data.progress.error, 1);
+    assert.ok(statusDuringErr.data.incidents.length >= 1);
+    assert.equal(statusDuringErr.data.incidents[0].resolved, 0);
+    assert.match(statusDuringErr.data.incidents[0].message, /\[timeout\]/i);
+
+    // Spawn replacement with replacesTaskId + replacesAnt and complete it via colony_post(markAntState='done')
+    const spRep = await client.callTool("colony_spawn", {
+      conversationId: "conv-mcp-failover",
+      name: "worker-good",
+      role: "coder-neon",
+      engine: "native",
+      model: "gemini-4-neon-high",
+      sandbox: "workspace-write",
+      taskTitle: "Implement smooth HUD hover",
+      replacesTaskId: failedTaskId,
+      replacesAnt: "worker-bad",
+      brief: "Complete hover animation cleanly"
+    });
+    assert.equal(spRep.isError, false);
+    const repTaskId = spRep.data.task.task_id;
+
+    const donePost = await client.callTool("colony_post", {
+      conversationId: "conv-mcp-failover",
+      sender: "worker-good",
+      channel: "code",
+      kind: "done",
+      markAntState: "done",
+      taskId: repTaskId,
+      content: "Completed smooth HUD hover animation cleanly."
+    });
+    assert.equal(donePost.isError, false);
+
+    // Also verify colony_plan({ tasks: [...] }) reassignment error -> done & colony_kill(replacedBy, resolveErrors: true)
+    await client.callTool("colony_plan", {
+      conversationId: "conv-mcp-failover",
+      tasks: [
+        { taskId: "plan-err-1", title: "Secondary task", assignee: "worker-bad", status: "error", channel: "code" }
+      ]
+    });
+    await client.callTool("colony_plan", {
+      conversationId: "conv-mcp-failover",
+      tasks: [
+        { taskId: "plan-err-1", title: "Secondary task", assignee: "worker-good", status: "done", channel: "code" }
+      ]
+    });
+    await client.callTool("colony_kill", {
+      conversationId: "conv-mcp-failover",
+      name: "worker-bad",
+      replacedBy: "worker-good",
+      resolveErrors: true
+    });
+
+    const finalMcpStatus = await client.callTool("colony_status", { conversationId: "conv-mcp-failover" });
+    assert.equal(finalMcpStatus.data.progress.pct, 100, "Recovered MCP colony must reach 100%");
+    assert.equal(finalMcpStatus.data.progress.error, 0, "Recovered MCP colony must have 0 active errors");
+    assert.equal(finalMcpStatus.data.progress.completed, finalMcpStatus.data.progress.total);
+    assert.ok(finalMcpStatus.data.progress.recovered >= 1, "progress.recovered must track superseded tasks");
+    assert.equal(finalMcpStatus.data.tasks.find((tk) => tk.task_id === failedTaskId)?.status, "recovered");
+    assert.ok(finalMcpStatus.data.incidents.length >= 1);
+    assert.ok(finalMcpStatus.data.incidents.every((inc) => inc.resolved === 1), "All failover incidents must be resolved");
+    assert.ok(finalMcpStatus.data.incidents.some((inc) => inc.replacement_ant === "worker-good"));
+
+    assert.equal(Buffer.byteLength(client.stderrText, "utf8"), 0, `Wave 3 MCP emitted stderr: ${client.stderrText}`);
+  } finally {
+    await client.close();
+  }
+
+  // Verify Sidecar /api/state and HUD /api/hud/state parity against mcpDbPath
+  process.env.ANT_COLONY_DB_PATH = mcpDbPath;
+  process.env.ANT_COLONY_SKIP_LIVE_QUOTA = "1";
+  process.env.CODEX_HOME = emptyCodexHome;
+  resetQuotaMemoryCache();
+  closeRuntimeStore();
+
+  const sidecarClean = getStatePayload({ conversationId: "conv-mcp-clean" }, { mode: "sidecar" });
+  assert.deepEqual(sidecarClean.incidents, [], "Sidecar /api/state must return incidents: [] for clean colony");
+
+  const sidecarRecovered = getStatePayload({ conversationId: "conv-mcp-failover" }, { mode: "sidecar" });
+  assert.equal(sidecarRecovered.progress.pct, 100);
+  assert.equal(sidecarRecovered.progress.error, 0);
+  assert.ok(sidecarRecovered.progress.recovered >= 1);
+  assert.ok(Array.isArray(sidecarRecovered.incidents) && sidecarRecovered.incidents.length >= 1);
+  assert.ok(sidecarRecovered.incidents.every((inc) => inc.resolved === 1));
+
+  const hudRecovered = getHudStatePayload({ followMode: "locked", colonyId: sidecarRecovered.colony.id }, { mode: "sidecar" });
+  assert.equal(hudRecovered.progress.pct, 100);
+  assert.equal(hudRecovered.progress.error, 0);
+  assert.ok(hudRecovered.progress.recovered >= 1);
+  assert.ok(Array.isArray(hudRecovered.incidents) && hudRecovered.incidents.length >= 1);
+  closeRuntimeStore();
+
+  // 12c. UI & Native WPF Wave 3 Contracts (index.html, hud.html, hud-host.ps1, SKILL.md)
+  const indexHtml = fs.readFileSync(SIDECAR_HTML_PATH, "utf8");
+  assert.match(indexHtml, /id="incidentLogPanel"/, "index.html must render conditional #incidentLogPanel");
+  assert.match(indexHtml, /<h3 class="inc-title">Incident Log<\/h3>/, "Incident Log heading must be in English");
+  assert.match(indexHtml, /"RESOLVED"\s*:\s*"OPEN"/, "Incident Log rows must render RESOLVED / OPEN badges");
+  assert.match(indexHtml, /\.wf-task-row\.st-recovered\b/, "index.html must style recovered task rows distinctly");
+  assert.match(indexHtml, /if\s*\(incidents\.length\s*>\s*0\)/, "Incident Log must be strictly omitted when incidents array is empty");
+
+  const hudHtml = fs.readFileSync(HUD_HTML_PATH, "utf8");
+  assert.match(hudHtml, /\.hud-pill\s*\{[\s\S]*?width:\s*min\(262px,\s*100%\);[\s\S]*?height:\s*36px;/, "hud.html collapsed pill must be narrower 262x36px");
+  assert.match(hudHtml, /cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\)/, "hud.html must use smooth cubic-bezier(0.22, 1, 0.36, 1) expand/collapse morph");
+  assert.match(hudHtml, /if\s*\(s\s*===\s*"recovered"\)\s*return\s*"recovered";/, "hud.html normalizeTaskStatus must preserve 'recovered'");
+
+  // Unit-test hud.html computeProgress with recovered tasks
+  const hudPureStart = hudHtml.indexOf("function esc(str)");
+  const hudPureEnd = hudHtml.indexOf("function pushDanmakuEvents(events)");
+  const hudHelper = vm.runInNewContext(
+    hudHtml.slice(hudPureStart, hudPureEnd) + "\n({ normalizeTaskStatus, computeProgress })",
+    { prefs: { danmakuMode: "all" } }
+  );
+  assert.equal(hudHelper.normalizeTaskStatus("recovered"), "recovered");
+  const hudProg = hudHelper.computeProgress({
+    tasks: [
+      { task_id: "1", status: "recovered" },
+      { task_id: "2", status: "done" },
+      { task_id: "3", status: "done" }
+    ]
+  });
+  assert.equal(hudProg.total, 2);
+  assert.equal(hudProg.completed, 2);
+  assert.equal(hudProg.error, 0);
+  assert.equal(hudProg.recovered, 1);
+  assert.equal(hudProg.pct, 100);
+
+  const psText = fs.readFileSync(HUD_HOST_PS1_PATH, "utf8");
+  assert.match(psText, /function\s+Compute-DefaultTopCenterAnchor\b/, "hud-host.ps1 must define Compute-DefaultTopCenterAnchor");
+  assert.match(psText, /Width="262"\s+Height="36"/, "hud-host.ps1 PillBorder must be narrower 262x36");
+  assert.match(psText, /CubicEase/, "hud-host.ps1 must animate expand/collapse smoothly with CubicEase");
+  assert.match(psText, /DragMove\(\)/, "hud-host.ps1 must preserve smooth DragMove() dragging");
+  assert.match(psText, /"recovered"/, "hud-host.ps1 must handle 'recovered' task status");
+
+  const skillMd = fs.readFileSync(path.join(PLUGIN_ROOT, "skills", "ant-colony", "SKILL.md"), "utf8");
+  assert.match(skillMd, /replacesTaskId/, "SKILL.md must document replacesTaskId failover recovery");
+});
+
+test("13. Wave 4 Live Telemetry, Effort Watchdog + 1-Shot Warm Auto-Resume, injected_seqs Dedup, compactWithAnchors, FTS5 Search, Checkpoint & Codex Backpressure", async (t) => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ant-colony-wave4-t13-"));
+  const dbPath = path.join(tmpDir, "wave4-unit.db");
+  const mcpDbPath = path.join(tmpDir, "wave4-mcp.db");
+  const emptyCodexHome = path.join(tmpDir, "codex-home");
+  fs.mkdirSync(emptyCodexHome, { recursive: true });
+  const { codexDir, dshDir } = createMockCliInstallDirs(tmpDir);
+
+  const prevDbPath = process.env.ANT_COLONY_DB_PATH;
+  const prevSkipLive = process.env.ANT_COLONY_SKIP_LIVE_QUOTA;
+  const prevCodexHome = process.env.CODEX_HOME;
+  const prevCodexInstall = process.env.CODEX_INSTALL_DIR;
+  const prevDshInstall = process.env.DSH_INSTALL_DIR;
+
+  t.after(() => {
+    closeRuntimeStore();
+    resetQuotaMemoryCache();
+    clearCliStatusCache();
+    if (prevDbPath === undefined) delete process.env.ANT_COLONY_DB_PATH;
+    else process.env.ANT_COLONY_DB_PATH = prevDbPath;
+    if (prevSkipLive === undefined) delete process.env.ANT_COLONY_SKIP_LIVE_QUOTA;
+    else process.env.ANT_COLONY_SKIP_LIVE_QUOTA = prevSkipLive;
+    if (prevCodexHome === undefined) delete process.env.CODEX_HOME;
+    else process.env.CODEX_HOME = prevCodexHome;
+    if (prevCodexInstall === undefined) delete process.env.CODEX_INSTALL_DIR;
+    else process.env.CODEX_INSTALL_DIR = prevCodexInstall;
+    if (prevDshInstall === undefined) delete process.env.DSH_INSTALL_DIR;
+    else process.env.DSH_INSTALL_DIR = prevDshInstall;
+    cleanupTempDir(tmpDir);
+  });
+
+  // 13a. P0-1 Telemetry helpers + P0-2 Effort watchdog + 1-shot warm auto-resume + P1-3 Codex backpressure
+  assert.equal(computeKillRecommendation(45), "DO_NOT_KILL (active)");
+  assert.equal(computeKillRecommendation(150), "WARN_SLOW");
+  assert.equal(computeKillRecommendation(260), "STALE");
+
+  assert.equal(resolveEffortIdleTimeoutSec("medium"), 300);
+  assert.equal(resolveEffortIdleTimeoutSec("high"), 480);
+  assert.equal(resolveEffortIdleTimeoutSec("xhigh"), 600);
+
+  assert.equal(extractActivitySummaryFromJsonlEvent({ type: "thread.started" }), "session started");
+  assert.match(
+    extractActivitySummaryFromJsonlEvent({ type: "item.started", item: { type: "command_execution", command: "npm test" } }),
+    /running:.*npm test/i
+  );
+  assert.match(
+    extractActivitySummaryFromJsonlEvent({ type: "item.completed", item: { type: "file_change", path: "server/runners.mjs" } }),
+    /editing.*runners\.mjs/i
+  );
+  assert.equal(
+    extractActivitySummaryFromJsonlEvent({ type: "item.started", item: { type: "reasoning" } }),
+    "reasoning"
+  );
+
+  // P0-4 compactWithAnchors preserves genuine FAIL/Error/file:line anchors while ignoring "0 errors" / "fail 0"
+  const noisePad = Array.from({ length: 40 }, (_, i) => `info line ${i}: 0 errors, fail 0, 0 failed, all green`).join("\n");
+  const sampleLog = [
+    "Conclusion: module verification started.",
+    noisePad,
+    "AssertionError: expected 100 at server/store.mjs:412",
+    "FAIL test_recovery_progress",
+    noisePad,
+    "Final verdict: FAIL (1 blocking assertion)"
+  ].join("\n");
+  const compacted = compactWithAnchors(sampleLog, 460);
+  assert.ok(compacted.length <= 460, `compactWithAnchors exceeded maxChars: ${compacted.length}`);
+  assert.match(compacted, /AssertionError|FAIL/, "compactWithAnchors must retain genuine error anchor");
+  assert.match(compacted, /server\/store\.mjs:412/, "compactWithAnchors must retain file:line anchor");
+  assert.match(compacted, /Final verdict: FAIL/, "compactWithAnchors must retain tail summary");
+
+  // Mock Codex CLI that emits session_id + live command event then stalls on Turn 1, and succeeds on warm resume!
+  const autoResumeCodexDir = path.join(tmpDir, "mock-codex-autoresume");
+  const autoResumeCodexJs = path.join(autoResumeCodexDir, "bin", "codex.js");
+  fs.mkdirSync(path.dirname(autoResumeCodexJs), { recursive: true });
+  fs.writeFileSync(
+    autoResumeCodexJs,
+    `#!/usr/bin/env node
+const args = process.argv.slice(2);
+let stdin = "";
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (c) => { stdin += c; });
+process.stdin.on("end", () => {
+  const isResume = args.includes("resume");
+  if (!isResume) {
+    process.stdout.write(JSON.stringify({ type: "thread.started", thread_id: "thr-w4-live-55" }) + "\\n");
+    process.stdout.write(JSON.stringify({ type: "item.started", item: { type: "command_execution", command: "node --test" } }) + "\\n");
+    setTimeout(() => {}, 10000);
+    return;
+  }
+  const effortArg = args.find((a) => a.startsWith("model_reasoning_effort=")) || "";
+  process.stdout.write(JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: JSON.stringify({ resumed: true, effortArg, prompt: stdin.trim() }) } }) + "\\n");
+  process.stdout.write(JSON.stringify({ type: "turn.completed", usage: { input_tokens: 120, output_tokens: 80 } }) + "\\n");
+  process.exit(0);
+});
+`,
+    "utf8"
+  );
+  process.env.CODEX_INSTALL_DIR = autoResumeCodexDir;
+  clearCliStatusCache();
+
+  const unitStore = new ColonyStore(dbPath);
+  const unitRunner = new ColonyRunner(unitStore);
+  try {
+    const col = unitStore.createColony({ id: "w4-runner", conversationId: "conv-w4-r", title: "Wave 4 Runner", cwd: tmpDir, maxCodexConcurrency: 3 });
+    unitStore.upsertAnt({
+      colonyId: col.id,
+      name: "sol-resume",
+      role: "coder-sol",
+      engine: "codex",
+      model: "gpt-6.2-sol",
+      effort: "high",
+      sandbox: "read-only",
+      cwd: tmpDir,
+      channel: "code",
+      state: "idle"
+    });
+
+    // Trigger continuous telemetry capture (after session_id) + 1-shot warm auto-resume stepping effort high -> medium
+    let observedLiveActivity = null;
+    const turnPromise = unitRunner.runAntTurn({
+      colonyId: col.id,
+      name: "sol-resume",
+      prompt: "Long deep reasoning task",
+      idleTimeoutMs: 650,
+      maxTimeoutMs: 6000,
+      allowAutoResume: true
+    });
+    const pollDeadline = Date.now() + 2000;
+    while (Date.now() < pollDeadline) {
+      const midLive = unitRunner.getLiveActivities(col.id);
+      const hit = midLive.find((a) => a.name === "sol-resume");
+      if (hit) {
+        observedLiveActivity = hit;
+        if (/running:.*node --test/i.test(String(hit.lastActivitySummary || ""))) break;
+      }
+      await new Promise((r) => setTimeout(r, 25));
+    }
+
+    const resumedTurn = await turnPromise;
+    assert.ok(observedLiveActivity, "Continuous JSONL telemetry must track active ant after session_id");
+    assert.match(observedLiveActivity.lastActivitySummary, /running:.*node --test/i);
+    assert.equal(observedLiveActivity.killRecommendation, "DO_NOT_KILL (active)");
+
+    assert.equal(resumedTurn.ok, true, `Expected 1-shot warm auto-resume to succeed: ${resumedTurn.error}`);
+    assert.equal(resumedTurn.sessionId, "thr-w4-live-55", "Warm auto-resume must preserve liveSessionId");
+    const parsedResume = JSON.parse(resumedTurn.content);
+    assert.equal(parsedResume.resumed, true);
+    assert.equal(parsedResume.effortArg, "model_reasoning_effort=medium", "Warm auto-resume on timeout must step down effort high -> medium");
+    assert.match(parsedResume.prompt, /Continue from your last state/i);
+
+    const autoResumeIncs = unitStore.listIncidents(col.id, 10);
+    assert.ok(autoResumeIncs.some((i) => i.kind === "auto_resume" && i.resolved === 1 && /\[auto_resume\]/i.test(i.message)));
+
+    // P1-3 Codex backpressure after 2 failures within 120s
+    const tNow = Date.now();
+    assert.equal(unitRunner.recordCodexFailure("HTTP 429 rate_limit", tNow), false);
+    assert.equal(unitRunner.recordCodexFailure("idle timed out", tNow + 1000), true);
+    const bpSlots = unitRunner.getSlotStats(col.id);
+    assert.equal(bpSlots.codexBackpressure, true);
+    assert.equal(bpSlots.maxCodexConcurrency, 1, "Codex backpressure must throttle effective concurrency to 1");
+    assert.equal(bpSlots.configuredMaxCodexConcurrency, 3, "Configured concurrency must remain preserved under backpressure");
+  } finally {
+    unitRunner.shutdownAll();
+    unitStore.close();
+  }
+
+  // 13b. Live MCP E2E: exact 13 tools, P0-3 injected_seqs dedup, P1-1 FTS5 colony_board(query), P1-2 checkpoint + Failover Frontier Delta, Sidecar & HUD parity
+  process.env.CODEX_INSTALL_DIR = codexDir;
+  process.env.DSH_INSTALL_DIR = dshDir;
+  clearCliStatusCache();
+
+  const client = new McpTestClient(mcpDbPath, {
+    CODEX_HOME: emptyCodexHome,
+    CODEX_INSTALL_DIR: codexDir,
+    DSH_INSTALL_DIR: dshDir
+  });
+  try {
+    await client.request("initialize", { protocolVersion: "2024-11-05" });
+    const toolsList = await client.request("tools/list");
+    assert.deepEqual(toolsList.result.tools.map((tool) => tool.name), EXPECTED_TOOLS, "Wave 4 must preserve exact 13 MCP tools");
+
+    const init = await client.callTool("colony_init", { conversationId: "conv-w4-mcp", title: "Wave 4 Context E2E", goal: "Verify FTS5, checkpoint & dedup", cwd: tmpDir });
+    assert.equal(init.isError, false);
+    const colId = init.data.colony.id;
+    await client.callTool("colony_configure", { conversationId: "conv-w4-mcp", mode: "economy", applyPreset: true, confirm: true });
+
+    // Seed messages for FTS5 search (English + CJK) & contextRefs deduplication
+    const post1 = await client.callTool("colony_post", {
+      conversationId: "conv-w4-mcp",
+      sender: "architect",
+      channel: "plan",
+      kind: "plan",
+      content: "Architecture decision: use SQLite FTS5 unicode61 with CJK bigram fallback for progressive disclosure."
+    });
+    const post2 = await client.callTool("colony_post", {
+      conversationId: "conv-w4-mcp",
+      sender: "verifier",
+      channel: "verify",
+      kind: "review",
+      content: "验证报告：前端悬浮窗热缓存去重与背压降级逻辑均已确认。"
+    });
+    const seq1 = post1.data.seq;
+    const seq2 = post2.data.seq;
+
+    // P1-1 FTS5 search via colony_board(query) (both English FTS5 and CJK substring fallback)
+    const searchEn = await client.callTool("colony_board", { conversationId: "conv-w4-mcp", query: "progressive disclosure" });
+    assert.equal(searchEn.isError, false);
+    assert.ok(searchEn.data.messages.some((m) => m.seq === seq1), "FTS5 query must find matching English message");
+
+    const searchCjk = await client.callTool("colony_board", { conversationId: "conv-w4-mcp", query: "热缓存去重" });
+    assert.equal(searchCjk.isError, false);
+    assert.ok(searchCjk.data.messages.some((m) => m.seq === seq2), "FTS5/LIKE fallback query must find CJK phrase");
+
+    // P0-3 Per-session injected_seqs deduplication on warm colony_send
+    const coldSpawn = await client.callTool("colony_spawn", {
+      conversationId: "conv-w4-mcp",
+      name: "dedup-sol",
+      role: "coder-sol",
+      engine: "codex",
+      model: "gpt-6.2-sol",
+      sandbox: "read-only",
+      contextRefs: [`#${seq1}`],
+      brief: "Turn 1 brief MOCK_SESSION=thr-dedup-1 MOCK_SLEEP_MS=15",
+      wait: true
+    });
+    assert.equal(coldSpawn.isError, false);
+
+    // Warm colony_send passing ALREADY-injected #seq1 plus NEW #seq2 => must skip #seq1 body and emit 1-line cache pointer!
+    const warmDedup = await client.callTool("colony_send", {
+      conversationId: "conv-w4-mcp",
+      to: "dedup-sol",
+      contextRefs: [`#${seq1}`, `#${seq2}`],
+      message: "Turn 2 delta MOCK_SESSION=thr-dedup-1 MOCK_SLEEP_MS=15",
+      wait: true
+    });
+    assert.equal(warmDedup.isError, false);
+    assert.equal(warmDedup.data.promptCachePreserved, true);
+    const warmDedupOut = JSON.parse(warmDedup.data.content);
+    assert.match(warmDedupOut.promptPreview, /已注入前置引用：#/, "Warm colony_send must replace already-injected #seq with 1-line cache pointer");
+
+    // P1-2 Deterministic Checkpoint via colony_status(includeCheckpoint: true) + Failover Frontier Delta on replacesTaskId
+    const spFail = await client.callTool("colony_spawn", {
+      conversationId: "conv-w4-mcp",
+      name: "fail-ant",
+      role: "coder-neon",
+      engine: "native",
+      model: "gemini-4-neon-high",
+      taskTitle: "Build geometry kernel",
+      brief: "Build kernel"
+    });
+    await client.callTool("colony_post", {
+      conversationId: "conv-w4-mcp",
+      sender: "fail-ant",
+      channel: "code",
+      markAntState: "error",
+      taskId: spFail.data.task.task_id,
+      content: "Timed out after 300s on geometry kernel"
+    });
+
+    const spReplacement = await client.callTool("colony_spawn", {
+      conversationId: "conv-w4-mcp",
+      name: "replace-sol",
+      role: "coder-sol",
+      engine: "codex",
+      model: "gpt-6.2-sol",
+      sandbox: "read-only",
+      replacesTaskId: spFail.data.task.task_id,
+      replacesAnt: "fail-ant",
+      taskTitle: "Finish geometry kernel",
+      brief: "Finish kernel MOCK_SESSION=thr-rep-1 MOCK_SLEEP_MS=15",
+      wait: true
+    });
+    assert.equal(spReplacement.isError, false);
+    const repPayload = JSON.parse(spReplacement.data.content);
+    assert.match(repPayload.promptPreview, /Failover Frontier Delta|【角色身份契约/, "Replacement spawn must succeed cleanly with Failover Frontier Delta");
+
+    const statusWithCp = await client.callTool("colony_status", { conversationId: "conv-w4-mcp", includeCheckpoint: true });
+    assert.equal(statusWithCp.isError, false);
+    assert.ok(Array.isArray(statusWithCp.data.liveActivity), "colony_status must include liveActivity array");
+    assert.equal(typeof statusWithCp.data.codexBackpressure, "boolean");
+    assert.ok(typeof statusWithCp.data.checkpoint === "string" && statusWithCp.data.checkpoint.length > 40, "colony_status(includeCheckpoint:true) must return deterministic checkpoint");
+    assert.ok(statusWithCp.data.checkpoint.length <= 4600, "Checkpoint must be strictly byte/char bounded");
+    assert.match(statusWithCp.data.checkpoint, /Wave 4 Context E2E/);
+
+    // Persist live activity + backpressure on mcpDbPath and verify Sidecar /api/state & HUD /api/hud/state surface them
+    const s2 = new ColonyStore(mcpDbPath);
+    try {
+      s2.updateAntState(colId, "dedup-sol", { state: "working", lastActivityAt: Date.now(), lastActivitySummary: "running: node --test" });
+      s2.setSetting("codex_backpressure_until", String(Date.now() + 60_000));
+    } finally {
+      s2.close();
+    }
+
+    process.env.ANT_COLONY_DB_PATH = mcpDbPath;
+    process.env.ANT_COLONY_SKIP_LIVE_QUOTA = "1";
+    process.env.CODEX_HOME = emptyCodexHome;
+    resetQuotaMemoryCache();
+    closeRuntimeStore();
+
+    const scState = getStatePayload({ conversationId: "conv-w4-mcp" }, { mode: "sidecar" });
+    assert.equal(scState.codexBackpressure, true, "Sidecar /api/state must surface codexBackpressure");
+    assert.equal(scState.ants.find((a) => a.name === "dedup-sol")?.last_activity_summary, "running: node --test");
+
+    const hudState = getHudStatePayload({ followMode: "locked", colonyId: colId }, { mode: "sidecar" });
+    assert.equal(hudState.codexBackpressure, true, "HUD /api/hud/state must surface codexBackpressure");
+    assert.equal(hudState.ants.find((a) => a.name === "dedup-sol")?.last_activity_summary, "running: node --test");
+    closeRuntimeStore();
+
+    assert.equal(Buffer.byteLength(client.stderrText, "utf8"), 0, `Wave 4 MCP emitted stderr: ${client.stderrText}`);
+  } finally {
+    await client.close();
+  }
+
+  // 13c. Wave 4 UI & Native WPF Contracts (index.html, hud.html, hud-host.ps1, SKILL.md)
+  const indexHtml = fs.readFileSync(SIDECAR_HTML_PATH, "utf8");
+  assert.match(indexHtml, /\.live-activity-pill\b/, "index.html must style .live-activity-pill");
+  assert.match(indexHtml, /renderLiveActivityPillHtml/, "index.html must render live activity pills");
+  assert.match(indexHtml, /背压限流中/, "index.html Codex quota tile must surface 背压限流中 badge");
+
+  const hudHtml = fs.readFileSync(HUD_HTML_PATH, "utf8");
+  assert.match(hudHtml, /id="footCdxBp"/, "hud.html footer must include #footCdxBp backpressure tag");
+  assert.match(hudHtml, /last_activity_summary/, "hud.html must display ant.last_activity_summary");
+
+  const psText = fs.readFileSync(HUD_HOST_PS1_PATH, "utf8");
+  assert.match(psText, /function\s+Format-AntActivityDisplay\b/, "hud-host.ps1 must define Format-AntActivityDisplay");
+  assert.match(psText, /codexBackpressure/, "hud-host.ps1 must handle codexBackpressure footer indicator");
+
+  const skillText = fs.readFileSync(path.join(PLUGIN_ROOT, "skills", "ant-colony", "SKILL.md"), "utf8");
+  assert.match(skillText, /includeCheckpoint/, "SKILL.md must document colony_status(includeCheckpoint: true)");
+  assert.match(skillText, /killRecommendation/, "SKILL.md must document killRecommendation anti-blind-kill rule");
 });
