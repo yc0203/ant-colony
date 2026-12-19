@@ -267,6 +267,216 @@
       --hud-shadow-btn: 0 2px 8px rgba(0, 4, 14, 0.40), inset 0 1px 0 rgba(34, 211, 238, 0.14);
     }
 
+
+    :root:is([data-skin="tokusatsu"], [data-skin="meadow"], [data-skin="avengers"]) {
+      --hud-glass: linear-gradient(180deg, var(--hud-panel-rim), var(--hud-base));
+      --hud-glass-card: var(--hud-glass);
+      --hud-btn-bg: var(--hud-inner-card);
+      --hud-lime-solid: var(--hud-lime);
+      --hud-lime-glow: color-mix(in srgb, var(--hud-energy) 36%, transparent);
+      --hud-prog-track: var(--hud-surface-hover);
+      --hud-prog-fill: linear-gradient(90deg, var(--hud-detail), var(--hud-energy));
+      --hud-tick: var(--hud-line);
+      --hud-panel-shadow: color-mix(in srgb, var(--hud-shadow-color) 28%, transparent);
+      --hud-shadow-pill: var(--hud-rim), 0 8px 20px var(--hud-panel-shadow);
+      --hud-shadow-card: var(--hud-rim), 0 14px 32px var(--hud-panel-shadow);
+      --hud-shadow-inner: var(--hud-rim), 0 2px 8px var(--hud-panel-shadow);
+      --hud-shadow-btn: var(--hud-rim), 0 2px 5px var(--hud-panel-shadow);
+    }
+
+    /* 光之巨人 */
+    :root[data-skin="tokusatsu"] {
+      --hud-base: #F4F7FC;
+      --hud-panel-rim: #FFFFFF;
+      --hud-page-bg: radial-gradient(ellipse at 18% 0%, #FADCE0, transparent 56%), linear-gradient(135deg, #DFE8F2, var(--hud-base) 50%, #CFE7F5);
+      --hud-inner-card: #FFFFFF;
+      --hud-surface: #E5EDF6;
+      --hud-surface-hover: #DCE7F4;
+      --hud-line: #94A3B8;
+      --hud-line-strong: #64748B;
+      --hud-fg: #17243A;
+      --hud-fg-2: #324863;
+      --hud-fg-muted: #455B73;
+      --hud-fg-faint: #4E6178;
+      --hud-lime: #B91C1C;
+      --hud-lime-ink: #FFFFFF;
+      --hud-detail: #DC2626;
+      --hud-energy: #0284C7;
+      --hud-shadow-color: #233F60;
+      --eng-native: #6D28A7;
+      --eng-codex: #146449;
+      --eng-dsh: #075985;
+      --eng-warn: #854D0E;
+      --eng-queen: var(--eng-warn);
+      --eng-err: #A61B1B;
+      --hud-error-bg: #FCE8EA;
+      --hud-warn-edge: #D97706;
+      --hud-border-width: 1.5px;
+      --hud-inner-border-width: 1px;
+      --hud-pill-radius: 9px;
+      --hud-card-radius: 12px;
+      --hud-inner-radius: 8px;
+      --hud-control-radius: 6px;
+      --hud-ribbon-radius: 8px;
+    }
+    :root[data-skin="tokusatsu"][data-theme="dark"] {
+      --hud-base: #0B1224;
+      --hud-panel-rim: #16223C;
+      --hud-page-bg: radial-gradient(ellipse at 15% 0%, #382139, transparent 52%), radial-gradient(ellipse at 100% 25%, #13395C, transparent 58%), var(--hud-base);
+      --hud-inner-card: #121E35;
+      --hud-surface: #1B2D4A;
+      --hud-surface-hover: #253A58;
+      --hud-line: #556B89;
+      --hud-line-strong: #7A91AE;
+      --hud-fg: #F4F7FC;
+      --hud-fg-2: #CBDAEE;
+      --hud-fg-muted: #A7BDD9;
+      --hud-fg-faint: #A0B6D2;
+      --hud-lime: #38BDF8;
+      --hud-lime-ink: #0B1224;
+      --hud-detail: #EF4444;
+      --hud-energy: #38BDF8;
+      --hud-shadow-color: #030817;
+      --eng-native: #CAA8FF;
+      --eng-codex: #6EE7B7;
+      --eng-dsh: #7DD3FC;
+      --eng-warn: #FCD34D;
+      --eng-queen: var(--eng-warn);
+      --eng-err: #FF9191;
+      --hud-error-bg: #351D2C;
+      --hud-warn-edge: #FCD34D;
+    }
+
+    /* 青青草原 */
+    :root[data-skin="meadow"] {
+      --hud-base: #FFFDF2;
+      --hud-panel-rim: #FFFDF2;
+      --hud-page-bg: radial-gradient(ellipse at 85% 0%, #EAB30840, transparent 52%), radial-gradient(circle at 1px 1px, #4A321F18 1px, transparent 0) 0 0 / 14px 14px, var(--hud-base);
+      --hud-inner-card: #FFFFFA;
+      --hud-surface: #F4ECD6;
+      --hud-surface-hover: #EDE1C5;
+      --hud-line: #4A321F;
+      --hud-line-strong: #4A321F;
+      --hud-fg: #362515;
+      --hud-fg-2: #4A321F;
+      --hud-fg-muted: #62472F;
+      --hud-fg-faint: #684E37;
+      --hud-lime: #166534;
+      --hud-lime-ink: #FFFFFF;
+      --hud-detail: #16A34A;
+      --hud-energy: #0EA5E9;
+      --hud-shadow-color: #4A321F;
+      --eng-native: #6D358A;
+      --eng-codex: #166534;
+      --eng-dsh: #0C5682;
+      --eng-warn: #814A0C;
+      --eng-queen: var(--eng-warn);
+      --eng-err: #A62B20;
+      --hud-error-bg: #FDE9E1;
+      --hud-warn-edge: #EAB308;
+      --hud-border-width: 2px;
+      --hud-inner-border-width: 2px;
+      --hud-pill-radius: 18px;
+      --hud-card-radius: 25px;
+      --hud-inner-radius: 17px;
+      --hud-control-radius: 12px;
+      --hud-ribbon-radius: 16px;
+      --hud-shadow-pill: 0 3px 0 var(--hud-shadow-color);
+      --hud-shadow-card: 0 4px 0 var(--hud-shadow-color);
+      --hud-shadow-inner: 0 2px 0 var(--hud-shadow-color);
+      --hud-shadow-btn: 0 2px 0 var(--hud-shadow-color);
+    }
+    :root[data-skin="meadow"][data-theme="dark"] {
+      --hud-base: #16221C;
+      --hud-panel-rim: #16221C;
+      --hud-page-bg: radial-gradient(ellipse at 82% 0%, #D9770640, transparent 55%), radial-gradient(circle at 1px 1px, #FBBF2436 1px, transparent 0) 0 0 / 17px 17px, var(--hud-base);
+      --hud-inner-card: #1D3025;
+      --hud-surface: #26392D;
+      --hud-surface-hover: #304537;
+      --hud-line: #A96827;
+      --hud-line-strong: #D97706;
+      --hud-fg: #FFF8E2;
+      --hud-fg-2: #F1DEB9;
+      --hud-fg-muted: #D3C3A3;
+      --hud-fg-faint: #C9B996;
+      --hud-lime: #4ADE80;
+      --hud-lime-ink: #16221C;
+      --hud-detail: #4ADE80;
+      --hud-energy: #FBBF24;
+      --hud-shadow-color: #0A110D;
+      --eng-native: #E0B9F7;
+      --eng-codex: #86EFAC;
+      --eng-dsh: #8DDAFB;
+      --eng-warn: #FBBF24;
+      --eng-queen: var(--eng-warn);
+      --eng-err: #FFAAA2;
+      --hud-error-bg: #382922;
+      --hud-warn-edge: #FBBF24;
+    }
+
+    /* 复仇者战术 */
+    :root[data-skin="avengers"] {
+      --hud-base: #F1F6FD;
+      --hud-panel-rim: #FBFDFF;
+      --hud-page-bg: linear-gradient(90deg, #0284C71A 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(#0284C71A 1px, transparent 1px) 0 0 / 24px 24px, var(--hud-base);
+      --hud-inner-card: #FBFDFF;
+      --hud-surface: #E4EDF8;
+      --hud-surface-hover: #DCE8F5;
+      --hud-line: #B48422;
+      --hud-line-strong: #B48422;
+      --hud-fg: #0D192B;
+      --hud-fg-2: #293E57;
+      --hud-fg-muted: #455A73;
+      --hud-fg-faint: #4E6178;
+      --hud-lime: #075985;
+      --hud-lime-ink: #FFFFFF;
+      --hud-detail: #B48422;
+      --hud-energy: #0284C7;
+      --hud-shadow-color: #253D5E;
+      --eng-native: #63418C;
+      --eng-codex: #146449;
+      --eng-dsh: #075985;
+      --eng-warn: #79510D;
+      --eng-queen: var(--eng-warn);
+      --eng-err: #A51D3E;
+      --hud-error-bg: #FBE7EE;
+      --hud-warn-edge: #B48422;
+      --hud-border-width: 1px;
+      --hud-inner-border-width: 1px;
+      --hud-pill-radius: 4px;
+      --hud-card-radius: 6px;
+      --hud-inner-radius: 5px;
+      --hud-control-radius: 4px;
+      --hud-ribbon-radius: 4px;
+    }
+    :root[data-skin="avengers"][data-theme="dark"] {
+      --hud-base: #0A1120;
+      --hud-panel-rim: #12223B;
+      --hud-page-bg: linear-gradient(90deg, #38BDF828 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(#38BDF828 1px, transparent 1px) 0 0 / 24px 24px, radial-gradient(ellipse at 80% 15%, #163252, transparent 65%), var(--hud-base);
+      --hud-inner-card: #101C30;
+      --hud-surface: #17283F;
+      --hud-surface-hover: #203550;
+      --hud-line: #A98941;
+      --hud-line-strong: #E5B84B;
+      --hud-fg: #EEF6FF;
+      --hud-fg-2: #C8DBEF;
+      --hud-fg-muted: #A7BDD7;
+      --hud-fg-faint: #9EBCD5;
+      --hud-lime: #38BDF8;
+      --hud-lime-ink: #0A1120;
+      --hud-detail: #F43F5E;
+      --hud-energy: #38BDF8;
+      --hud-shadow-color: #030713;
+      --eng-native: #C6AEFF;
+      --eng-codex: #6EE7B7;
+      --eng-dsh: #7DD3FC;
+      --eng-warn: #E5B84B;
+      --eng-queen: var(--eng-warn);
+      --eng-err: #FF8EAA;
+      --hud-error-bg: #331C33;
+      --hud-warn-edge: #E5B84B;
+    }
+
     *, *::before, *::after { box-sizing: border-box; }
 
     html, body {
@@ -1177,6 +1387,81 @@
       color: #fbbf24;
     }
 
+
+    /* Panel geometry and component tones for the three additional skins. */
+    :root:is([data-skin="tokusatsu"], [data-skin="meadow"], [data-skin="avengers"]) .hud-pill {
+      border-width: var(--hud-border-width);
+      border-radius: var(--hud-pill-radius);
+    }
+    :root:is([data-skin="tokusatsu"], [data-skin="meadow"], [data-skin="avengers"]) .hud-card {
+      border-width: var(--hud-border-width);
+      border-radius: var(--hud-card-radius);
+    }
+    :root:is([data-skin="tokusatsu"], [data-skin="meadow"], [data-skin="avengers"]) :is(.hud-goal-box, .hud-colony-picker) {
+      border-width: var(--hud-inner-border-width);
+      border-radius: var(--hud-inner-radius);
+    }
+    :root:is([data-skin="tokusatsu"], [data-skin="meadow"], [data-skin="avengers"]) :is(.hud-icon-btn, .hud-toggle-pill, .hud-colony-opt, .hud-model-pill, .hud-state-badge) {
+      border-radius: var(--hud-control-radius);
+    }
+    :root:is([data-skin="tokusatsu"], [data-skin="meadow"], [data-skin="avengers"])[data-theme] .hud-ant-row {
+      border-radius: var(--hud-control-radius);
+      background: var(--hud-surface);
+      border-color: transparent;
+      opacity: 1;
+    }
+    :root:is([data-skin="tokusatsu"], [data-skin="meadow"], [data-skin="avengers"])[data-theme] .hud-ant-row:hover {
+      background: var(--hud-surface-hover);
+      border-color: var(--hud-line);
+    }
+    :root:is([data-skin="tokusatsu"], [data-skin="meadow"], [data-skin="avengers"])[data-theme] .hud-ant-row.st-error {
+      background: var(--hud-error-bg);
+      border-color: var(--eng-err);
+    }
+    :root:is([data-skin="tokusatsu"], [data-skin="meadow"], [data-skin="avengers"])[data-theme] .hud-ant-row .hud-model-pill {
+      background: var(--model-color, var(--eng-native));
+      border-color: transparent;
+      color: var(--hud-lime-ink);
+    }
+    :root:is([data-skin="tokusatsu"], [data-skin="meadow"], [data-skin="avengers"]) .hud-ant-row.eng-codex { --model-color: var(--eng-codex); }
+    :root:is([data-skin="tokusatsu"], [data-skin="meadow"], [data-skin="avengers"]) .hud-ant-row.eng-dsh { --model-color: var(--eng-dsh); }
+    :root:is([data-skin="tokusatsu"], [data-skin="meadow"], [data-skin="avengers"]) .hud-ant-row.eng-queen { --model-color: var(--eng-queen); }
+    :root:is([data-skin="tokusatsu"], [data-skin="meadow"], [data-skin="avengers"]) .hud-ant-row.st-error { --model-color: var(--eng-err); }
+    :root:is([data-skin="tokusatsu"], [data-skin="meadow"], [data-skin="avengers"]) .hud-ant-row.st-done { --model-color: var(--hud-fg-muted); }
+    :root:is([data-skin="tokusatsu"], [data-skin="meadow"], [data-skin="avengers"])[data-theme] .hud-ant-task { color: var(--hud-fg-2); }
+    :root:is([data-skin="tokusatsu"], [data-skin="meadow"], [data-skin="avengers"])[data-theme] .hud-danmaku:is(.kind-dispatch, .kind-done, .kind-milestone, .kind-error, .kind-warn) {
+      border-width: var(--hud-border-width);
+      border-radius: var(--hud-ribbon-radius);
+      background: var(--hud-inner-card);
+      border-color: var(--danmaku-edge, var(--hud-line-strong));
+      color: var(--hud-fg);
+      box-shadow: var(--hud-shadow-btn);
+    }
+    :root:is([data-skin="tokusatsu"], [data-skin="meadow"], [data-skin="avengers"]) .hud-danmaku.kind-dispatch { --danmaku-edge: var(--eng-native); }
+    :root:is([data-skin="tokusatsu"], [data-skin="meadow"], [data-skin="avengers"]) .hud-danmaku.kind-dispatch.eng-codex,
+    :root:is([data-skin="tokusatsu"], [data-skin="meadow"], [data-skin="avengers"]) .hud-danmaku:is(.kind-done, .kind-milestone) { --danmaku-edge: var(--eng-codex); }
+    :root:is([data-skin="tokusatsu"], [data-skin="meadow"], [data-skin="avengers"]) .hud-danmaku.kind-dispatch.eng-dsh { --danmaku-edge: var(--eng-dsh); }
+    :root:is([data-skin="tokusatsu"], [data-skin="meadow"], [data-skin="avengers"]) .hud-danmaku.kind-error { --danmaku-edge: var(--eng-err); }
+    :root:is([data-skin="tokusatsu"], [data-skin="meadow"], [data-skin="avengers"]) .hud-danmaku.kind-warn { --danmaku-edge: var(--hud-warn-edge); }
+    :root:is([data-skin="tokusatsu"], [data-skin="meadow"], [data-skin="avengers"])[data-theme] .hud-state-badge {
+      background: var(--hud-surface);
+      border-color: var(--hud-line);
+      color: var(--hud-fg-muted);
+    }
+    :root:is([data-skin="tokusatsu"], [data-skin="meadow"], [data-skin="avengers"])[data-theme] .hud-state-badge:is(.st-running, .st-done) {
+      border-color: var(--eng-codex);
+      color: var(--eng-codex);
+    }
+    :root:is([data-skin="tokusatsu"], [data-skin="meadow"], [data-skin="avengers"])[data-theme] .hud-state-badge.st-warn {
+      border-color: var(--hud-warn-edge);
+      color: var(--eng-warn);
+    }
+    :root:is([data-skin="tokusatsu"], [data-skin="meadow"], [data-skin="avengers"])[data-theme] .hud-state-badge.st-error {
+      background: var(--hud-error-bg);
+      border-color: var(--eng-err);
+      color: var(--eng-err);
+    }
+
     /* Custom slim scrollbars */
     ::-webkit-scrollbar { width: 5px; height: 5px; }
     ::-webkit-scrollbar-thumb {
@@ -1236,7 +1521,7 @@
                   <path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor" stroke="none"/>
                 </svg>
               </button>
-              <button id="skinBtn" type="button" class="hud-icon-btn" title="切换皮肤：毛玻璃 / 手账 / 荧光" aria-label="切换皮肤">
+              <button id="skinBtn" type="button" class="hud-icon-btn" title="切换皮肤" aria-label="切换皮肤">
                 <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M8 2.2a5.8 5.8 0 1 0 0 11.6c1.05 0 1.6-.6 1.6-1.35 0-.42-.16-.8-.42-1.08-.24-.27-.14-.72.24-.72h1.26A3.12 3.12 0 0 0 13.8 7.5C13.8 4.45 11.2 2.2 8 2.2Z"/>
                   <circle cx="5.4" cy="7.2" r="0.8" fill="currentColor" stroke="none"/>
@@ -1314,8 +1599,15 @@
 
       const PREFS_KEY = "ant-colony-hud-prefs-v1";
       const SKIN_KEY = "ant-colony-skin";
-      const VALID_SKINS = ["frosted", "tactile", "cyber"];
-      const SKIN_LABELS = { frosted: "毛玻璃", tactile: "手账硬边", cyber: "生物荧光" };
+      const VALID_SKINS = ["frosted", "tactile", "cyber", "tokusatsu", "meadow", "avengers"];
+      const SKIN_LABELS = {
+        frosted: "毛玻璃",
+        tactile: "手账硬边",
+        cyber: "生物荧光",
+        tokusatsu: "光之巨人",
+        meadow: "青青草原",
+        avengers: "复仇者战术"
+      };
       const POLL_MS = 1200;
       const SSE_HEARTBEAT_POLL_MS = 10000;
       const ENTER_DELAY_MS = 140;
@@ -1869,7 +2161,10 @@
         prefs.skin = skin;
         document.documentElement.setAttribute("data-skin", skin);
         if (el.skinBtn) {
-          el.skinBtn.title = `当前皮肤：${SKIN_LABELS[skin] || skin} · 点击切换（毛玻璃 / 手账 / 荧光）`;
+          const nextSkin = VALID_SKINS[(VALID_SKINS.indexOf(skin) + 1) % VALID_SKINS.length];
+          const label = `当前皮肤：${SKIN_LABELS[skin]} · 切换到${SKIN_LABELS[nextSkin]}`;
+          el.skinBtn.title = label;
+          el.skinBtn.setAttribute("aria-label", label);
         }
       }
 

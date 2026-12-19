@@ -36,13 +36,14 @@ import {
   detectCliStatus,
   detectInstalledCliSummary,
   resolveCodexBin,
-  resolveDshBin
+  resolveDshBin,
+  runCodexArchiveCmd
 } from "./runners.mjs";
 import { getQuotasWithAdvice } from "./quota.mjs";
 
 const SERVER_INFO = {
   name: "ant-colony",
-  version: "1.3.7"
+  version: "1.3.8"
 };
 
 const OPEN_BOARD_LINK = "[Open Ant Colony Board](sidecar://ant-colony/colony-board/)";
@@ -207,6 +208,70 @@ function ensureColonyActive(col) {
 
 function resolveColonyRoleConfig(col) {
   return store.getColonyRoleConfig(col.id);
+}
+
+function mapRoleToStageId(role, engine = "") {
+  const r = String(role || "").trim().toLowerCase();
+  const e = String(engine || "").trim().toLowerCase();
+  switch (r) {
+    case "prompt-refiner":
+      return "prompt-refiner";
+    case "architect":
+      return "architect";
+    case "coder-neon":
+    case "coder-native":
+      return "coder-native";
+    case "coder-sol":
+    case "coder-codex":
+      return "coder-codex";
+    case "light-task":
+      return "light-task";
+    case "deep-solver":
+      return e === "codex" ? "verifier-codex" : "verifier-native";
+    case "verifier":
+    case "reviewer":
+    case "qa":
+      return e === "codex" ? "verifier-codex" : "verifier-native";
+    case "verifier-native":
+      return "verifier-native";
+    case "verifier-codex":
+      return "verifier-codex";
+    case "vision-ui":
+      return "vision-ui";
+    case "image-gen":
+      return "image-gen";
+    default:
+      return "";
+  }
+}
+
+function isCodexAutoArchiveEnabled() {
+  try {
+    return store.getSetting("codex_auto_archive", "true") !== "false";
+  } catch {
+    return true;
+  }
+}
+
+function scheduleCodexArchiveInBackground(colonyId, ants = []) {
+  if (!colonyId || !isCodexAutoArchiveEnabled() || !Array.isArray(ants)) return;
+  for (const ant of ants) {
+    if (!ant || ant.engine !== "codex" || !ant.session_id || Number(ant.codex_archived || 0) === 1) {
+      continue;
+    }
+    const targetName = ant.name;
+    const targetSession = String(ant.session_id).trim();
+    if (!targetSession) continue;
+    void runCodexArchiveCmd(targetSession, "archive", { unref: true })
+      .then((res) => {
+        if (res?.ok) {
+          try {
+            store.updateAntState(colonyId, targetName, { codexArchived: 1 });
+          } catch {}
+        }
+      })
+      .catch(() => {});
+  }
 }
 
 function inferDefaultGroupKey(channel = "", role = "") {
@@ -492,6 +557,10 @@ const TOOLS = [
           description: "Optional architect model override (e.g. 'gemini-4-carbon-high', 'claude-opus-5.5', 'gpt-6.2-sol'). Omit to auto-select by live quota."
         },
         effort: { type: "string", description: "Reasoning effort (default 'high')." },
+        forceModel: {
+          type: "boolean",
+          description: "When true, bypass roleConfig.roles.architect and low-quota fallback to force the caller's engine/model."
+        },
         taskTitle: { type: "string", description: "Concise 1-line task title for progress tracking (no role prompts)." },
         groupId: { type: "string", description: "Optional workflow task group ID (defaults to 'plan')." },
         groupTitle: { type: "string", description: "Optional workflow task group title." },
@@ -544,6 +613,18 @@ const TOOLS = [
         },
         model: { type: "string", description: "Model slug/name (e.g. 'gpt-6.2-sol', 'gemini-4-neon-high', 'gemini-4-hydrogen-high', 'gpt-6.1-terra')." },
         effort: { type: "string", description: "Codex reasoning effort: low | medium | high | xhigh | max | ultra." },
+        forceModel: {
+          type: "boolean",
+          description: "When true, bypass roleConfig.roles[stageId] and low-quota fallback to force the caller's engine/model."
+        },
+        nativeConvId: {
+          type: "string",
+          description: "Optional native Antigravity subagent conversation ID persisted on the ant for warm reuse."
+        },
+        ephemeral: {
+          type: "boolean",
+          description: "When true on Codex cold spawn, pass --ephemeral and skip persisting session_id (default false)."
+        },
         sandbox: { type: "string", enum: ["read-only", "workspace-write"], description: "Sandbox mode (default 'read-only')." },
         worktree: { type: "boolean", description: "Use isolated Git worktree for parallel Codex coding." },
         cwd: { type: "string", description: "Working directory for this ant." },
@@ -594,6 +675,10 @@ const TOOLS = [
           description: "Optional sandbox update on wakeup (e.g. promote a read-only auditor to 'workspace-write' while keeping its warm session)."
         },
         effort: { type: "string", description: "Optional reasoning effort update on wakeup (e.g. low | medium | high | xhigh)." },
+        nativeConvId: {
+          type: "string",
+          description: "Optional native Antigravity subagent conversation ID to persist on this ant."
+        },
         taskId: { type: "string", description: "Optional task ID to create/update for this follow-up." },
         taskTitle: { type: "string", description: "Optional concise 1-line subtask title for this follow-up." },
         groupId: { type: "string", description: "Optional workflow task group ID for this follow-up." },
@@ -652,6 +737,10 @@ const TOOLS = [
         sessionId: {
           type: "string",
           description: "Optional session/conversation ID to persist on the ant."
+        },
+        nativeConvId: {
+          type: "string",
+          description: "Optional native Antigravity subagent conversation ID to persist on the ant."
         }
       },
       required: ["sender", "content"]
@@ -901,6 +990,7 @@ async function handleToolCall(name, args = {}) {
         colony: formatColonyForMcp(col),
         reusedColony,
         configConfirmed: roleState.confirmed,
+        configUpdatedAt: Number(roleState.config?.updatedAt || 0),
         roleConfig: roleState.config,
         ...(roleState.confirmed
           ? {}
@@ -991,6 +1081,7 @@ async function handleToolCall(name, args = {}) {
         colonyId: updatedColony?.id || null,
         conversationId: updatedColony?.conversation_id || normalizeConversationId(args.conversationId),
         configConfirmed: confirmed,
+        configUpdatedAt: Number(nextCfg.updatedAt || 0),
         roleConfig: nextCfg,
         quotas: compactQuotasForMcp(quotas),
         quotaRoutingAdvice: compactAdviceForMcp(quotaRoutingAdvice),
@@ -1194,20 +1285,50 @@ async function handleToolCall(name, args = {}) {
         model: "gemini-4-carbon-high",
         effort: "high"
       };
-      let engine = autoSelectedArchitect ? recArch.engine || "native" : args.engine || "native";
+      const configuredArch = roleConfig?.roles?.architect || null;
+      let appliedConfigOverride = null;
+      let engine;
+      let model;
+      let effort;
+
+      if (args.forceModel === true) {
+        engine = args.engine || "native";
+        model = args.model || (engine === "codex" ? "gpt-6.2-sol" : "gemini-4-carbon-high");
+        effort = args.effort || "high";
+      } else if (autoSelectedArchitect) {
+        engine = recArch.engine || "native";
+        model = recArch.model || (engine === "codex" ? "gpt-6.2-sol" : "gemini-4-carbon-high");
+        effort = args.effort || recArch.effort || "high";
+      } else if (
+        configuredArch &&
+        (configuredArch.engine === "native" || configuredArch.engine === "codex") &&
+        configuredArch.model
+      ) {
+        engine = configuredArch.engine;
+        model = configuredArch.model;
+        effort = args.effort || configuredArch.effort || "high";
+        const reqEng = args.engine || engine;
+        const reqMod = args.model || model;
+        if (reqEng !== engine || reqMod !== model) {
+          appliedConfigOverride = {
+            from: `${reqEng}:${reqMod}`,
+            to: `${engine}:${model}`,
+            stageId: "architect"
+          };
+        }
+      } else {
+        engine = args.engine || "native";
+        model = args.model || (engine === "codex" ? "gpt-6.2-sol" : "gemini-4-carbon-high");
+        effort = args.effort || "high";
+      }
+
       if (engine !== "native" && engine !== "codex") {
         throw new Error(`Unsupported architect engine '${engine}'. Use 'native' or 'codex'.`);
       }
 
-      let model = autoSelectedArchitect
-        ? recArch.model || (engine === "codex" ? "gpt-6.2-sol" : "gemini-4-carbon-high")
-        : args.model || (engine === "codex" ? "gpt-6.2-sol" : "gemini-4-carbon-high");
-      let effort =
-        engine === "codex"
-          ? assertValidEffort(args.effort || (autoSelectedArchitect ? recArch.effort : "") || "high")
-          : String(args.effort || (autoSelectedArchitect ? recArch.effort : "") || "high");
-      let substitutedArchitectFrom = recArch?.replaced ? recArch.replacedFrom : "";
-      let quotaReplaceReason = recArch?.replaced ? recArch.reason : "";
+      effort = engine === "codex" ? assertValidEffort(effort || "high") : String(effort || "high");
+      let substitutedArchitectFrom = autoSelectedArchitect && recArch?.replaced ? recArch.replacedFrom : "";
+      let quotaReplaceReason = autoSelectedArchitect && recArch?.replaced ? recArch.reason : "";
 
       if (!autoSelectedArchitect && args.forceModel !== true) {
         const fb = resolveModelWithQuotaFallback({
@@ -1303,7 +1424,9 @@ async function handleToolCall(name, args = {}) {
           model,
           effort,
           autoSelectedArchitect,
-          architectReason: quotaReplaceReason || (autoSelectedArchitect ? recArch.reason || "" : "explicitly specified by caller"),
+          configUpdatedAt: Number(roleConfig.updatedAt || 0),
+          ...(appliedConfigOverride ? { appliedConfigOverride } : {}),
+          architectReason: quotaReplaceReason || (autoSelectedArchitect ? recArch.reason || "" : appliedConfigOverride ? "applied colony roleConfig" : "explicitly specified by caller"),
           ...(substitutedArchitectFrom ? { substitutedFrom: substitutedArchitectFrom, replaceReason: quotaReplaceReason } : {}),
           briefSeq: briefPost.seq,
           task,
@@ -1367,6 +1490,8 @@ async function handleToolCall(name, args = {}) {
           engine: "codex",
           model,
           effort,
+          configUpdatedAt: Number(roleConfig.updatedAt || 0),
+          ...(appliedConfigOverride ? { appliedConfigOverride } : {}),
           seq: res.seq,
           sessionId: res.sessionId,
           durationMs: res.durationMs,
@@ -1385,6 +1510,8 @@ async function handleToolCall(name, args = {}) {
         engine: "codex",
         model,
         effort,
+        configUpdatedAt: Number(roleConfig.updatedAt || 0),
+        ...(appliedConfigOverride ? { appliedConfigOverride } : {}),
         task,
         progress: store.getProgress(col.id),
         status: "dispatched",
@@ -1432,14 +1559,36 @@ async function handleToolCall(name, args = {}) {
 
       let effectiveEngine = args.engine;
       let effectiveModel = args.engine === "dsh" ? "deepseek-flash" : args.model;
+      let appliedConfigOverride = null;
+      const stageId = mapRoleToStageId(args.role, args.engine);
+      const configuredSlot = stageId ? roleConfig?.roles?.[stageId] : null;
+      if (
+        args.forceModel !== true &&
+        args.engine !== "dsh" &&
+        configuredSlot &&
+        configuredSlot.model &&
+        configuredSlot.engine &&
+        configuredSlot.engine !== "dsh"
+      ) {
+        if (configuredSlot.engine !== effectiveEngine || configuredSlot.model !== effectiveModel) {
+          appliedConfigOverride = {
+            from: `${effectiveEngine}:${effectiveModel}`,
+            to: `${configuredSlot.engine}:${configuredSlot.model}`,
+            stageId
+          };
+        }
+        effectiveEngine = configuredSlot.engine;
+        effectiveModel = configuredSlot.model;
+      }
+
       let substitutedFrom = "";
-      if (args.engine === "codex" || args.engine === "dsh") {
-        const cliStatus = detectCliStatus(args.engine);
+      if (effectiveEngine === "codex" || effectiveEngine === "dsh") {
+        const cliStatus = detectCliStatus(effectiveEngine);
         if (cliStatus.installed && !cliStatus.usable) {
-          throw new Error(cliStatus.error || `检测到已安装 ${args.engine.toUpperCase()} CLI，但当前无法正常运行。`);
+          throw new Error(cliStatus.error || `检测到已安装 ${effectiveEngine.toUpperCase()} CLI，但当前无法正常运行。`);
         }
         if (!cliStatus.installed) {
-          substitutedFrom = args.engine;
+          substitutedFrom = effectiveEngine;
           effectiveEngine = "native";
           effectiveModel =
             args.role === "deep-solver" || args.role === "verifier" || args.role === "architect" || args.role === "prompt-refiner"
@@ -1448,7 +1597,7 @@ async function handleToolCall(name, args = {}) {
         }
       }
 
-      const sandbox = args.engine === "dsh" && !substitutedFrom ? "read-only" : validatedSandbox;
+      const sandbox = effectiveEngine === "dsh" && !substitutedFrom ? "read-only" : validatedSandbox;
       let quotaReplaceReason = "";
       if (effectiveEngine !== "dsh" && roleConfig.lowQuotaFallback !== false && args.forceModel !== true) {
         const { quotas: spawnQuotas } = await getQuotasWithAdvice(store, {
@@ -1457,10 +1606,11 @@ async function handleToolCall(name, args = {}) {
           roleConfig
         });
         const fb = resolveModelWithQuotaFallback({
+          stageId,
           role: args.role,
           engine: effectiveEngine,
           model: effectiveModel,
-          effort: args.effort || "high",
+          effort: args.effort || configuredSlot?.effort || "high",
           mode: roleConfig.mode,
           quotas: spawnQuotas,
           lowQuotaFallback: roleConfig.lowQuotaFallback
@@ -1473,7 +1623,9 @@ async function handleToolCall(name, args = {}) {
         }
       }
       const model = effectiveModel;
-      const effort = effectiveEngine === "codex" ? assertValidEffort(args.effort || "high") : String(args.effort || "high");
+      const baseEffort = args.effort || (args.forceModel !== true && configuredSlot?.effort ? configuredSlot.effort : "") || "high";
+      const effort = effectiveEngine === "codex" ? assertValidEffort(baseEffort) : String(baseEffort);
+      const cleanNativeConvId = typeof args.nativeConvId === "string" ? args.nativeConvId.trim() : "";
       const taskId = String(args.taskId || `task-${antName}`).trim();
       const taskTitle = deriveTaskTitle(args.taskTitle, args.brief, antName);
       const taskGroup = resolveTaskGroup({
@@ -1500,7 +1652,8 @@ async function handleToolCall(name, args = {}) {
           engine: a.engine,
           model: a.model,
           state: a.state,
-          hasSession: Boolean(a.session_id)
+          hasSession: Boolean(a.session_id),
+          nativeConvId: a.native_conv_id || ""
         }));
       const reuseMeta =
         reuseCandidates.length > 0
@@ -1525,7 +1678,8 @@ async function handleToolCall(name, args = {}) {
         cwd,
         worktree: Boolean(args.worktree),
         channel,
-        state: effectiveEngine === "native" ? "working" : "idle"
+        state: effectiveEngine === "native" ? "working" : "idle",
+        nativeConvId: cleanNativeConvId
       });
 
       // Capture Failover Frontier Delta before recoverTaskError clears stale ant last_error
@@ -1593,6 +1747,8 @@ async function handleToolCall(name, args = {}) {
           task,
           progress: store.getProgress(col.id),
           briefSeq: briefPost.seq,
+          configUpdatedAt: Number(roleConfig.updatedAt || 0),
+          ...(appliedConfigOverride ? { appliedConfigOverride } : {}),
           ...(roleConstraint ? { roleConstraint } : {}),
           ...(failoverDelta ? { failoverDelta } : {}),
           ...(substitutedFrom ? { substitutedFrom } : {}),
@@ -1624,6 +1780,7 @@ async function handleToolCall(name, args = {}) {
         timeoutSec: args.timeoutSec || 300,
         explicitTimeout: args.timeoutSec !== undefined && args.timeoutSec !== null,
         resume: false,
+        ephemeral: Boolean(args.ephemeral),
         recipient: "coordinator",
         kind: "reply",
         refs: args.contextRefs || [],
@@ -1642,6 +1799,8 @@ async function handleToolCall(name, args = {}) {
           progress: store.getProgress(col.id),
           briefSeq: briefPost.seq,
           replySeq: res.seq,
+          configUpdatedAt: Number(roleConfig.updatedAt || 0),
+          ...(appliedConfigOverride ? { appliedConfigOverride } : {}),
           durationMs: res.durationMs,
           totalTokens: res.totalTokens || 0,
           content: bounded.text,
@@ -1660,6 +1819,8 @@ async function handleToolCall(name, args = {}) {
         task: store.getTask(col.id, taskId),
         progress: store.getProgress(col.id),
         briefSeq: briefPost.seq,
+        configUpdatedAt: Number(roleConfig.updatedAt || 0),
+        ...(appliedConfigOverride ? { appliedConfigOverride } : {}),
         status: "dispatched",
         ...reuseMeta,
         slots: runner.getSlotStats(col.id)
@@ -1668,6 +1829,8 @@ async function handleToolCall(name, args = {}) {
 
     case "colony_send": {
       let col = requireColony(args.colonyId, args.conversationId);
+      const { config: roleConfig } = resolveColonyRoleConfig(col);
+      const configUpdatedAt = Number(roleConfig?.updatedAt || 0);
       const ant = store.getAnt(col.id, args.to);
       if (!ant) throw new Error(`Ant '${args.to}' not found.`);
       if (ant.state === "killed") {
@@ -1677,7 +1840,16 @@ async function handleToolCall(name, args = {}) {
         throw new Error(`Ant '${ant.name}' is currently ${ant.state}; wait for it to finish before sending a follow-up.`);
       }
 
-      // v1.3: Optional sandbox & effort update on wakeup (preserving warm session_id)
+      let configDriftHint = "";
+      if (ant.engine !== "dsh") {
+        const driftStageId = mapRoleToStageId(ant.role, ant.engine);
+        const cfgRole = driftStageId ? roleConfig?.roles?.[driftStageId] : null;
+        if (cfgRole?.model && cfgRole.model !== ant.model) {
+          configDriftHint = `配置表 [${driftStageId}] 已更新为 ${cfgRole.engine}:${cfgRole.model}，当前休眠工蚁 @${ant.name} 仍使用 ${ant.engine}:${ant.model}；本次保持热缓存续跑，如需对齐新配置请调 colony_switch_model(name="${ant.name}", model="${cfgRole.model}")。`;
+        }
+      }
+
+      // v1.3: Optional sandbox, effort & nativeConvId update on wakeup (preserving warm session_id)
       const antPatch = {};
       if (args.sandbox !== undefined) {
         const validatedSandbox = assertValidSandbox(args.sandbox);
@@ -1689,6 +1861,9 @@ async function handleToolCall(name, args = {}) {
       if (args.effort !== undefined) {
         antPatch.effort =
           ant.engine === "codex" ? assertValidEffort(args.effort) : String(args.effort || "");
+      }
+      if (typeof args.nativeConvId === "string" && args.nativeConvId.trim()) {
+        antPatch.nativeConvId = args.nativeConvId.trim();
       }
 
       col = ensureColonyActive(col);
@@ -1784,11 +1959,18 @@ async function handleToolCall(name, args = {}) {
           colonyStatus: store.getColony(col.id)?.status || col.status,
           ant: store.getAnt(col.id, ant.name),
           seq: post.seq,
+          configUpdatedAt,
+          ...(configDriftHint ? { configDriftHint } : {}),
           promptCachePreserved: isWarmResume,
           ...(roleUpdate ? (isWarmResume ? { roleDelta: roleUpdate } : { roleConstraint: roleUpdate }) : {}),
           progress: store.getProgress(col.id),
           note: "Logged handoff for native ant and switched state back to working."
         };
+      }
+
+      if (ant.engine === "codex" && ant.session_id && Number(ant.codex_archived || 0) === 1) {
+        await runCodexArchiveCmd(ant.session_id, "unarchive");
+        antPatch.codexArchived = 0;
       }
 
       if (Object.keys(antPatch).length > 0) {
@@ -1834,6 +2016,8 @@ async function handleToolCall(name, args = {}) {
           ant: store.getAnt(col.id, ant.name),
           handoffSeq: post.seq,
           replySeq: res.seq,
+          configUpdatedAt,
+          ...(configDriftHint ? { configDriftHint } : {}),
           resumedSession: Boolean(ant.session_id),
           promptCachePreserved: isWarmResume,
           durationMs: res.durationMs,
@@ -1852,6 +2036,8 @@ async function handleToolCall(name, args = {}) {
         colonyStatus: store.getColony(col.id)?.status || col.status,
         ant: store.getAnt(col.id, ant.name),
         handoffSeq: post.seq,
+        configUpdatedAt,
+        ...(configDriftHint ? { configDriftHint } : {}),
         resumedSession: Boolean(ant.session_id),
         promptCachePreserved: isWarmResume,
         progress: store.getProgress(col.id),
@@ -1881,6 +2067,7 @@ async function handleToolCall(name, args = {}) {
           ? Math.max(0, Math.round(Number(args.totalTokens)))
           : 0;
       const cleanSessionId = typeof args.sessionId === "string" ? args.sessionId.trim() : "";
+      const cleanNativeConvId = typeof args.nativeConvId === "string" ? args.nativeConvId.trim() : "";
 
       const msg = store.postMessage({
         colonyId: col.id,
@@ -1897,7 +2084,7 @@ async function handleToolCall(name, args = {}) {
       });
       if (
         existingAnt &&
-        (args.markAntState || hasExplicitDuration || effectiveDurationMs > 0 || effectiveTotalTokens > 0 || cleanSessionId)
+        (args.markAntState || hasExplicitDuration || effectiveDurationMs > 0 || effectiveTotalTokens > 0 || cleanSessionId || cleanNativeConvId)
       ) {
         const antPatch = {};
         if (args.markAntState) {
@@ -1912,6 +2099,9 @@ async function handleToolCall(name, args = {}) {
         }
         if (cleanSessionId) {
           antPatch.sessionId = cleanSessionId;
+        }
+        if (cleanNativeConvId) {
+          antPatch.nativeConvId = cleanNativeConvId;
         }
         store.updateAntState(col.id, args.sender, antPatch);
         const explicitTaskId = typeof args.taskId === "string" ? args.taskId.trim() : "";
@@ -1966,6 +2156,7 @@ async function handleToolCall(name, args = {}) {
       }
       if (args.kind === "done" && args.sender === "coordinator") {
         store.updateColonyStatus(col.id, "done");
+        scheduleCodexArchiveInBackground(col.id, store.listAnts(col.id));
       }
       return {
         ok: true,
@@ -2062,6 +2253,7 @@ async function handleToolCall(name, args = {}) {
         serverVersion: SERVER_INFO.version,
         colony: formatColonyForMcp(col),
         configConfirmed: roleState.confirmed,
+        configUpdatedAt: Number(roleState.config?.updatedAt || 0),
         roleConfig: roleState.config,
         head: store.getLatestSeq(col.id),
         slots: runner.getSlotStats(col.id),
@@ -2173,9 +2365,12 @@ async function handleToolCall(name, args = {}) {
       const shouldResolve = args.resolveErrors === true || Boolean(replacedBy);
       const updated = store.updateAntState(col.id, args.name, {
         state: "killed",
+        ownerPid: 0,
+        workerPid: 0,
         ...(shouldResolve ? { lastError: "" } : {})
       });
       const terminated = runner.cancelAnt(col.id, args.name);
+      scheduleCodexArchiveInBackground(col.id, [ant]);
       if (shouldResolve) {
         store.recoverTaskError(col.id, {
           failedAnt: ant.name,

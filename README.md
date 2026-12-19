@@ -11,7 +11,7 @@
 Zero third-party dependencies · Official CLIs & RPC only · Built-in Sidecar dashboard
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
-[![Version v1.3.7](https://img.shields.io/badge/Version-v1.3.7-f59e0b.svg)](plugin.json)
+[![Version v1.3.8](https://img.shields.io/badge/Version-v1.3.8-f59e0b.svg)](plugin.json)
 [![Node.js 22.16+ or 24+](https://img.shields.io/badge/Node.js-22.16%2B_(22.x)_or_24%2B-38bdf8.svg)](plugin.json)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-3b82f6.svg)](server/mcp-server.mjs)
 [![Official CLIs Only](https://img.shields.io/badge/Channel-Official%20CLI%20Only-22c55e.svg)](SECURITY.md)
@@ -162,7 +162,7 @@ For custom paths, put the three supported keys below in `~/.gemini/antigravity/p
 
 ```text
 ant-colony/
-├── plugin.json                  # Plugin manifest (v1.3.7) & starter prompts
+├── plugin.json                  # Plugin manifest (v1.3.8) & starter prompts
 ├── mcp_config.json              # Zero-dependency stdio MCP config
 ├── SECURITY.md                  # Security & zero-credential policy
 ├── assets/                      # Logo, adaptive dark/light SVGs & demo video assets
@@ -179,7 +179,12 @@ ant-colony/
 ## Changelog
 
 <details>
-<summary><b>Release History — Latest v1.3.7 (click to expand)</b></summary>
+<summary><b>Release History — Latest v1.3.8 (click to expand)</b></summary>
+
+### v1.3.8
+- **2.5D Multi-Plane Parallax Engine, 3 New Crossover Skins & Theme Gallery**: Expands Ant Colony from 3 to **6 complete skins × Light/Dark (12 themes)** across the Main Board, Web HUD (`/hud`), and Windows native WPF HUD (`hud-host.ps1` with `palettes=12`). Adds **Tokusatsu (`光之巨人`)**, **Meadow (`青青草原`)**, and **Avengers Tactical (`复仇者战术`)** with distinct card silhouettes, animated Color Timer / cartoon bubble / tactical reticle styling, 6 local `1920×1080` WebP parallax layers (`468 KB` total, dual-mode safe `/assets/` routing with `realpathSync` traversal guard), single-rAF mouse/scroll parallax (`prefers-reduced-motion` aware), and a compact 2×3 **Theme Gallery** popover (`0` WebP fetches on classic skins).
+- **Cross-Instance Zombie Recovery Fix & Live-Handle `colony_wait`**: Persists `owner_pid` and `worker_pid` on `ants` (idempotent SQLite migration) so starting a second MCP instance never kills live workers owned by another window; skips recovery when either PID is alive or `last_activity_at < 90s`, merges in-memory `runningProcs`/`liveActivities` into `waitForCompletion()` to stop false `alreadyIdle: true`, and safely runs `PRAGMA wal_checkpoint(TRUNCATE)` on `store.close()`.
+- **Authoritative Hot `roleConfig` Routing & Session Lifecycle Hygiene**: Enforces latest `roleConfig.roles[stageId]` in `colony_spawn` and `colony_plan` unless `forceModel: true` (preserving `verifier-codex` vs `verifier-native` cross-engine slot isolation), surfaces `configUpdatedAt` + `configDriftHint` on dormant wakeups, separates **Save as Global Default** (`saveAsDefault`) in Config UI, persists `native_conv_id` for native subagent reuse, and adds zero-token official **`codex archive` / `unarchive`** lifecycle automation (`codexAutoArchive`, default on) plus optional `--ephemeral` single-shot Codex runs.
 
 ### v1.3.7
 - **Floating Desktop HUD (`hud-host.ps1` / `hud-host-mac.js` / `hud.html`)**: Adds a zero-dependency transparent always-on-top desktop Floating HUD (`WS_EX_NOACTIVATE` zero focus stealing, native `DragMove()` + edge snap, top-center `262×36px` progress pill smoothly morphing into a working-ants command card on hover, `<50ms` SSE `/api/hud/stream`, 3-tier `hostFocusEvent` auto-follow, and live floating danmaku ribbons for dispatch/done/clickable error/milestones), launched in 1 click from the board header.

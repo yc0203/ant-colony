@@ -17,6 +17,17 @@ const { DatabaseSync } = await import("node:sqlite");
 
 export const VALID_TASK_STATUSES = Object.freeze(["queued", "working", "done", "blocked", "error", "recovered"]);
 
+export function isPidAlive(pid) {
+  const num = Math.trunc(Number(pid) || 0);
+  if (!Number.isInteger(num) || num <= 0) return false;
+  try {
+    process.kill(num, 0);
+    return true;
+  } catch (err) {
+    return err?.code === "EPERM";
+  }
+}
+
 const MAX_TASK_TITLE_LEN = 48;
 
 export function sanitizeTaskTitle(raw, fallback = "") {
@@ -317,6 +328,10 @@ export class ColonyStore {
         last_activity_at INTEGER NOT NULL DEFAULT 0,
         last_activity_summary TEXT NOT NULL DEFAULT '',
         injected_seqs_json TEXT NOT NULL DEFAULT '[]',
+        owner_pid INTEGER NOT NULL DEFAULT 0,
+        worker_pid INTEGER NOT NULL DEFAULT 0,
+        native_conv_id TEXT NOT NULL DEFAULT '',
+        codex_archived INTEGER NOT NULL DEFAULT 0,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
         PRIMARY KEY (colony_id, name)
@@ -490,6 +505,18 @@ export class ColonyStore {
     if (!this._hasColumn("ants", "injected_seqs_json")) {
       this.db.exec("ALTER TABLE ants ADD COLUMN injected_seqs_json TEXT NOT NULL DEFAULT '[]';");
     }
+    if (!this._hasColumn("ants", "owner_pid")) {
+      this.db.exec("ALTER TABLE ants ADD COLUMN owner_pid INTEGER NOT NULL DEFAULT 0;");
+    }
+    if (!this._hasColumn("ants", "worker_pid")) {
+      this.db.exec("ALTER TABLE ants ADD COLUMN worker_pid INTEGER NOT NULL DEFAULT 0;");
+    }
+    if (!this._hasColumn("ants", "native_conv_id")) {
+      this.db.exec("ALTER TABLE ants ADD COLUMN native_conv_id TEXT NOT NULL DEFAULT '';");
+    }
+    if (!this._hasColumn("ants", "codex_archived")) {
+      this.db.exec("ALTER TABLE ants ADD COLUMN codex_archived INTEGER NOT NULL DEFAULT 0;");
+    }
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS incidents (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -540,6 +567,9 @@ export class ColonyStore {
 
   close() {
     this._stmts?.clear();
+    try {
+      this.db?.exec("PRAGMA wal_checkpoint(TRUNCATE);");
+    } catch {}
     try {
       this.db?.close();
     } catch {}
@@ -660,20 +690,36 @@ export class ColonyStore {
     return this.getColony(colonyId);
   }
 
-  recoverOrphanedCliAnts() {
-    const now = Date.now();
+  recoverOrphanedCliAnts({ now = Date.now(), graceMs = 90_000, isPidAliveFn = isPidAlive } = {}) {
     const errMsg = "MCP 服务已重启，前序 CLI 进程已中止，可重新唤醒或派发";
-    const affected = this._stmt(
-      "SELECT colony_id, name FROM ants WHERE engine IN ('codex', 'dsh') AND state IN ('working', 'queued')"
+    const candidates = this._stmt(
+      "SELECT colony_id, name, owner_pid, worker_pid, last_activity_at FROM ants WHERE engine IN ('codex', 'dsh') AND state IN ('working', 'queued')"
     ).all();
-    if (affected.length === 0) {
-      return { recoveredAnts: 0, recoveredTasks: 0, ants: [] };
+    if (candidates.length === 0) {
+      return { recoveredAnts: 0, recoveredTasks: 0, skippedLive: 0, ants: [] };
     }
 
-    this._stmt(
-      "UPDATE ants SET state = 'error', last_error = ?, updated_at = ? WHERE engine IN ('codex', 'dsh') AND state IN ('working', 'queued')"
-    ).run(errMsg, now);
+    const orphans = [];
+    let skippedLive = 0;
+    for (const row of candidates) {
+      const ownerAlive = isPidAliveFn(row.owner_pid);
+      const workerAlive = isPidAliveFn(row.worker_pid);
+      const lastAct = Number(row.last_activity_at || 0);
+      const recentHeartbeat = lastAct > 0 && now - lastAct < graceMs;
+      if (ownerAlive || workerAlive || recentHeartbeat) {
+        skippedLive += 1;
+        continue;
+      }
+      orphans.push(row);
+    }
 
+    if (orphans.length === 0) {
+      return { recoveredAnts: 0, recoveredTasks: 0, skippedLive, ants: [] };
+    }
+
+    const updateAntStmt = this._stmt(
+      "UPDATE ants SET state = 'error', last_error = ?, owner_pid = 0, worker_pid = 0, updated_at = ? WHERE colony_id = ? AND name = ? AND state IN ('working', 'queued')"
+    );
     const updateTaskStmt = this._stmt(
       "UPDATE tasks SET status = 'error', updated_at = ? WHERE colony_id = ? AND assignee = ? AND status IN ('working', 'queued')"
     );
@@ -684,7 +730,11 @@ export class ColonyStore {
     const findTaskStmt = this._stmt(
       "SELECT task_id, title FROM tasks WHERE colony_id = ? AND assignee = ? ORDER BY updated_at DESC, created_at DESC LIMIT 1"
     );
-    for (const row of affected) {
+    const recoveredList = [];
+    for (const row of orphans) {
+      const antRes = updateAntStmt.run(errMsg, now, row.colony_id, row.name);
+      if (Number(antRes?.changes || 0) === 0) continue;
+      recoveredList.push({ colonyId: row.colony_id, name: row.name });
       const latestTask = findTaskStmt.get(row.colony_id, row.name) || null;
       const res = updateTaskStmt.run(now, row.colony_id, row.name);
       recoveredTasks += Number(res?.changes || 0);
@@ -706,9 +756,10 @@ export class ColonyStore {
     }
 
     return {
-      recoveredAnts: affected.length,
+      recoveredAnts: recoveredList.length,
       recoveredTasks,
-      ants: affected.map((r) => ({ colonyId: r.colony_id, name: r.name }))
+      skippedLive,
+      ants: recoveredList
     };
   }
 
@@ -1153,12 +1204,20 @@ export class ColonyStore {
     worktree = false,
     channel = "main",
     state = "idle",
-    sessionId = ""
+    sessionId = "",
+    ownerPid = 0,
+    workerPid = 0,
+    nativeConvId = "",
+    codexArchived = 0
   }) {
     const now = Date.now();
+    const cleanOwnerPid = Math.max(0, Math.trunc(Number(ownerPid) || 0));
+    const cleanWorkerPid = Math.max(0, Math.trunc(Number(workerPid) || 0));
+    const cleanNativeConvId = typeof nativeConvId === "string" ? nativeConvId.trim() : "";
+    const cleanArchived = codexArchived ? 1 : 0;
     this._stmt(`
-      INSERT INTO ants (colony_id, name, role, engine, model, effort, sandbox, cwd, worktree, channel, state, session_id, turns, last_duration_ms, last_error, total_tokens, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, '', 0, ?, ?)
+      INSERT INTO ants (colony_id, name, role, engine, model, effort, sandbox, cwd, worktree, channel, state, session_id, turns, last_duration_ms, last_error, total_tokens, owner_pid, worker_pid, native_conv_id, codex_archived, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, '', 0, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(colony_id, name) DO UPDATE SET
         role = excluded.role,
         engine = excluded.engine,
@@ -1169,8 +1228,30 @@ export class ColonyStore {
         worktree = excluded.worktree,
         channel = excluded.channel,
         state = excluded.state,
+        owner_pid = CASE WHEN excluded.owner_pid > 0 THEN excluded.owner_pid ELSE ants.owner_pid END,
+        worker_pid = CASE WHEN excluded.worker_pid > 0 THEN excluded.worker_pid ELSE ants.worker_pid END,
+        native_conv_id = CASE WHEN excluded.native_conv_id != '' THEN excluded.native_conv_id ELSE ants.native_conv_id END,
         updated_at = excluded.updated_at
-    `).run(colonyId, name, role, engine, model, effort, sandbox, cwd, worktree ? 1 : 0, channel, state, sessionId, now, now);
+    `).run(
+      colonyId,
+      name,
+      role,
+      engine,
+      model,
+      effort,
+      sandbox,
+      cwd,
+      worktree ? 1 : 0,
+      channel,
+      state,
+      sessionId,
+      cleanOwnerPid,
+      cleanWorkerPid,
+      cleanNativeConvId,
+      cleanArchived,
+      now,
+      now
+    );
     return this.getAnt(colonyId, name);
   }
 
@@ -1226,12 +1307,31 @@ export class ColonyStore {
         : sessionChanged
           ? "[]"
           : String(current.injected_seqs_json || "[]");
+    const nextOwnerPid =
+      patch.ownerPid !== undefined
+        ? Math.max(0, Math.trunc(Number(patch.ownerPid) || 0))
+        : Number(current.owner_pid || 0);
+    const nextWorkerPid =
+      patch.workerPid !== undefined
+        ? Math.max(0, Math.trunc(Number(patch.workerPid) || 0))
+        : Number(current.worker_pid || 0);
+    const nextNativeConvId =
+      patch.nativeConvId !== undefined
+        ? String(patch.nativeConvId || "").trim()
+        : String(current.native_conv_id || "");
+    const nextCodexArchived =
+      patch.codexArchived !== undefined
+        ? patch.codexArchived
+          ? 1
+          : 0
+        : Number(current.codex_archived || 0);
 
     this._stmt(`
       UPDATE ants SET
         state = ?, model = ?, effort = ?, sandbox = ?, session_id = ?, turns = ?,
         last_duration_ms = ?, last_error = ?, total_tokens = ?,
-        last_activity_at = ?, last_activity_summary = ?, injected_seqs_json = ?, updated_at = ?
+        last_activity_at = ?, last_activity_summary = ?, injected_seqs_json = ?,
+        owner_pid = ?, worker_pid = ?, native_conv_id = ?, codex_archived = ?, updated_at = ?
       WHERE colony_id = ? AND name = ?
     `).run(
       nextState,
@@ -1246,6 +1346,10 @@ export class ColonyStore {
       nextActivityAt,
       nextActivitySummary,
       nextInjectedJson,
+      nextOwnerPid,
+      nextWorkerPid,
+      nextNativeConvId,
+      nextCodexArchived,
       now,
       colonyId,
       name

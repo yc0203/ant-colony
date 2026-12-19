@@ -53,6 +53,18 @@ const PLUGIN_ROOT = path.resolve(__dirname, "../..");
 const HTML_FILE = path.join(__dirname, "index.html");
 const HUD_HTML_FILE = path.join(__dirname, "hud.html");
 const HUD_WORKER_FILE = path.join(__dirname, "hud-worker.js");
+const ASSETS_DIR = path.join(__dirname, "assets");
+const ASSET_MIME_TYPES = Object.freeze({
+  ".webp": "image/webp",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg"
+});
+const ASSET_HEADERS = Object.freeze({
+  "X-Content-Type-Options": "nosniff",
+  "Cache-Control": "public, max-age=3600"
+});
 const MAX_REQUEST_BODY_BYTES = 64 * 1024;
 const HARD_MAX_CODEX_CONCURRENCY = 4;
 const DEFAULT_MAX_CODEX_CONCURRENCY = 3;
@@ -72,6 +84,14 @@ function readAutoUpdateEnabled(store) {
     return store?.getSetting?.(AUTO_UPDATE_SETTING_KEY, "false") === "true";
   } catch {
     return false;
+  }
+}
+
+function readCodexAutoArchiveEnabled(store) {
+  try {
+    return store?.getSetting?.("codex_auto_archive", "true") !== "false";
+  } catch {
+    return true;
   }
 }
 
@@ -174,7 +194,7 @@ function getCachedPluginVersion() {
   } catch {
     // fall through to readLocalVersion
   }
-  _cachedPluginVersion = readLocalVersion(PLUGIN_ROOT) || "1.3.7";
+  _cachedPluginVersion = readLocalVersion(PLUGIN_ROOT) || "1.3.8";
   return _cachedPluginVersion;
 }
 
@@ -994,6 +1014,7 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
       uiMtime: getHtmlMtimeMs(),
       pluginVersion: getCachedPluginVersion(),
       autoUpdateEnabled: readAutoUpdateEnabled(store),
+      codexAutoArchive: readCodexAutoArchiveEnabled(store),
       mode,
       dbPath: store.dbPath,
       conversationId: "",
@@ -1098,6 +1119,7 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
       uiMtime: getHtmlMtimeMs(),
       pluginVersion: getCachedPluginVersion(),
       autoUpdateEnabled: readAutoUpdateEnabled(store),
+      codexAutoArchive: readCodexAutoArchiveEnabled(store),
       mode,
       dbPath: store.dbPath,
       conversationId: convId,
@@ -1282,6 +1304,7 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
     uiMtime: getHtmlMtimeMs(),
     pluginVersion: getCachedPluginVersion(),
     autoUpdateEnabled: readAutoUpdateEnabled(store),
+    codexAutoArchive: readCodexAutoArchiveEnabled(store),
     mode,
     dbPath: store.dbPath,
     conversationId: convId,
@@ -1556,6 +1579,10 @@ export function handleRoleConfigUpdate(data = {}, { mode = "standalone", store: 
     roles: mergedRoles
   });
 
+  if (typeof data.codexAutoArchive === "boolean" && typeof s.setSetting === "function") {
+    s.setSetting("codex_auto_archive", data.codexAutoArchive ? "true" : "false");
+  }
+
   if (data.saveAsDefault !== false) {
     s.setGlobalRoleConfig(nextCfg);
   }
@@ -1588,6 +1615,7 @@ export function handleRoleConfigUpdate(data = {}, { mode = "standalone", store: 
     ok: true,
     colonyId: targetColony?.id || null,
     configConfirmed: confirmed,
+    codexAutoArchive: readCodexAutoArchiveEnabled(s),
     roleConfig: nextCfg,
     configStages: CONFIG_STAGES,
     recommendedPresets: RECOMMENDED_PRESETS,
@@ -1944,6 +1972,53 @@ function normalizeBodyObject(raw) {
   return raw;
 }
 
+function resolveSafeAssetPath(urlPathname) {
+  if (!urlPathname.startsWith("/assets/")) return null;
+  let relativePath;
+  try {
+    relativePath = decodeURIComponent(urlPathname.slice("/assets/".length));
+  } catch {
+    return null;
+  }
+  if (/[\0\\]/.test(relativePath) ||
+      relativePath.split("/").some((segment) => segment === ".." || segment === ".") ||
+      (process.platform === "win32" && relativePath.includes(":"))) {
+    return { forbidden: true };
+  }
+  const contentType = ASSET_MIME_TYPES[path.extname(relativePath).toLowerCase()];
+  if (!contentType) return null;
+  const candidate = path.resolve(ASSETS_DIR, relativePath);
+  if (!candidate.startsWith(ASSETS_DIR + path.sep)) return { forbidden: true };
+
+  try {
+    const realAssetsRoot = fs.realpathSync(ASSETS_DIR);
+    const absPath = fs.realpathSync(candidate);
+    if (!absPath.startsWith(realAssetsRoot + path.sep)) return { forbidden: true };
+    return fs.statSync(absPath).isFile() ? { absPath, contentType } : null;
+  } catch {
+    return null;
+  }
+}
+
+function* listAssetRoutes(directory = ASSETS_DIR, prefix = "/assets/") {
+  let entries;
+  try {
+    entries = fs.readdirSync(directory, { withFileTypes: true });
+  } catch (err) {
+    if (err?.code === "ENOENT") return;
+    throw err;
+  }
+  // Walk directory entries explicitly because recursive readdir follows Windows junctions.
+  for (const entry of entries) {
+    const route = prefix + encodeURIComponent(entry.name);
+    if (entry.isDirectory()) {
+      yield* listAssetRoutes(path.join(directory, entry.name), route + "/");
+    } else if (entry.isFile() && ASSET_MIME_TYPES[path.extname(entry.name).toLowerCase()]) {
+      yield route;
+    }
+  }
+}
+
 export function registerSidecarRoutes(app, SidecarResponse = null) {
   const makeError = (status, error) =>
     SidecarResponse
@@ -1999,6 +2074,25 @@ export function registerSidecarRoutes(app, SidecarResponse = null) {
     }
     return js;
   });
+
+  if (SidecarResponse) {
+    for (const route of listAssetRoutes()) {
+      app.page(route, () => {
+        const asset = resolveSafeAssetPath(route);
+        if (asset?.forbidden) return makeError(403, "Forbidden asset path");
+        if (!asset) return makeError(404, "Asset not found");
+        try {
+          return new SidecarResponse(fs.readFileSync(asset.absPath), {
+            contentType: asset.contentType,
+            status: 200,
+            headers: ASSET_HEADERS
+          });
+        } catch {
+          return makeError(404, "Asset not found");
+        }
+      });
+    }
+  }
 
   app.api("/api/hud/ping", () => getHudPingPayload({ mode: "sidecar" }), "GET");
 
@@ -2252,6 +2346,33 @@ export function createStandaloneServer({ closeStoreOnClose = true } = {}) {
         url = new URL(req.url || "/", `http://${req.headers.host}`);
       } catch {
         sendJson(res, 400, { ok: false, error: "Invalid request URL" });
+        return;
+      }
+
+      // WHATWG URL normalizes dot segments before routing. Inspect the original target as well.
+      const rawPathname = (req.url || "/").replace(/^https?:\/\/[^/\\?#]+/i, "").split(/[?#]/, 1)[0];
+      if (/^\/assets[/\\]/.test(rawPathname) || url.pathname.startsWith("/assets/")) {
+        if (req.method !== "GET") {
+          sendJson(res, 405, { ok: false, error: "Method Not Allowed: use GET" }, { Allow: "GET" });
+          return;
+        }
+        const asset = resolveSafeAssetPath(rawPathname);
+        if (asset?.forbidden) {
+          sendJson(res, 403, { ok: false, error: "Forbidden asset path" });
+          return;
+        }
+        let body;
+        if (asset) {
+          try {
+            body = fs.readFileSync(asset.absPath);
+          } catch {}
+        }
+        if (!body) {
+          sendJson(res, 404, { ok: false, error: "Asset not found" });
+          return;
+        }
+        res.writeHead(200, { "Content-Type": asset.contentType, ...ASSET_HEADERS });
+        res.end(body);
         return;
       }
 

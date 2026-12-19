@@ -11,7 +11,7 @@
 零第三方依赖 · 仅走官方 CLI 与原生 RPC · 内置实时 Sidecar 看板
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
-[![Version v1.3.7](https://img.shields.io/badge/Version-v1.3.7-f59e0b.svg)](plugin.json)
+[![Version v1.3.8](https://img.shields.io/badge/Version-v1.3.8-f59e0b.svg)](plugin.json)
 [![Node.js 22.16+ or 24+](https://img.shields.io/badge/Node.js-22.16%2B_(22.x)_or_24%2B-38bdf8.svg)](plugin.json)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-3b82f6.svg)](server/mcp-server.mjs)
 [![Official CLIs Only](https://img.shields.io/badge/Channel-Official%20CLI%20Only-22c55e.svg)](SECURITY.md)
@@ -162,7 +162,7 @@ node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs
 
 ```text
 ant-colony/
-├── plugin.json                  # 插件清单（v1.3.7）与推荐提示词
+├── plugin.json                  # 插件清单（v1.3.8）与推荐提示词
 ├── mcp_config.json              # 零依赖 stdio MCP 服务配置
 ├── SECURITY.md                  # 安全境界与零凭据红线说明
 ├── assets/                      # Logo、深浅色自适应架构 SVG 与演示视频资源
@@ -179,7 +179,12 @@ ant-colony/
 ## 更新日志
 
 <details>
-<summary><b>查看完整版本更新记录（当前最新 v1.3.7，点击展开）</b></summary>
+<summary><b>查看完整版本更新记录（当前最新 v1.3.8，点击展开）</b></summary>
+
+### v1.3.8
+- **2.5D 多层视差引擎、3 套大跨度跨界皮肤与风格画廊**：将皮肤扩展至 **6 套 × 明暗双色 = 12 套主题**（主看板、Web 悬浮窗与 Windows WPF 悬浮窗 `palettes=12` 三端联动），新增 **光之巨人 (`tokusatsu`)**、**青青草原 (`meadow`)** 与 **复仇者战术 (`avengers`)** 三套深度重塑形态的主题；内置 6 张本地 `1920×1080` WebP 视差层（总计 468 KB，经 `server.mjs` 双模式安全 `/assets/` 路由下发），单 rAF 指针/滚动视差支持减弱动效降级；顶部换肤升级为 2×3 **风格画廊弹窗**（经典皮肤零 WebP 请求）。
+- **彻底修复跨实例误杀 Bug 与 `colony_wait` 误判**：`ants` 表幂等迁移新增 `owner_pid` / `worker_pid`，`recoverOrphanedCliAnts()` 启动回收前校验双 PID 存活与 90s 心跳宽限，杜绝多对话窗口互相标红活工蚁；`colony_wait` 合并内存活跃句柄防止误返回 `alreadyIdle: true`；`store.close()` 安全执行 `PRAGMA wal_checkpoint(TRUNCATE)`。
+- **配置热生效、原生子代理复用与 Codex 0 Token 自动归档**：`colony_spawn` / `colony_plan` 默认按最新 `roleConfig.roles[stageId]` 路由（保留 `verifier-codex` / `verifier-native` 跨引擎槽位隔离，仅 `forceModel: true` 覆盖），透传 `configUpdatedAt` 与 `configDriftHint`；看板配置页新增 **「同时设为全局默认」** 与 **「结群自动归档 Codex」** 开关；持久化 `native_conv_id` 促进原生子代理复用；结群/销毁后台异步执行官方 `codex archive`（唤醒按需 `unarchive`，0 Token 损耗）并支持可选 `--ephemeral`。
 
 ### v1.3.7
 - **零依赖桌面悬浮小窗（Floating HUD）**：新增 Windows 原生透明置顶悬浮窗（[hud-host.ps1](sidecars/colony-board/hud-host.ps1)，支持 `WS_EX_NOACTIVATE` 不抢焦点、原生 `DragMove()` 拖拽吸边、默认顶部居中 `262×36px` 精简进度胶囊、鼠标悬停丝滑展开工蚁卡、实时派单/完工/可点报错弹幕、父进程退出自动回收）及 macOS JXA 原生浮窗与跨平台 Web `/hud` + `<50ms` SSE 实时推送，主看板顶栏一键唤起。
