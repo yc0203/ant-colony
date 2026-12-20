@@ -11,7 +11,7 @@
 零第三方依赖 · 仅走官方 CLI 与原生 RPC · 内置实时 Sidecar 看板
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
-[![Version v1.3.8](https://img.shields.io/badge/Version-v1.3.8-f59e0b.svg)](plugin.json)
+[![Version v1.4.0](https://img.shields.io/badge/Version-v1.4.0-f59e0b.svg)](plugin.json)
 [![Node.js 22.16+ or 24+](https://img.shields.io/badge/Node.js-22.16%2B_(22.x)_or_24%2B-38bdf8.svg)](plugin.json)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-3b82f6.svg)](server/mcp-server.mjs)
 [![Official CLIs Only](https://img.shields.io/badge/Channel-Official%20CLI%20Only-22c55e.svg)](SECURITY.md)
@@ -88,7 +88,7 @@
    - 把自定义路径以 JSON 字符串写入 `~/.gemini/antigravity/plugin_data/ant-colony/local-config.json`。切勿为本机路径直接修改仓库里的 `mcp_config.json` 或 `sidecars/colony-board/sidecar.json`，以免一键更新或热加载时发生冲突。
    - 如果本机未安装其中某项 CLI：**切勿报错**，直接告知会自动使用 Antigravity 原生模型（Gemini / Claude）替代运行；
    - 仅当检测到本机**存在**该 CLI 可执行文件、但实测**无法正常使用**时，才报错并给出排查建议。
-4. 运行 `node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs`，确认全部 8 项测试通过且 stderr 为 0 字节。
+4. 运行 `node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs`，确认全部 15 项测试通过且 stderr 为 0 字节。
 5. 完成后提醒我重启/重载 Antigravity 窗口，以激活 `ant_colony` MCP 服务和右侧「Ant Colony」面板。
 ```
 
@@ -108,7 +108,7 @@ git clone https://github.com/yc0203/ant-colony ~/.gemini/config/plugins/ant-colo
 node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs
 ```
 
-预期输出：**8/8 全部通过、退出码 0、0-byte stderr**。安装或更新后请重启或重载 Antigravity 窗口以激活最新 MCP 服务。
+预期输出：**15/15 全部通过、退出码 0、0-byte stderr**。安装或更新后请重启或重载 Antigravity 窗口以激活最新 MCP 服务。
 
 ---
 
@@ -130,21 +130,23 @@ node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs
 ## 参考与配置
 
 <details>
-<summary><b>模型角色路由矩阵 & 12 个 MCP 工具（点击展开）</b></summary>
+<summary><b>模型角色路由矩阵 & 13 个 MCP 工具（点击展开）</b></summary>
 
-| 角色 | 默认引擎与模型 | 推理档位 | 默认沙盒 | 核心职责 |
-| :--- | :--- | :---: | :---: | :--- |
-| `prompt-refiner` | DSH · `deepseek-flash` | — | `read-only` | 阶段 1 专职提示词结构化润色（严禁编码） |
-| `architect` | Native · `gemini-4-carbon-high` | `high` | `read-only` | 默认架构规划与互斥分工（默认不用昂贵的 `gpt-6.2-astra`） |
-| `coder-neon` | Native · `gemini-4-neon-high` | `high` | `workspace-write`* | Antigravity 原生主力并发实现 |
-| `coder-sol` | Codex · `gpt-6.2-sol` | `medium` | `workspace-write`* | Codex 主力编码（500k 上下文，同仓并发加 `--worktree`） |
-| `deep-solver` | Native · `gemini-4-hydrogen-high` | `high` | `workspace-write`* | 复杂算法、并发缺陷与深度重构攻坚 |
-| `vision-ui` | Codex · `gpt-6.1-terra` | `medium` | `read-only` | 截图核对与 UI 布局视觉排查 |
-| `verifier` | Native · `gemini-4-hydrogen-high` | `high` | `read-only` | 独立只读 Code Review 与回归验收 |
+| 角色 | 节省模式默认（`high`） | 性能模式默认 | 默认沙盒 | 核心职责 |
+| :--- | :--- | :--- | :---: | :--- |
+| `prompt-refiner` | DSH · `deepseek-flash` | DSH · `deepseek-flash` | `read-only` | 阶段 1 专职提示词结构化润色（严禁编码） |
+| `architect` | Native · `gemini-4-neon-high` (`high`) | Native · `gemini-4-carbon-high` (`high`) | `read-only` | 架构规划与互斥分工（节省模式绝不默认选 Astra） |
+| `coder-native` | Native · `gemini-4-neon-high` (`high`) | Native · `gemini-4-neon-xhigh` (`xhigh`) | `workspace-write`* | Antigravity 原生主力并发实现 |
+| `coder-codex` | Codex · `gpt-6.2-sol` (`high`) | Codex · `gpt-6.3-astra` (`xhigh`) | `workspace-write`* | Codex 主力编码（同仓并发加 `--worktree`） |
+| `light-task` | Codex · `gpt-6.2-sol` (`high`) | Native · `gemini-4-neon-high` (`high`) | `workspace-write`* | 轻量小改与辅助任务 |
+| `verifier-native` | Native · `gemini-4-hydrogen-high` (`high`) | Native · `claude-opus-5-5` (`high`) | `read-only` | 原生独立只读 Code Review |
+| `verifier-codex` | Codex · `gpt-6.1-sol` (`high`) | Codex · `gpt-6.3-astra` (`high`) | `read-only` | Codex 跨引擎独立只读审查 |
+| `vision-ui` | Codex · `gpt-6.1-terra` (`high`) | Codex · `gpt-6.1-terra` (`xhigh`) | `read-only` | 截图核对与 UI 布局视觉排查 |
+| `image-gen` | Native · `image-generator` / Codex · `image_gen` | Native · `image-generator` / Codex · `image_gen` | `workspace-write`* | 双通道免 Key 宿主托管生图（豁免低额度文本替补） |
 
-*\*`colony_spawn` 服务端默认强制 `sandbox: "read-only"`，仅对授权改文件的工蚁显式传入 `sandbox: "workspace-write"`。*
+*\*`colony_spawn` 服务端默认强制 `sandbox: "read-only"`，仅对授权改文件的工蚁与 `codex:image_gen` 显式传入 `sandbox: "workspace-write"`。*
 
-**内置 12 个 MCP 工具（`ant-colony_ant_colony`）**：`colony_models` · `colony_init` · `colony_refine_prompt` · `colony_plan` · `colony_spawn` · `colony_send` · `colony_post` · `colony_board` · `colony_status` · `colony_wait` · `colony_switch_model` · `colony_kill`
+**内置 13 个 MCP 工具（`ant-colony_ant_colony`）**：`colony_models` · `colony_init` · `colony_configure` · `colony_refine_prompt` · `colony_plan` · `colony_spawn` · `colony_send` · `colony_post` · `colony_board` · `colony_status` · `colony_wait` · `colony_switch_model` · `colony_kill`
 
 </details>
 
@@ -162,14 +164,14 @@ node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs
 
 ```text
 ant-colony/
-├── plugin.json                  # 插件清单（v1.3.8）与推荐提示词
+├── plugin.json                  # 插件清单（v1.4.0）与推荐提示词
 ├── mcp_config.json              # 零依赖 stdio MCP 服务配置
 ├── SECURITY.md                  # 安全境界与零凭据红线说明
 ├── assets/                      # Logo、深浅色自适应架构 SVG 与演示视频资源
-├── server/                      # mcp-server.mjs, store.mjs, runners.mjs, quota.mjs, routing.mjs
-├── sidecars/colony-board/       # Sidecar HTTP/SDK 服务与单页实时看板
-├── skills/ant-colony/SKILL.md   # 协调者编排技能与 10 条核心铁律
-└── tests/smoke.test.mjs         # 端到端、Mock CLI 与安全回归测试套件
+├── server/                      # mcp-server.mjs, store.mjs, runners.mjs, app-server-client.mjs, quota.mjs, routing.mjs, updater.mjs
+├── sidecars/colony-board/       # Sidecar HTTP/SDK 服务、单页看板与桌面悬浮窗（Web/WPF/macOS）
+├── skills/ant-colony/SKILL.md   # 协调者编排技能与核心铁律
+└── tests/smoke.test.mjs         # 15 项端到端、Mock CLI、UI 契约与安全回归测试套件
 ```
 
 </details>
@@ -179,7 +181,14 @@ ant-colony/
 ## 更新日志
 
 <details>
-<summary><b>查看完整版本更新记录（当前最新 v1.3.8，点击展开）</b></summary>
+<summary><b>查看完整版本更新记录（当前最新 v1.4.0，点击展开）</b></summary>
+
+### v1.4.0
+- **两步式「基础模型 → 思考强度」选型器、6 核心卡与折叠高级区**：`#cfgDropdownPortal` 重构为去重基础模型下拉（`splitNativeModelId` / `composeNativeModelId`，归一化 `5.5 → 5-5` 并动态读取 Codex `models_cache.json`），点选后在行内显示 `role="radiogroup"` 独立思考强度胶囊（完整键盘导航、高耗模型/档位 `--ac-warn` `⚠ 高耗` 角标、托管生图模型只读 `宿主自动选版（免 Key）`）。主网格精简为 **6 组核心卡（2×3）**，其余高级槽位折入默认收起的 `<details class="cfg-advanced">` 并纳入 `lastConfigSig` 防 2.5s 轮询重置；同步补漏 `tactile` 去模糊及 `tokusatsu`/`meadow`/`avengers` 卡片形态覆盖。
+- **节省 `high` 与性能顶配双预设**：`economy` 模式全员默认推荐 `high` 档位（`architect`/`coder-native` → `gemini-4-neon-high`、`coder-codex`/`light-task` → `gpt-6.2-sol`、`verifier-native` → `gemini-4-hydrogen-high`、`verifier-codex` → `gpt-6.1-sol`、`vision-ui` → `gpt-6.1-terra`，**绝不默认选 Astra**）；`performance` 模式切换为顶配旗舰（`gemini-4-carbon-high`、`gemini-4-neon-xhigh`、`gpt-6.3-astra`、`claude-opus-5-5`、`gpt-6.1-terra` `xhigh`），旧 `role_config_json` / `colony_role_config` 读时零破坏迁移。
+- **全站 `expertTitle` 专家身份徽章**：新增 `ROLE_EXPERT_TITLES`、`sanitizeExpertTitle`、`resolveExpertTitle` 及幂等迁移列 `ants.expert_title`，贯通首派身份契约头、`colony_status` / `reuseCandidates`、首页 Active Worker 卡片、Members 成员页、Board 消息头、Web `/hud` 与 Windows WPF `hud-host.ps1`。
+- **双通道免 Key `image-gen` 与 Prompt Cache 护栏**：放开 `native:image-generator` 与 `codex:image_gen`（豁免低额度文本替补；`codex:image_gen` 省略 `-m image_gen`、强制 `workspace-write` 并要求唯一时间戳文件名）。新增 `input_tokens` / `cached_input_tokens` / `reasoning_tokens` 解析累加与 `cacheStats.hitRatePct` 展示；改 `model` 或主动改 `effort` 清 `session_id` 并返回真实 `promptCachePreserved`；`configDriftHint` 涵盖 `effort`；`colony_spawn` 附 `quotaRoutingAdvice`；全 `null` 额度抓取与旧库中毒全 `null` 行不再覆写有效缓存或锁死 5m（`15s` 短冷却）。
+- **阶梯超时（`persistent` 禁自动重试）与可选 `codex app-server`**：空闲超时按思考深度阶梯配置（`low:180..persistent:900`）并与 `STALE` 建议联动，`stepDownEffortOnTimeout` 含 `persistent → ultra`，`persistent` 禁用自动重试；新增可选 `CODEX_TRANSPORT=app-server` 持久 JSON-RPC 2.0 客户端（[app-server-client.mjs](server/app-server-client.mjs)），异常自动无损回退 `codex exec`。
 
 ### v1.3.8
 - **2.5D 多层视差引擎、3 套大跨度跨界皮肤与风格画廊**：将皮肤扩展至 **6 套 × 明暗双色 = 12 套主题**（主看板、Web 悬浮窗与 Windows WPF 悬浮窗 `palettes=12` 三端联动），新增 **光之巨人 (`tokusatsu`)**、**青青草原 (`meadow`)** 与 **复仇者战术 (`avengers`)** 三套深度重塑形态的主题；内置 6 张本地 `1920×1080` WebP 视差层（总计 468 KB，经 `server.mjs` 双模式安全 `/assets/` 路由下发），单 rAF 指针/滚动视差支持减弱动效降级；顶部换肤升级为 2×3 **风格画廊弹窗**（经典皮肤零 WebP 请求）。

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Ant Colony v1.3 MCP Stdio Server (Zero-dependency JSON-RPC 2.0 over newline-delimited stdio)
+// Ant Colony v1.4.0 MCP Stdio Server (Zero-dependency JSON-RPC 2.0 over newline-delimited stdio)
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
@@ -22,11 +22,14 @@ import {
   buildDefaultRoleConfig,
   buildPromptRefinerInstruction,
   buildRoleIdentityConstraint,
+  composeNativeModelId,
   getConfigurableModelCatalog,
   loadCodexModelCatalog,
   normalizeRoleConfig,
   resolveEffectiveRoles,
-  resolveModelWithQuotaFallback
+  resolveExpertTitle,
+  resolveModelWithQuotaFallback,
+  sanitizeExpertTitle
 } from "./routing.mjs";
 import {
   ColonyRunner,
@@ -35,6 +38,7 @@ import {
   composeIsolatedPrompt,
   detectCliStatus,
   detectInstalledCliSummary,
+  isCodexImageGenModel,
   resolveCodexBin,
   resolveDshBin,
   runCodexArchiveCmd
@@ -43,7 +47,7 @@ import { getQuotasWithAdvice } from "./quota.mjs";
 
 const SERVER_INFO = {
   name: "ant-colony",
-  version: "1.3.8"
+  version: "1.4.0"
 };
 
 const OPEN_BOARD_LINK = "[Open Ant Colony Board](sidecar://ant-colony/colony-board/)";
@@ -331,6 +335,37 @@ function formatColonyForMcp(col) {
   return rest;
 }
 
+function formatAntForMcp(ant) {
+  if (!ant || typeof ant !== "object") return ant;
+  const resolvedExpert = resolveExpertTitle(ant.role, ant.expert_title || ant.expertTitle || "");
+  return {
+    ...ant,
+    expert_title: resolvedExpert,
+    expertTitle: resolvedExpert,
+    totalTokens: Number(ant.total_tokens || 0),
+    inputTokens: Number(ant.input_tokens || 0),
+    cachedInputTokens: Number(ant.cached_input_tokens || 0),
+    reasoningTokens: Number(ant.reasoning_tokens || 0)
+  };
+}
+
+function applyExpertHeaderToPrompt(prompt, { role = "", expertTitle = "", name = "", sandbox = "", channel = "", taskTitle = "" } = {}) {
+  const text = String(prompt || "");
+  if (!text.startsWith("【角色身份契约")) return text;
+  const freshContract = buildRoleIdentityConstraint({
+    role,
+    expertTitle: resolveExpertTitle(role, expertTitle),
+    name,
+    sandbox,
+    channel,
+    taskTitle,
+    isWarmResume: false
+  });
+  const endIdx = text.indexOf("\n\n");
+  if (endIdx < 0) return freshContract;
+  return `${freshContract}${text.slice(endIdx)}`;
+}
+
 function compactQuotasForMcp(quotas) {
   if (!quotas || typeof quotas !== "object") return quotas;
   const ag = quotas.antigravity;
@@ -557,6 +592,7 @@ const TOOLS = [
           description: "Optional architect model override (e.g. 'gemini-4-carbon-high', 'claude-opus-5.5', 'gpt-6.2-sol'). Omit to auto-select by live quota."
         },
         effort: { type: "string", description: "Reasoning effort (default 'high')." },
+        expertTitle: { type: "string", description: "Optional expert identity title (e.g. '架构规划专家'); defaults from role." },
         forceModel: {
           type: "boolean",
           description: "When true, bypass roleConfig.roles.architect and low-quota fallback to force the caller's engine/model."
@@ -606,6 +642,7 @@ const TOOLS = [
         conversationId: { type: "string", description: "Optional Conversation ID for strict per-conversation scoping." },
         name: { type: "string", description: "Unique short lowercase ant name (e.g. 'backend-sol', 'reviewer-hydrogen')." },
         role: { type: "string", description: "Role title (e.g. 'coder-sol', 'coder-neon', 'deep-solver', 'verifier', 'vision-ui', 'prompt-refiner')." },
+        expertTitle: { type: "string", description: "Optional expert identity title (e.g. '核心编码专家', '独立验收专家'); defaults from role." },
         engine: {
           type: "string",
           enum: ["codex", "dsh", "native"],
@@ -674,7 +711,8 @@ const TOOLS = [
           enum: ["read-only", "workspace-write"],
           description: "Optional sandbox update on wakeup (e.g. promote a read-only auditor to 'workspace-write' while keeping its warm session)."
         },
-        effort: { type: "string", description: "Optional reasoning effort update on wakeup (e.g. low | medium | high | xhigh)." },
+        effort: { type: "string", description: "Optional reasoning effort update on wakeup (actively changing effort clears session_id to protect Prompt Cache semantics)." },
+        expertTitle: { type: "string", description: "Optional expert identity title update (e.g. '核心编码专家')." },
         nativeConvId: {
           type: "string",
           description: "Optional native Antigravity subagent conversation ID to persist on this ant."
@@ -714,6 +752,7 @@ const TOOLS = [
         conversationId: { type: "string", description: "Optional Conversation ID for strict per-conversation scoping." },
         sender: { type: "string", description: "Sender name (e.g. 'coordinator' or a registered native ant name)." },
         senderModel: { type: "string", description: "Optional model badge (e.g. 'gemini-4-neon-high')." },
+        expertTitle: { type: "string", description: "Optional expert identity title to update on the sender ant." },
         recipient: { type: "string", description: "Target name or 'all'." },
         channel: { type: "string" },
         kind: { type: "string", enum: ["post", "plan", "done", "decision", "review"] },
@@ -810,7 +849,7 @@ const TOOLS = [
   },
   {
     name: "colony_switch_model",
-    description: "Switch an idle/waiting/done ant's model or reasoning effort mid-colony (e.g. escalate gpt-6.2-sol medium -> high or switch native model).",
+    description: "Switch an idle/waiting/done ant's model or reasoning effort mid-colony. Changing model or actively changing effort clears session_id and injected_seqs_json (promptCachePreserved: false, sessionReset: true).",
     inputSchema: {
       type: "object",
       properties: {
@@ -1109,6 +1148,7 @@ async function handleToolCall(name, args = {}) {
           colonyId: col.id,
           name: antName,
           role: "prompt-refiner",
+          expertTitle: resolveExpertTitle("prompt-refiner"),
           engine: "native",
           model: "gemini-4-hydrogen-high",
           effort: "",
@@ -1153,6 +1193,7 @@ async function handleToolCall(name, args = {}) {
         colonyId: col.id,
         name: antName,
         role: "prompt-refiner",
+        expertTitle: resolveExpertTitle("prompt-refiner"),
         engine: "dsh",
         model: "deepseek-flash",
         effort: "",
@@ -1369,6 +1410,7 @@ async function handleToolCall(name, args = {}) {
       col = ensureColonyActive(col);
 
       const taskId = "task-architect";
+      const architectExpertTitle = resolveExpertTitle("architect", args.expertTitle || existing?.expert_title || "");
       const taskTitle = deriveTaskTitle(args.taskTitle, "", `阶段 2：架构方案规划 (${model})`);
       const taskGroup = resolveTaskGroup({
         channel: "plan",
@@ -1383,6 +1425,7 @@ async function handleToolCall(name, args = {}) {
           colonyId: col.id,
           name: antName,
           role: "architect",
+          expertTitle: architectExpertTitle,
           engine: "native",
           model,
           effort,
@@ -1403,7 +1446,10 @@ async function handleToolCall(name, args = {}) {
           replacesTaskId: args.replacesTaskId || "",
           recoveredFrom: args.recoveredFrom || ""
         });
-        const prompt = buildArchitectInstruction(specText, quotaRoutingAdvice?.summary || "", roleConfig, { dormantAnts });
+        const prompt = applyExpertHeaderToPrompt(
+          buildArchitectInstruction(specText, quotaRoutingAdvice?.summary || "", roleConfig, { dormantAnts }),
+          { role: "architect", expertTitle: architectExpertTitle, name: antName, sandbox: "read-only", channel: "plan", taskTitle }
+        );
         const briefPost = store.postMessage({
           colonyId: col.id,
           channel: "plan",
@@ -1420,6 +1466,7 @@ async function handleToolCall(name, args = {}) {
           colonyId: col.id,
           colonyStatus: store.getColony(col.id)?.status || col.status,
           ant: antName,
+          expertTitle: architectExpertTitle,
           engine: "native",
           model,
           effort,
@@ -1444,6 +1491,7 @@ async function handleToolCall(name, args = {}) {
         colonyId: col.id,
         name: antName,
         role: "architect",
+        expertTitle: architectExpertTitle,
         engine: "codex",
         model,
         effort,
@@ -1465,7 +1513,10 @@ async function handleToolCall(name, args = {}) {
         recoveredFrom: args.recoveredFrom || ""
       });
 
-      const prompt = buildArchitectInstruction(specText, quotaRoutingAdvice?.summary || "", roleConfig, { dormantAnts });
+      const prompt = applyExpertHeaderToPrompt(
+        buildArchitectInstruction(specText, quotaRoutingAdvice?.summary || "", roleConfig, { dormantAnts }),
+        { role: "architect", expertTitle: architectExpertTitle, name: antName, sandbox: "read-only", channel: "plan", taskTitle }
+      );
       const waitSync = args.wait === true;
       const runPromise = runner.runAntTurn({
         colonyId: col.id,
@@ -1487,6 +1538,7 @@ async function handleToolCall(name, args = {}) {
           colonyId: col.id,
           colonyStatus: store.getColony(col.id)?.status || col.status,
           ant: antName,
+          expertTitle: architectExpertTitle,
           engine: "codex",
           model,
           effort,
@@ -1496,6 +1548,9 @@ async function handleToolCall(name, args = {}) {
           sessionId: res.sessionId,
           durationMs: res.durationMs,
           totalTokens: res.totalTokens || 0,
+          inputTokens: res.inputTokens || 0,
+          cachedInputTokens: res.cachedInputTokens || 0,
+          reasoningTokens: res.reasoningTokens || 0,
           plan: res.content || "",
           progress: store.getProgress(col.id),
           error: res.error || undefined
@@ -1507,6 +1562,7 @@ async function handleToolCall(name, args = {}) {
         colonyId: col.id,
         colonyStatus: store.getColony(col.id)?.status || col.status,
         ant: antName,
+        expertTitle: architectExpertTitle,
         engine: "codex",
         model,
         effort,
@@ -1590,21 +1646,18 @@ async function handleToolCall(name, args = {}) {
         if (!cliStatus.installed) {
           substitutedFrom = effectiveEngine;
           effectiveEngine = "native";
-          effectiveModel =
-            args.role === "deep-solver" || args.role === "verifier" || args.role === "architect" || args.role === "prompt-refiner"
-              ? "gemini-4-hydrogen-high"
-              : "gemini-3.8-flash-high";
+          effectiveModel = composeNativeModelId("gemini-4-hydrogen", "high");
         }
       }
 
       const sandbox = effectiveEngine === "dsh" && !substitutedFrom ? "read-only" : validatedSandbox;
       let quotaReplaceReason = "";
+      const { quotas: spawnQuotas, quotaRoutingAdvice: spawnAdvice } = await getQuotasWithAdvice(store, {
+        colonyId: col.id,
+        blocking: false,
+        roleConfig
+      });
       if (effectiveEngine !== "dsh" && roleConfig.lowQuotaFallback !== false && args.forceModel !== true) {
-        const { quotas: spawnQuotas } = await getQuotasWithAdvice(store, {
-          colonyId: col.id,
-          blocking: false,
-          roleConfig
-        });
         const fb = resolveModelWithQuotaFallback({
           stageId,
           role: args.role,
@@ -1622,9 +1675,15 @@ async function handleToolCall(name, args = {}) {
           quotaReplaceReason = fb.replaceReason;
         }
       }
+      if (isCodexImageGenModel(effectiveEngine, effectiveModel) && sandbox !== "workspace-write") {
+        throw new Error(
+          "codex:image_gen requires sandbox: 'workspace-write' so generated images can be saved with unique timestamped filenames."
+        );
+      }
       const model = effectiveModel;
       const baseEffort = args.effort || (args.forceModel !== true && configuredSlot?.effort ? configuredSlot.effort : "") || "high";
       const effort = effectiveEngine === "codex" ? assertValidEffort(baseEffort) : String(baseEffort);
+      const expertTitle = resolveExpertTitle(args.role, args.expertTitle || "");
       const cleanNativeConvId = typeof args.nativeConvId === "string" ? args.nativeConvId.trim() : "";
       const taskId = String(args.taskId || `task-${antName}`).trim();
       const taskTitle = deriveTaskTitle(args.taskTitle, args.brief, antName);
@@ -1646,15 +1705,20 @@ async function handleToolCall(name, args = {}) {
             dormantStates.has(a.state) &&
             (a.engine === args.engine || a.role === args.role)
         )
-        .map((a) => ({
-          name: a.name,
-          role: a.role,
-          engine: a.engine,
-          model: a.model,
-          state: a.state,
-          hasSession: Boolean(a.session_id),
-          nativeConvId: a.native_conv_id || ""
-        }));
+        .map((a) => {
+          const candExpert = resolveExpertTitle(a.role, a.expert_title || "");
+          return {
+            name: a.name,
+            role: a.role,
+            expertTitle: candExpert,
+            expert_title: candExpert,
+            engine: a.engine,
+            model: a.model,
+            state: a.state,
+            hasSession: Boolean(a.session_id),
+            nativeConvId: a.native_conv_id || ""
+          };
+        });
       const reuseMeta =
         reuseCandidates.length > 0
           ? {
@@ -1671,6 +1735,7 @@ async function handleToolCall(name, args = {}) {
         colonyId: col.id,
         name: antName,
         role: args.role,
+        expertTitle,
         engine: effectiveEngine,
         model,
         effort,
@@ -1727,12 +1792,14 @@ async function handleToolCall(name, args = {}) {
         refs: args.contextRefs || []
       });
 
+      const compactSpawnAdvice = compactAdviceForMcp(spawnAdvice);
       if (effectiveEngine === "native") {
         const roleConstraint =
           args.roleIdentity === false
             ? ""
             : buildRoleIdentityConstraint({
                 role: args.role,
+                expertTitle,
                 name: antName,
                 sandbox,
                 channel,
@@ -1743,7 +1810,8 @@ async function handleToolCall(name, args = {}) {
           ok: true,
           colonyId: col.id,
           colonyStatus: store.getColony(col.id)?.status || col.status,
-          ant: store.getAnt(col.id, antName),
+          ant: formatAntForMcp(store.getAnt(col.id, antName)),
+          expertTitle,
           task,
           progress: store.getProgress(col.id),
           briefSeq: briefPost.seq,
@@ -1752,6 +1820,8 @@ async function handleToolCall(name, args = {}) {
           ...(roleConstraint ? { roleConstraint } : {}),
           ...(failoverDelta ? { failoverDelta } : {}),
           ...(substitutedFrom ? { substitutedFrom } : {}),
+          ...(quotaReplaceReason ? { quotaReplaceReason } : {}),
+          ...(compactSpawnAdvice ? { quotaRoutingAdvice: compactSpawnAdvice } : {}),
           ...reuseMeta,
           note: substitutedFrom
             ? `未检测到 ${substitutedFrom.toUpperCase()} CLI，已切原生 (${model}) 替代执行；派发原生子代理时请将 roleConstraint 置于提示词开头，完成后调用 colony_post(markAntState='done')。`
@@ -1762,6 +1832,7 @@ async function handleToolCall(name, args = {}) {
       const refMsgs = store.getMessagesBySeqs(col.id, args.contextRefs || []);
       const isolatedPrompt = composeIsolatedPrompt(args.brief, refMsgs, {
         role: args.role,
+        expertTitle,
         name: antName,
         sandbox,
         channel,
@@ -1794,15 +1865,21 @@ async function handleToolCall(name, args = {}) {
           ok: res.ok,
           colonyId: col.id,
           colonyStatus: store.getColony(col.id)?.status || col.status,
-          ant: store.getAnt(col.id, antName),
+          ant: formatAntForMcp(store.getAnt(col.id, antName)),
+          expertTitle,
           task: store.getTask(col.id, taskId),
           progress: store.getProgress(col.id),
           briefSeq: briefPost.seq,
           replySeq: res.seq,
           configUpdatedAt: Number(roleConfig.updatedAt || 0),
           ...(appliedConfigOverride ? { appliedConfigOverride } : {}),
+          ...(quotaReplaceReason ? { quotaReplaceReason } : {}),
+          ...(compactSpawnAdvice ? { quotaRoutingAdvice: compactSpawnAdvice } : {}),
           durationMs: res.durationMs,
           totalTokens: res.totalTokens || 0,
+          inputTokens: res.inputTokens || 0,
+          cachedInputTokens: res.cachedInputTokens || 0,
+          reasoningTokens: res.reasoningTokens || 0,
           content: bounded.text,
           ...(bounded.truncated ? { truncated: true, fullLength: bounded.fullLength } : {}),
           ...reuseMeta,
@@ -1815,12 +1892,15 @@ async function handleToolCall(name, args = {}) {
         ok: true,
         colonyId: col.id,
         colonyStatus: store.getColony(col.id)?.status || col.status,
-        ant: store.getAnt(col.id, antName),
+        ant: formatAntForMcp(store.getAnt(col.id, antName)),
+        expertTitle,
         task: store.getTask(col.id, taskId),
         progress: store.getProgress(col.id),
         briefSeq: briefPost.seq,
         configUpdatedAt: Number(roleConfig.updatedAt || 0),
         ...(appliedConfigOverride ? { appliedConfigOverride } : {}),
+        ...(quotaReplaceReason ? { quotaReplaceReason } : {}),
+        ...(compactSpawnAdvice ? { quotaRoutingAdvice: compactSpawnAdvice } : {}),
         status: "dispatched",
         ...reuseMeta,
         slots: runner.getSlotStats(col.id)
@@ -1844,13 +1924,24 @@ async function handleToolCall(name, args = {}) {
       if (ant.engine !== "dsh") {
         const driftStageId = mapRoleToStageId(ant.role, ant.engine);
         const cfgRole = driftStageId ? roleConfig?.roles?.[driftStageId] : null;
-        if (cfgRole?.model && cfgRole.model !== ant.model) {
-          configDriftHint = `配置表 [${driftStageId}] 已更新为 ${cfgRole.engine}:${cfgRole.model}，当前休眠工蚁 @${ant.name} 仍使用 ${ant.engine}:${ant.model}；本次保持热缓存续跑，如需对齐新配置请调 colony_switch_model(name="${ant.name}", model="${cfgRole.model}")。`;
+        const modelDrift = Boolean(cfgRole?.model && cfgRole.model !== ant.model);
+        const effortDrift = Boolean(
+          cfgRole &&
+            cfgRole.effort !== undefined &&
+            String(cfgRole.effort || "") !== "" &&
+            String(cfgRole.effort || "") !== String(ant.effort || "")
+        );
+        if (modelDrift || effortDrift) {
+          const curDesc = `${ant.engine}:${ant.model}${ant.effort ? `(${ant.effort})` : ""}`;
+          const nextDesc = `${cfgRole.engine}:${cfgRole.model}${cfgRole.effort ? `(${cfgRole.effort})` : ""}`;
+          configDriftHint = `配置表 [${driftStageId}] 已更新为 ${nextDesc}，当前休眠工蚁 @${ant.name} 仍使用 ${curDesc}；本次${ant.session_id ? "保持热缓存续跑" : "将按当前配置执行"}，如需对齐新配置请调 colony_switch_model(name="${ant.name}", model="${cfgRole.model}"${cfgRole.effort ? `, effort="${cfgRole.effort}"` : ""})（会重置 session_id）。`;
         }
       }
 
-      // v1.3: Optional sandbox, effort & nativeConvId update on wakeup (preserving warm session_id)
+      // v1.4: Optional sandbox, effort, expertTitle & nativeConvId update on wakeup
+      // Active effort change clears session_id + injected_seqs_json to protect Prompt Cache semantics (#117 option A)
       const antPatch = {};
+      let effortChanged = false;
       if (args.sandbox !== undefined) {
         const validatedSandbox = assertValidSandbox(args.sandbox);
         if (ant.engine === "dsh" && validatedSandbox !== "read-only") {
@@ -1859,12 +1950,24 @@ async function handleToolCall(name, args = {}) {
         antPatch.sandbox = validatedSandbox;
       }
       if (args.effort !== undefined) {
-        antPatch.effort =
-          ant.engine === "codex" ? assertValidEffort(args.effort) : String(args.effort || "");
+        const nextEffort = ant.engine === "codex" ? assertValidEffort(args.effort) : String(args.effort || "");
+        antPatch.effort = nextEffort;
+        effortChanged = String(nextEffort || "") !== String(ant.effort || "");
+      }
+      if (args.expertTitle !== undefined && String(args.expertTitle || "").trim()) {
+        antPatch.expertTitle = sanitizeExpertTitle(args.expertTitle);
       }
       if (typeof args.nativeConvId === "string" && args.nativeConvId.trim()) {
         antPatch.nativeConvId = args.nativeConvId.trim();
       }
+      const sessionReset = Boolean(effortChanged && (ant.session_id || ant.native_conv_id));
+      if (effortChanged) {
+        antPatch.sessionId = "";
+        antPatch.injectedSeqs = [];
+        if (ant.engine === "codex") antPatch.codexArchived = 0;
+      }
+      const hasActiveSession = Boolean(ant.session_id && !sessionReset && !effortChanged);
+      const effectiveExpertTitle = resolveExpertTitle(ant.role, antPatch.expertTitle || ant.expert_title || "");
 
       col = ensureColonyActive(col);
 
@@ -1937,7 +2040,11 @@ async function handleToolCall(name, args = {}) {
       const previousSandbox = ant.sandbox || "read-only";
       const previousRole = ant.role || "";
       const nextSandbox = antPatch.sandbox ?? previousSandbox;
-      const isWarmResume = Boolean(ant.session_id || Number(ant.turns || 0) > 0);
+      const isWarmResume = Boolean(!effortChanged && (ant.session_id || Number(ant.turns || 0) > 0));
+      const promptCachePreserved = hasActiveSession;
+      const effectiveTaskTitle = args.taskTitle
+        ? deriveTaskTitle(args.taskTitle, args.message, ant.name)
+        : (taskId ? store.getTask(col.id, taskId)?.title : "") || "";
 
       if (ant.engine === "native") {
         store.updateAntState(col.id, ant.name, { ...antPatch, state: "working", lastError: "" });
@@ -1946,9 +2053,11 @@ async function handleToolCall(name, args = {}) {
             ? ""
             : buildRoleIdentityConstraint({
                 role: ant.role,
+                expertTitle: effectiveExpertTitle,
                 name: ant.name,
                 sandbox: nextSandbox,
                 channel: ant.channel,
+                taskTitle: effectiveTaskTitle,
                 isWarmResume,
                 previousSandbox,
                 previousRole
@@ -1957,18 +2066,22 @@ async function handleToolCall(name, args = {}) {
           ok: true,
           colonyId: col.id,
           colonyStatus: store.getColony(col.id)?.status || col.status,
-          ant: store.getAnt(col.id, ant.name),
+          ant: formatAntForMcp(store.getAnt(col.id, ant.name)),
+          expertTitle: effectiveExpertTitle,
           seq: post.seq,
           configUpdatedAt,
           ...(configDriftHint ? { configDriftHint } : {}),
-          promptCachePreserved: isWarmResume,
+          promptCachePreserved,
+          sessionReset,
           ...(roleUpdate ? (isWarmResume ? { roleDelta: roleUpdate } : { roleConstraint: roleUpdate }) : {}),
           progress: store.getProgress(col.id),
-          note: "Logged handoff for native ant and switched state back to working."
+          note: sessionReset
+            ? "Logged handoff for native ant; effort changed so session was reset (cold start)."
+            : "Logged handoff for native ant and switched state back to working."
         };
       }
 
-      if (ant.engine === "codex" && ant.session_id && Number(ant.codex_archived || 0) === 1) {
+      if (ant.engine === "codex" && hasActiveSession && Number(ant.codex_archived || 0) === 1) {
         await runCodexArchiveCmd(ant.session_id, "unarchive");
         antPatch.codexArchived = 0;
       }
@@ -1981,9 +2094,11 @@ async function handleToolCall(name, args = {}) {
       const alreadyInjectedSeqs = isWarmResume ? store.getAntInjectedSeqs(col.id, ant.name) : [];
       const isolatedPrompt = composeIsolatedPrompt(args.message, refMsgs, {
         role: ant.role,
+        expertTitle: effectiveExpertTitle,
         name: ant.name,
         sandbox: nextSandbox,
         channel: ant.channel,
+        taskTitle: effectiveTaskTitle,
         isWarmResume,
         previousSandbox,
         previousRole,
@@ -1999,7 +2114,7 @@ async function handleToolCall(name, args = {}) {
         prompt: isolatedPrompt,
         timeoutSec: args.timeoutSec || 300,
         explicitTimeout: args.timeoutSec !== undefined && args.timeoutSec !== null,
-        resume: Boolean(ant.session_id),
+        resume: hasActiveSession,
         recipient: "coordinator",
         kind: "reply",
         refs: args.contextRefs || [],
@@ -2013,15 +2128,20 @@ async function handleToolCall(name, args = {}) {
           ok: res.ok,
           colonyId: col.id,
           colonyStatus: store.getColony(col.id)?.status || col.status,
-          ant: store.getAnt(col.id, ant.name),
+          ant: formatAntForMcp(store.getAnt(col.id, ant.name)),
+          expertTitle: effectiveExpertTitle,
           handoffSeq: post.seq,
           replySeq: res.seq,
           configUpdatedAt,
           ...(configDriftHint ? { configDriftHint } : {}),
-          resumedSession: Boolean(ant.session_id),
-          promptCachePreserved: isWarmResume,
+          resumedSession: hasActiveSession,
+          promptCachePreserved,
+          sessionReset,
           durationMs: res.durationMs,
           totalTokens: res.totalTokens || 0,
+          inputTokens: res.inputTokens || 0,
+          cachedInputTokens: res.cachedInputTokens || 0,
+          reasoningTokens: res.reasoningTokens || 0,
           progress: store.getProgress(col.id),
           content: bounded.text,
           ...(bounded.truncated ? { truncated: true, fullLength: bounded.fullLength } : {}),
@@ -2034,12 +2154,14 @@ async function handleToolCall(name, args = {}) {
         ok: true,
         colonyId: col.id,
         colonyStatus: store.getColony(col.id)?.status || col.status,
-        ant: store.getAnt(col.id, ant.name),
+        ant: formatAntForMcp(store.getAnt(col.id, ant.name)),
+        expertTitle: effectiveExpertTitle,
         handoffSeq: post.seq,
         configUpdatedAt,
         ...(configDriftHint ? { configDriftHint } : {}),
-        resumedSession: Boolean(ant.session_id),
-        promptCachePreserved: isWarmResume,
+        resumedSession: hasActiveSession,
+        promptCachePreserved,
+        sessionReset,
         progress: store.getProgress(col.id),
         status: "dispatched",
         slots: runner.getSlotStats(col.id)
@@ -2082,14 +2204,21 @@ async function handleToolCall(name, args = {}) {
         durationMs: effectiveDurationMs,
         totalTokens: effectiveTotalTokens
       });
+      const cleanExpertTitleArg =
+        args.expertTitle !== undefined && String(args.expertTitle || "").trim()
+          ? sanitizeExpertTitle(args.expertTitle)
+          : "";
       if (
         existingAnt &&
-        (args.markAntState || hasExplicitDuration || effectiveDurationMs > 0 || effectiveTotalTokens > 0 || cleanSessionId || cleanNativeConvId)
+        (args.markAntState || hasExplicitDuration || effectiveDurationMs > 0 || effectiveTotalTokens > 0 || cleanSessionId || cleanNativeConvId || cleanExpertTitleArg)
       ) {
         const antPatch = {};
         if (args.markAntState) {
           antPatch.state = args.markAntState;
           antPatch.incrementTurn = args.markAntState === "waiting" || args.markAntState === "done";
+        }
+        if (cleanExpertTitleArg) {
+          antPatch.expertTitle = cleanExpertTitleArg;
         }
         if (hasExplicitDuration || effectiveDurationMs > 0) {
           antPatch.lastDurationMs = effectiveDurationMs;
@@ -2261,7 +2390,7 @@ async function handleToolCall(name, args = {}) {
         liveActivity: runner.getLiveActivities(col.id),
         progress: store.getProgress(col.id),
         tasks: store.listTasks(col.id),
-        ants: store.listAnts(col.id),
+        ants: store.listAnts(col.id).map(formatAntForMcp),
         incidents: store.listIncidents(col.id, 50),
         ...(args.includeCheckpoint ? { checkpoint: store.buildColonyCheckpoint(col.id, { cwd: col.cwd }) } : {}),
         quotas: compactQuotasForMcp(quotas),
@@ -2286,20 +2415,28 @@ async function handleToolCall(name, args = {}) {
         codexBackpressure: runner.isCodexBackpressureActive(),
         liveActivity: runner.getLiveActivities(col.id),
         progress: store.getProgress(col.id),
-        ants: store.listAnts(col.id).map((a) => ({
-          name: a.name,
-          role: a.role,
-          engine: a.engine,
-          model: a.model,
-          effort: a.effort,
-          state: a.state,
-          turns: a.turns,
-          totalTokens: Number(a.total_tokens || 0),
-          lastDurationMs: a.last_duration_ms,
-          ...(a.last_activity_at ? { lastActivityAt: a.last_activity_at } : {}),
-          ...(a.last_activity_summary ? { lastActivitySummary: a.last_activity_summary } : {}),
-          ...(a.last_error ? { lastError: a.last_error } : {})
-        })),
+        ants: store.listAnts(col.id).map((a) => {
+          const resolvedExpert = resolveExpertTitle(a.role, a.expert_title || "");
+          return {
+            name: a.name,
+            role: a.role,
+            expertTitle: resolvedExpert,
+            expert_title: resolvedExpert,
+            engine: a.engine,
+            model: a.model,
+            effort: a.effort,
+            state: a.state,
+            turns: a.turns,
+            totalTokens: Number(a.total_tokens || 0),
+            inputTokens: Number(a.input_tokens || 0),
+            cachedInputTokens: Number(a.cached_input_tokens || 0),
+            reasoningTokens: Number(a.reasoning_tokens || 0),
+            lastDurationMs: a.last_duration_ms,
+            ...(a.last_activity_at ? { lastActivityAt: a.last_activity_at } : {}),
+            ...(a.last_activity_summary ? { lastActivitySummary: a.last_activity_summary } : {}),
+            ...(a.last_error ? { lastError: a.last_error } : {})
+          };
+        }),
         newMessages: newMessages.map((r) => {
           const base = {
             seq: r.seq,
@@ -2308,6 +2445,9 @@ async function handleToolCall(name, args = {}) {
             kind: r.kind,
             durationMs: r.duration_ms,
             totalTokens: Number(r.total_tokens || 0),
+            inputTokens: Number(r.input_tokens || 0),
+            cachedInputTokens: Number(r.cached_input_tokens || 0),
+            reasoningTokens: Number(r.reasoning_tokens || 0),
             summary: r.summary
           };
           if (compact) return base;
@@ -2340,9 +2480,20 @@ async function handleToolCall(name, args = {}) {
             ? assertValidEffort(args.effort)
             : String(args.effort || "")
           : ant.effort;
+      const modelChanged = String(args.model || "") !== String(ant.model || "");
+      const effortChanged = args.effort !== undefined && String(nextEffort || "") !== String(ant.effort || "");
+      const sessionReset = Boolean(modelChanged || effortChanged);
+      const promptCachePreserved = Boolean(ant.session_id && !sessionReset);
       const updated = store.updateAntState(col.id, args.name, {
         model: args.model,
-        effort: nextEffort
+        effort: nextEffort,
+        ...(sessionReset
+          ? {
+              sessionId: "",
+              injectedSeqs: [],
+              ...(ant.engine === "codex" ? { codexArchived: 0 } : {})
+            }
+          : {})
       });
       const msg = store.postMessage({
         colonyId: col.id,
@@ -2352,9 +2503,15 @@ async function handleToolCall(name, args = {}) {
         senderModel: "Coordinator",
         recipient: ant.name,
         kind: "decision",
-        content: `[model_switch] @${ant.name}: ${ant.model}${ant.effort ? `(${ant.effort})` : ""} → ${updated.model}${updated.effort ? `(${updated.effort})` : ""}${args.reason ? ` | 原因：${args.reason}` : ""}`
+        content: `[model_switch] @${ant.name}: ${ant.model}${ant.effort ? `(${ant.effort})` : ""} → ${updated.model}${updated.effort ? `(${updated.effort})` : ""}${sessionReset ? " | sessionReset=true (cold restart)" : ""}${args.reason ? ` | 原因：${args.reason}` : ""}`
       });
-      return { ok: true, ant: updated, seq: msg.seq };
+      return {
+        ok: true,
+        ant: formatAntForMcp(updated),
+        seq: msg.seq,
+        sessionReset,
+        promptCachePreserved
+      };
     }
 
     case "colony_kill": {

@@ -352,6 +352,12 @@
     :root[data-skin="tactile"] .ov-goal-wrap > .goal-card,
     :root[data-skin="tactile"] #tab-overview > .quota-card,
     :root[data-skin="tactile"] .cfg-dd-portal,
+    :root[data-skin="tactile"] .cfg-top-bar,
+    :root[data-skin="tactile"] .cfg-options-row,
+    :root[data-skin="tactile"] .cfg-table tbody tr,
+    :root[data-skin="tactile"] .cfg-card,
+    :root[data-skin="tactile"] .cfg-effort-seg,
+    :root[data-skin="tactile"] .cfg-advanced,
     :root[data-skin="tactile"] .glass-popover,
     :root[data-skin="tactile"] .q-deck-card > .q-tile,
     :root[data-skin="tactile"] .nest-player,
@@ -2113,6 +2119,88 @@
       background: color-mix(in srgb, var(--eng-queen) 14%, var(--ac-card));
       color: var(--eng-queen);
       border-color: color-mix(in srgb, var(--eng-queen) 34%, transparent);
+    }
+
+    /* v1.4.0 Expert identity badge, active worker duty line & Prompt Cache hit rate pill */
+    .expert-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 20px;
+      max-width: 168px;
+      padding: 0 8px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 650;
+      letter-spacing: 0.01em;
+      background: color-mix(in srgb, var(--eng-native) 15%, var(--ac-card));
+      color: var(--eng-native);
+      border: 1px solid color-mix(in srgb, var(--eng-native) 36%, transparent);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex: none;
+    }
+    .expert-badge.codex {
+      background: color-mix(in srgb, var(--eng-codex) 15%, var(--ac-card));
+      color: var(--eng-codex);
+      border-color: color-mix(in srgb, var(--eng-codex) 36%, transparent);
+    }
+    .expert-badge.dsh {
+      background: color-mix(in srgb, var(--eng-dsh) 15%, var(--ac-card));
+      color: var(--eng-dsh);
+      border-color: color-mix(in srgb, var(--eng-dsh) 36%, transparent);
+    }
+    .expert-badge.queen {
+      background: color-mix(in srgb, var(--eng-queen) 16%, var(--ac-card));
+      color: var(--eng-queen);
+      border-color: color-mix(in srgb, var(--eng-queen) 38%, transparent);
+    }
+    .expert-badge.is-compact {
+      height: 18px;
+      max-width: 128px;
+      padding: 0 6px;
+      font-size: 10px;
+      font-weight: 600;
+    }
+    .workspace-worker-duty {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      margin: 0 0 10px;
+      font-size: 12.5px;
+      line-height: 1.4;
+      color: var(--ac-fg-2);
+      min-width: 0;
+    }
+    .workspace-worker-duty .duty-lbl {
+      flex: none;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--ac-fg-muted);
+      letter-spacing: 0.02em;
+    }
+    .workspace-worker-duty .duty-text {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .cache-hit-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 19px;
+      padding: 0 7px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
+      color: var(--ac-ok);
+      background: color-mix(in srgb, var(--ac-ok) 13%, var(--ac-card));
+      border: 1px solid color-mix(in srgb, var(--ac-ok) 32%, transparent);
+      white-space: nowrap;
+      flex: none;
     }
 
     /* Channel identity pill badges (main=Red, plan=Orange, code=Blue, verify=LightGreen) */
@@ -7268,16 +7356,13 @@
       .cfg-table tbody {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
-      /* Odd-count leading stage spans full width (matches mockup's top full-width card!) */
-      .cfg-table tbody tr:first-child:nth-last-child(odd) {
-        grid-column: 1 / -1;
-      }
     }
-    .cfg-table tbody tr {
+    .cfg-table tbody tr,
+    .cfg-card {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(180px, 235px) auto;
-      align-items: center;
-      gap: 8px 12px;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: start;
+      gap: 10px 12px;
       padding: 14px 16px;
       border-radius: 20px;
       border: var(--ov-frame-border);
@@ -7287,7 +7372,8 @@
       box-shadow: var(--ov-card-shadow);
       transition: transform 0.14s var(--ac-ease), background-color 0.14s ease, box-shadow 0.16s ease;
     }
-    .cfg-table tbody tr:hover {
+    .cfg-table tbody tr:hover,
+    .cfg-card:hover {
       transform: translateY(-1px);
       background: var(--ov-deck-front);
       box-shadow: var(--ov-deck-front-shadow);
@@ -7299,17 +7385,202 @@
       text-align: left;
       min-width: 0;
     }
-    .cfg-table td[data-col="pool"] {
-      justify-self: end;
+    .cfg-table td[data-col="stage"] {
+      grid-column: 1;
     }
-    @media (max-width: 1100px) {
-      .cfg-table tbody tr {
+    .cfg-table td[data-col="pool"] {
+      grid-column: 2;
+      justify-self: end;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 5px;
+    }
+    .cfg-table td[data-col="model"] {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    @media (max-width: 520px) {
+      .cfg-table tbody tr,
+      .cfg-card {
         grid-template-columns: minmax(0, 1fr);
         gap: 8px;
+        padding: 12px 13px;
       }
       .cfg-table td[data-col="pool"] {
+        grid-column: 1;
         justify-self: start;
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
       }
+    }
+    .cfg-effort-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+    .cfg-effort-lbl {
+      font-size: 10.5px;
+      font-weight: 650;
+      color: var(--ac-fg-muted);
+      white-space: nowrap;
+      flex: none;
+    }
+    .cfg-effort-seg {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 3px;
+      padding: 3px;
+      max-width: 100%;
+      border-radius: 14px;
+      background: var(--ac-surface-2);
+      border: 1px solid var(--ac-line);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+    .cfg-effort-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      height: 24px;
+      padding: 0 9px;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--ac-fg-2);
+      font-family: var(--ac-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+    }
+    .cfg-effort-btn:hover {
+      background: var(--ac-surface-1);
+      color: var(--ac-fg);
+    }
+    .cfg-effort-btn:focus-visible {
+      outline: 2px solid var(--ac-primary);
+      outline-offset: 1px;
+    }
+    .cfg-effort-btn.is-warn:not(.active) {
+      color: var(--ac-warn);
+      border-color: color-mix(in srgb, var(--ac-warn) 34%, transparent);
+    }
+    .cfg-effort-btn.active {
+      background: var(--ac-lime);
+      color: var(--ac-lime-ink);
+      border-color: color-mix(in srgb, var(--ac-lime-ink) 18%, transparent);
+      font-weight: 700;
+      box-shadow: 0 1px 6px var(--ac-lime-glow);
+    }
+    .cfg-warn-dot {
+      font-style: normal;
+      font-size: 9.5px;
+      line-height: 1;
+    }
+    .cfg-effort-readonly {
+      display: inline-flex;
+      align-items: center;
+      height: 24px;
+      padding: 0 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 550;
+      color: var(--ac-fg-muted);
+      background: var(--ac-surface-2);
+      border: 1px dashed var(--ac-line-strong);
+      white-space: nowrap;
+    }
+    .cfg-effort-micro {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-family: var(--ac-mono);
+      font-size: 9.5px;
+      font-weight: 600;
+      color: var(--ac-fg-muted);
+      background: var(--ac-surface-2);
+      border: 1px solid var(--ac-line);
+      white-space: nowrap;
+    }
+    .cfg-warn-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--ac-warn);
+      background: color-mix(in srgb, var(--ac-warn) 16%, transparent);
+      border: 1px solid color-mix(in srgb, var(--ac-warn) 42%, transparent);
+      white-space: nowrap;
+    }
+    .cfg-dd-opt:is(:hover, :focus-visible, .is-focused, [aria-selected="true"]) :is(.cfg-effort-micro, .cfg-warn-pill) {
+      color: var(--ac-lime-ink);
+      background: color-mix(in srgb, var(--ac-lime-ink) 12%, var(--ac-lime));
+      border-color: color-mix(in srgb, var(--ac-lime-ink) 36%, var(--ac-lime));
+    }
+    .cfg-advanced {
+      border-radius: 20px;
+      border: var(--ov-frame-border);
+      background: var(--ac-glass);
+      backdrop-filter: var(--ac-glass-blur);
+      -webkit-backdrop-filter: var(--ac-glass-blur);
+      box-shadow: var(--ov-card-shadow);
+      overflow: hidden;
+    }
+    .cfg-advanced-summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 12px 16px;
+      cursor: pointer;
+      user-select: none;
+      color: var(--ac-fg);
+      font-size: 13px;
+      font-weight: 650;
+    }
+    .cfg-advanced-summary::-webkit-details-marker { display: none; }
+    .cfg-advanced-summary-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .cfg-advanced-summary-pills {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ac-fg-muted);
+    }
+    .cfg-advanced-chev {
+      display: inline-block;
+      font-size: 11px;
+      color: var(--ac-fg-muted);
+      transition: transform 0.16s ease;
+    }
+    .cfg-advanced[open] .cfg-advanced-chev {
+      transform: rotate(90deg);
+    }
+    .cfg-advanced-body {
+      padding: 0 12px 12px;
+      border-top: 1px solid var(--ac-line);
+      padding-top: 12px;
     }
     .cfg-table tr:last-child td { border-bottom: none; }
     .cfg-stage-name {
@@ -7677,6 +7948,9 @@
     :root[data-skin="tokusatsu"] .board-toolbar,
     :root[data-skin="tokusatsu"] .msg-row,
     :root[data-skin="tokusatsu"] .m-row,
+    :root[data-skin="tokusatsu"] .cfg-table tbody tr,
+    :root[data-skin="tokusatsu"] .cfg-card,
+    :root[data-skin="tokusatsu"] .cfg-advanced,
     :root[data-skin="tokusatsu"] .incident-log-card,
     :root[data-skin="tokusatsu"] .skin-gallery-popover {
       border-radius: 6px 20px 6px 20px;
@@ -7759,6 +8033,9 @@
     :root[data-skin="meadow"] .board-toolbar,
     :root[data-skin="meadow"] .msg-row,
     :root[data-skin="meadow"] .m-row,
+    :root[data-skin="meadow"] .cfg-table tbody tr,
+    :root[data-skin="meadow"] .cfg-card,
+    :root[data-skin="meadow"] .cfg-advanced,
     :root[data-skin="meadow"] .incident-log-card,
     :root[data-skin="meadow"] .skin-gallery-popover {
       border-radius: 26px;
@@ -7865,6 +8142,9 @@
     :root[data-skin="avengers"] .board-toolbar,
     :root[data-skin="avengers"] .msg-row,
     :root[data-skin="avengers"] .m-row,
+    :root[data-skin="avengers"] .cfg-table tbody tr,
+    :root[data-skin="avengers"] .cfg-card,
+    :root[data-skin="avengers"] .cfg-advanced,
     :root[data-skin="avengers"] .incident-log-card,
     :root[data-skin="avengers"] .skin-gallery-popover {
       border-radius: 4px;
@@ -8233,7 +8513,7 @@
         </button>
       </div>
       <div class="header-right-grp">
-        <span id="pluginVersionTag" class="hdr-chip version-chip header-version-pill" title="当前 Ant Colony 插件版本">v1.3.8</span>
+        <span id="pluginVersionTag" class="hdr-chip version-chip header-version-pill" title="当前 Ant Colony 插件版本">v1.4.0</span>
         <button type="button" class="icon-btn header-menu-toggle" id="headerMenuToggle" popovertarget="headerMenu"
           aria-label="蚁群与版本菜单">⋯</button>
       </div>
@@ -8605,7 +8885,7 @@
         nestReplayTimer: null,
         nestReplaySpeed: 1,
         nestExpandAll: false,
-        pluginVersion: "1.3.8",
+        pluginVersion: "1.4.0",
         autoUpdateEnabled: false,
         autoUpdateToggling: false,
         updateChecking: false,
@@ -8615,6 +8895,7 @@
         cfgDirty: false,
         cfgSaving: false,
         cfgStatusMsg: "",
+        cfgAdvancedOpen: false,
         codexAutoArchive: true,
         cfgSaveAsDefault: true
       };
@@ -9195,6 +9476,98 @@
         verifier: "代码审查"
       };
 
+      const DEFAULT_ROLE_EXPERT_TITLES = {
+        coordinator: "总控架构蚁后",
+        "prompt-refiner": "需求梳理专家",
+        architect: "架构规划专家",
+        "coder-neon": "原生全栈专家",
+        "coder-sol": "核心编码专家",
+        "deep-solver": "疑难攻坚专家",
+        "light-task": "轻量快跑专家",
+        "vision-ui": "视觉UI专家",
+        verifier: "独立终审专家",
+        "image-gen": "视觉生图专家"
+      };
+
+      function expertTitleOf(ant, fallbackRole, fallbackName) {
+        const raw = typeof ant?.expertTitle === "string" && ant.expertTitle.trim()
+          ? ant.expertTitle.trim()
+          : typeof ant?.expert_title === "string" && ant.expert_title.trim()
+            ? ant.expert_title.trim()
+            : "";
+        if (raw) return raw.slice(0, 20);
+        const name = String(ant?.name ?? fallbackName ?? "").trim().toLowerCase();
+        const role = String(ant?.role ?? fallbackRole ?? "").trim().toLowerCase();
+        if (name === "coordinator" || role === "coordinator") return "总控架构蚁后";
+        const serverTitles = ui.state?.roleExpertTitles || {};
+        if (role && serverTitles[role]) return serverTitles[role];
+        if (role && DEFAULT_ROLE_EXPERT_TITLES[role]) return DEFAULT_ROLE_EXPERT_TITLES[role];
+        const hay = `${role} ${name}`;
+        if (/image|gen|生图|绘图/.test(hay)) return "视觉生图专家";
+        if (/refin|prompt|润色|需求/.test(hay)) return "需求梳理专家";
+        if (/arch|plan|规划|架构/.test(hay)) return "架构规划专家";
+        if (/verif|review|qa|test|审查|验收|终审/.test(hay)) return "独立终审专家";
+        if (/vision|visual|ui|polish|视觉|看板/.test(hay)) return "视觉UI专家";
+        if (/deep|solver|debug|fix|攻坚|疑难/.test(hay)) return "疑难攻坚专家";
+        if (/light|fast|快跑|轻量/.test(hay)) return "轻量快跑专家";
+        if (/neon|全栈/.test(hay)) return "原生全栈专家";
+        if (/sol|cod|impl|dev|编码/.test(hay)) return "核心编码专家";
+        return "协作专家";
+      }
+
+      function computeCacheHitPct(inputTokens, cachedInputTokens) {
+        const inp = Number(inputTokens || 0);
+        if (!Number.isFinite(inp) || inp <= 0) return null;
+        const cached = Math.max(0, Number(cachedInputTokens || 0) || 0);
+        return Math.max(0, Math.min(100, Math.round((cached / inp) * 100)));
+      }
+
+      function resolveStateCacheStats(state) {
+        if (state?.cacheStats && typeof state.cacheStats === "object") {
+          const inp = Math.max(0, Number(state.cacheStats.inputTokens || 0) || 0);
+          const cached = Math.max(0, Number(state.cacheStats.cachedInputTokens || 0) || 0);
+          const reasoning = Math.max(0, Number(state.cacheStats.reasoningTokens || 0) || 0);
+          const hit = state.cacheStats.hitRatePct === null || state.cacheStats.hitRatePct === undefined
+            ? computeCacheHitPct(inp, cached)
+            : Number.isFinite(Number(state.cacheStats.hitRatePct))
+              ? Math.max(0, Math.min(100, Math.round(Number(state.cacheStats.hitRatePct))))
+              : null;
+          return { inputTokens: inp, cachedInputTokens: cached, reasoningTokens: reasoning, hitRatePct: hit };
+        }
+        let inp = 0;
+        let cached = 0;
+        let reasoning = 0;
+        for (const a of state?.ants || []) {
+          inp += Math.max(0, Number(a?.input_tokens ?? a?.inputTokens ?? 0) || 0);
+          cached += Math.max(0, Number(a?.cached_input_tokens ?? a?.cachedInputTokens ?? 0) || 0);
+          reasoning += Math.max(0, Number(a?.reasoning_tokens ?? a?.reasoningTokens ?? 0) || 0);
+        }
+        return { inputTokens: inp, cachedInputTokens: cached, reasoningTokens: reasoning, hitRatePct: computeCacheHitPct(inp, cached) };
+      }
+
+      function currentTaskSummaryForAnt(state, ant) {
+        if (!ant) return "";
+        if (ant.name === "coordinator") {
+          const p = state?.progress || {};
+          return `全局协调与派活验收（已完成 ${p.completed || 0}/${p.total || 0}）`;
+        }
+        if (safeStateClass(ant.state) === "working") {
+          const live = String(ant.last_activity_summary || "").replace(/\s+/g, " ").trim();
+          if (live) return live;
+        }
+        const tasks = Array.isArray(state?.tasks) ? state.tasks.filter((t) => t.assignee === ant.name) : [];
+        if (tasks.length) {
+          const picked = tasks.find((t) => safeStateClass(t.status) === "working")
+            || tasks.find((t) => safeStateClass(t.status) === "error")
+            || tasks[tasks.length - 1];
+          const cleaned = cleanTaskTitleClient(picked.title, "");
+          if (cleaned) return cleaned;
+        }
+        return ant.last_error
+          ? `异常：${String(ant.last_error).replace(/\s+/g, " ").trim().slice(0, 48)}`
+          : `${expertTitleOf(ant)} · 待命执行`;
+      }
+
       function roleTagOf(role, name, engine, model) {
         if (name === "coordinator" || role === "coordinator") return "总控协调";
         const serverTags = ui.state?.roleShortTags || {};
@@ -9683,7 +10056,9 @@
         }
         const busy = (s.workingAnts || 0) + (s.queuedAnts || 0);
         const tok = s.totalTokens > 0 ? ` · ${fmtTokens(s.totalTokens)}` : "";
-        el.footerSummary.textContent = `${s.totalAnts || 0} 工蚁 (${busy} 忙碌 / ${s.doneAnts || 0} 已完成) · ${p.completed || 0}/${p.total || 0} 子任务 · ${s.totalMessages || 0} 消息${tok}`;
+        const cStats = resolveStateCacheStats(state);
+        const cacheTxt = cStats.hitRatePct !== null ? ` · 缓存命中 ${cStats.hitRatePct}%` : "";
+        el.footerSummary.textContent = `${s.totalAnts || 0} 工蚁 (${busy} 忙碌 / ${s.doneAnts || 0} 已完成) · ${p.completed || 0}/${p.total || 0} 子任务 · ${s.totalMessages || 0} 消息${tok}${cacheTxt}`;
         el.footerSync.textContent = `同步于 ${fmtTime(state.timestamp || Date.now())} · head #${state.head || 0}`;
       }
 
@@ -10060,6 +10435,11 @@
             <span>${esc(advice.summary || "额度感知调度就绪：余量充裕引擎优先承接并行子任务")}</span>
           </div>`;
 
+        const cacheStats = resolveStateCacheStats(state);
+        const cacheBadgeHtml = cacheStats.hitRatePct !== null
+          ? `<span class="cache-hit-pill" title="Prompt Cache 命中：${esc(fmtTokens(cacheStats.cachedInputTokens))} / 输入 ${esc(fmtTokens(cacheStats.inputTokens))}${cacheStats.reasoningTokens > 0 ? ` · 推理 ${esc(fmtTokens(cacheStats.reasoningTokens))}` : ""}">缓存命中 ${cacheStats.hitRatePct}%</span>`
+          : "";
+
         return `<section class="card quota-card${isExpanded ? " is-expanded open" : ""}" aria-label="模型额度面板">
           <div class="q-deck-head">
             <div class="q-deck-title-grp">
@@ -10067,6 +10447,7 @@
               ${isExpanded
                 ? `<span class="card-sub" title="${esc(updatedTxt + nextTxt)}">${esc(updatedTxt)}</span>`
                 : `<span class="q-deck-counter" data-q-deck-counter title="${esc(updatedTxt + nextTxt)}">${deckIdx + 1} / 3</span>`}
+              ${cacheBadgeHtml}
             </div>
             <div class="q-deck-controls">
               ${refreshQuotaBtnHtml}
@@ -10255,7 +10636,11 @@
         const curWorkerIdx = worker ? Math.max(0, roster.indexOf(worker)) : 0;
         let workerHtml = '<div class="workspace-empty card-sub">此频道暂无工蚁</div>';
         if (worker) {
-          const { vendor } = engineMeta(worker.engine, worker.model, worker.name);
+          const workerMeta = engineMeta(worker.engine, worker.model, worker.name);
+          const vendor = workerMeta.vendor;
+          const workerEngKey = safeEngineKey(workerMeta.key);
+          const workerExpert = expertTitleOf(worker, worker.role, worker.name);
+          const workerDuty = currentTaskSummaryForAnt(state, worker);
           const live = worker.state === "working";
           const status = stateMeta(safeStateClass(worker.state)).label;
           const tokens = Number.isFinite(worker.total_tokens) ? fmtTokens(worker.total_tokens).replace(/ tok$/, " tokens") : "";
@@ -10288,9 +10673,11 @@
                   <article class="workspace-worker" data-focused-worker="${esc(worker.name)}">
                     <div class="workspace-worker-top">
                       <span class="badge workspace-worker-kicker">${live ? "ACTIVE WORKER" : "WORKER"}</span>
+                      <span class="expert-badge ${workerEngKey}" title="专家身份：${esc(workerExpert)}">${esc(workerExpert)}</span>
                       <span class="workspace-live">${live ? 'Live <span class="live-dot" aria-hidden="true"></span>' : esc(status)}</span>
                     </div>
                     <h3><strong class="worker-title-name">${esc(worker.name)}</strong>${worker.model ? ` <span class="worker-title-sep">·</span> <span class="worker-title-model">${esc(worker.model)}</span>` : ""}</h3>
+                    ${workerDuty ? `<div class="workspace-worker-duty" title="${esc(workerDuty)}"><span class="duty-lbl">当前职责</span><span class="duty-text">${esc(workerDuty)}</span></div>` : ""}
                     <div class="workspace-worker-meta">
                       <span class="badge">${esc(vendor)} Engine</span>
                       ${readout ? `<span class="badge">${esc(readout)}</span>` : ""}
@@ -10418,7 +10805,8 @@
           slots: state.engineSlots,
           bp: Boolean(state.codexBackpressure || state.codexConcurrency?.codexBackpressure),
           engTok: state.engineTokenStats,
-          ants: (state.ants || []).map((a) => `${a.name}:${a.state}:${a.channel}:${a.engine}:${a.model}:${a.role}:${a.total_tokens}:${a.last_duration_ms}:${a.last_activity_at || 0}:${a.last_activity_summary || ""}:${a.updated_at}`),
+          cStats: resolveStateCacheStats(state),
+          ants: (state.ants || []).map((a) => `${a.name}:${a.state}:${a.channel}:${a.engine}:${a.model}:${a.role}:${a.expertTitle || a.expert_title || ""}:${a.total_tokens}:${a.input_tokens || 0}:${a.cached_input_tokens || 0}:${a.last_duration_ms}:${a.last_activity_at || 0}:${a.last_activity_summary || ""}:${a.updated_at}`),
           tasks: (state.tasks || []).map((t) => `${t.task_id}:${t.title}:${t.group_id}:${t.group_title}:${t.status}:${t.assignee}:${t.updated_at}`),
           inc: (state.incidents || []).map((x) => `${x.id}:${x.resolved}:${x.severity}:${x.message}:${x.resolved_at || ""}`),
           incExp: ui.incidentsExpanded,
@@ -12221,6 +12609,7 @@
         const em = engineMeta(m.sender_engine || senderAnt?.engine, m.sender_model || senderAnt?.model, m.sender);
         const engKey = safeEngineKey(em.key);
         const rTag = roleTagOf(senderAnt?.role, m.sender, m.sender_engine || senderAnt?.engine, m.sender_model || senderAnt?.model);
+        const expTitle = expertTitleOf(senderAnt, senderAnt?.role, m.sender);
         const kl = kindLabel(m.kind);
         const dur = fmtDuration(m.duration_ms);
         const refs = Array.isArray(m.refs) ? m.refs : [];
@@ -12234,7 +12623,7 @@
         art.dataset.channel = m.channel || "main";
         art.dataset.sender = m.sender || "";
         art.dataset.recipient = m.recipient || "all";
-        art.dataset.hay = `#${m.seq} ${m.sender} ${rTag} ${m.recipient} ${m.sender_model} ${m.channel} ${summaryText} ${fullText}`.toLowerCase();
+        art.dataset.hay = `#${m.seq} ${m.sender} ${expTitle} ${rTag} ${m.recipient} ${m.sender_model} ${m.channel} ${summaryText} ${fullText}`.toLowerCase();
 
         const refsHtml = refs.length
           ? `<div class="msg-refs"><span>引用:</span>${refs
@@ -12254,7 +12643,7 @@
               <div class="msg-author-grp">
                 <button type="button" class="seq-btn" data-jump-seq="${m.seq}">#${m.seq}</button>
                 <span class="msg-sender">${esc(m.sender)}</span>
-                <span class="role-tag ${engKey}">${esc(rTag)}</span>
+                <span class="expert-badge is-compact ${engKey}" title="专家身份：${esc(expTitle)}">${esc(expTitle)}</span>
                 ${m.sender_model ? `<span class="eng-pill ${engKey}">${esc(em.vendor)} · ${esc(m.sender_model)}</span>` : ""}
                 <span class="msg-to">→ @${esc(m.recipient || "all")}</span>
               </div>
@@ -12406,7 +12795,7 @@
           st: state.colony?.status,
           ko: ui.killedOpen,
           head: state.head,
-          ants: (state.ants || []).map((a) => `${a.name}:${a.state}:${a.model}:${a.turns}:${a.last_duration_ms}:${a.last_error}:${a.last_activity_at || 0}:${a.last_activity_summary || ""}:${a.total_tokens}:${a.currentTaskTokens || 0}:${a.colonyTokens || 0}`)
+          ants: (state.ants || []).map((a) => `${a.name}:${a.state}:${a.model}:${a.expertTitle || a.expert_title || ""}:${a.turns}:${a.last_duration_ms}:${a.last_error}:${a.last_activity_at || 0}:${a.last_activity_summary || ""}:${a.total_tokens}:${a.input_tokens || 0}:${a.cached_input_tokens || 0}:${a.reasoning_tokens || 0}:${a.currentTaskTokens || 0}:${a.colonyTokens || 0}`)
         });
         if (!force && sig === ui.lastMembersSig) return;
         ui.lastMembersSig = sig;
@@ -12431,6 +12820,14 @@
           const safeSt = safeStateClass(a.state);
           const sm = stateMeta(safeSt);
           const rTag = roleTagOf(a.role, a.name, a.engine, a.model);
+          const expTitle = expertTitleOf(a, a.role, a.name);
+          const antInputTok = Math.max(0, Number(a.input_tokens ?? a.inputTokens ?? 0) || 0);
+          const antCachedTok = Math.max(0, Number(a.cached_input_tokens ?? a.cachedInputTokens ?? 0) || 0);
+          const antReasonTok = Math.max(0, Number(a.reasoning_tokens ?? a.reasoningTokens ?? 0) || 0);
+          const antCacheHit = computeCacheHitPct(antInputTok, antCachedTok);
+          const cachePillHtml = antCacheHit !== null
+            ? `<span class="cache-hit-pill" title="Prompt Cache 命中：${esc(fmtTokens(antCachedTok))} / 输入 ${esc(fmtTokens(antInputTok))}${antReasonTok > 0 ? ` · 推理 ${esc(fmtTokens(antReasonTok))}` : ""}">缓存命中 ${antCacheHit}%</span>`
+            : "";
           const lp = lastMsgByAnt.get(a.name);
           const dur = fmtDuration(a.last_duration_ms);
           const rawCurTok = Number(a.currentTaskTokens);
@@ -12454,7 +12851,7 @@
           const tokTip = isNativeHostPool
             ? "Antigravity 原生子代理 Token 由宿主池统一计量"
             : `当前任务消耗 ${fmtTokens(taskTokens)}${colonyTotalTok > taskTokens ? ` · 本群累计 ${fmtTokens(colonyTotalTok)}` : ""}`;
-          const hay = `${a.name} ${a.role} ${rTag} ${a.engine} ${em.vendor} ${a.model} ${a.channel} ${sm.label}`.toLowerCase();
+          const hay = `${a.name} ${a.role} ${expTitle} ${rTag} ${a.engine} ${em.vendor} ${a.model} ${a.channel} ${sm.label}`.toLowerCase();
           const filterGroup = (safeSt === "working" || safeSt === "queued" || safeSt === "error") ? "working" : safeSt === "done" ? "done" : "other";
           return `<div class="m-row eng-${engKey} st-${safeSt}" data-member-row data-mstate="${filterGroup}" data-mhay="${esc(hay)}" data-filter-ant="${esc(a.name)}">
             <div class="m-tile ${engKey}">
@@ -12464,7 +12861,7 @@
               <div class="m-head">
                 <div class="m-who">
                   <span class="m-name">@${esc(a.name)}</span>
-                  <span class="m-role">— ${esc(rTag)}</span>
+                  <span class="expert-badge is-compact ${engKey}" title="专家身份：${esc(expTitle)}">${esc(expTitle)}</span>
                 </div>
                 <div class="m-tok-kpi${isNativeHostPool ? " is-muted" : ""}" title="${esc(tokTip)}">
                   <strong>${esc(tokMainVal)}</strong>
@@ -12478,6 +12875,7 @@
                 <span class="badge">${a.sandbox === "workspace-write" ? "读写" : "只读"}</span>
                 ${a.worktree ? '<span class="badge">worktree</span>' : ""}
                 <span class="badge num">${Number(a.turns || 0)} 轮</span>
+                ${cachePillHtml}
                 ${dur ? `<span class="badge num">⏱ ${esc(dur)}</span>` : ""}
                 ${lp ? `<button type="button" class="seq-btn" data-jump-seq="${lp.seq}" title="跳转最新发帖 #${lp.seq}">#${lp.seq}</button>` : ""}
               </div>
@@ -12494,9 +12892,10 @@
         const queenActive = Boolean(col && col.status !== "done");
         const queenSt = safeStateClass(queenActive ? "working" : "idle");
         const totalTok = Number(state.summary?.totalTokens || 0);
+        const queenExpert = expertTitleOf(ants.find((a) => a.name === "coordinator"), "coordinator", "coordinator");
         const queenHtml = `<div class="m-group" data-mgroup>
           <div class="m-sec-hdr">蚁后 Coordinator</div>
-          <div class="m-row eng-queen st-${queenSt}" data-member-row data-mstate="queen" data-mhay="coordinator 蚁后 主控 总控协调 在线" data-filter-ant="coordinator">
+          <div class="m-row eng-queen st-${queenSt}" data-member-row data-mstate="queen" data-mhay="coordinator 蚁后 主控 ${esc(queenExpert)} 总控协调 在线" data-filter-ant="coordinator">
             <div class="m-tile queen">
               ${antSvgHtml({ name: "coordinator", engine: "queen", state: queenSt, width: 34, height: 26 })}
             </div>
@@ -12504,7 +12903,7 @@
               <div class="m-head">
                 <div class="m-who">
                   <span class="m-name">@coordinator</span>
-                  <span class="role-tag queen">总控协调</span>
+                  <span class="expert-badge queen">${esc(queenExpert)}</span>
                   <span class="badge queen-live"><span class="q-live-dot${queenActive ? " pulse" : ""}" aria-hidden="true"></span>${queenActive ? "主控编排中" : "在线待命 · 随时唤醒"}</span>
                 </div>
               </div>
@@ -12637,20 +13036,255 @@
         return null;
       }
 
+      const EFFORT_ORDER = ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"];
+      const EFFORT_SHORT_BADGE = {
+        low: "L",
+        medium: "M",
+        high: "H",
+        xhigh: "XH",
+        max: "MAX",
+        ultra: "U",
+        persistent: "P"
+      };
+      const HIGH_COST_EFFORTS = new Set(["xhigh", "max", "ultra", "persistent"]);
+      const HIGH_COST_MODEL_RE = /(?:astra|carbon|opus)/i;
+      const CORE_STAGE_ORDER = ["architect", "coder-native", "coder-codex", "verifier-native", "verifier-codex", "light-task"];
+      const ADVANCED_STAGE_ORDER = ["prompt-refiner", "vision-ui", "image-gen"];
+
+      function normalizeLegacyModelId(model) {
+        const raw = String(model || "").trim();
+        if (raw === "claude-opus-5.5") return "claude-opus-5-5";
+        if (raw === "claude-sonnet-5.5") return "claude-sonnet-5-5";
+        return raw;
+      }
+
+      function isNativeGeminiVariantModel(engine, baseModel) {
+        if (String(engine || "").toLowerCase() !== "native") return false;
+        const m = String(baseModel || "").trim().toLowerCase();
+        if (!m || m === "gemini-3.8-flash" || m === "image-generator") return false;
+        return /^gemini-/i.test(m);
+      }
+
+      function deriveBaseModelId(engine, rawModel, explicitBase = "") {
+        const eng = String(engine || "native").trim().toLowerCase();
+        const explicit = normalizeLegacyModelId(explicitBase);
+        if (explicit) return explicit;
+        const norm = normalizeLegacyModelId(rawModel);
+        if (eng === "native" && /^gemini-/i.test(norm) && norm.toLowerCase() !== "gemini-3.8-flash") {
+          return norm.replace(/-(?:low|medium|high|xhigh)$/i, "");
+        }
+        return norm;
+      }
+
+      function deriveEffortFromModel(engine, rawModel, rawEffort) {
+        const eng = String(engine || "native").trim().toLowerCase();
+        const norm = normalizeLegacyModelId(rawModel);
+        if (eng === "dsh" || norm === "image-generator" || norm === "image_gen" || norm === "gemini-3.8-flash") {
+          return "";
+        }
+        const ef = String(rawEffort || "").trim().toLowerCase();
+        if (ef) return ef;
+        if (eng === "native" && /^gemini-/i.test(norm)) {
+          const m = norm.match(/-(low|medium|high|xhigh)$/i);
+          if (m) return m[1].toLowerCase();
+        }
+        return "high";
+      }
+
+      function composeClientModelId(engine, baseModel, effort) {
+        const eng = String(engine || "native").trim().toLowerCase();
+        const base = normalizeLegacyModelId(baseModel);
+        const ef = String(effort || "").trim().toLowerCase();
+        if (eng === "dsh") return "deepseek-flash";
+        if (base === "image-generator" || base === "image_gen" || base === "gemini-3.8-flash") return base;
+        if (isNativeGeminiVariantModel(eng, base) && ef) {
+          return `${base}-${ef}`;
+        }
+        return base;
+      }
+
+      function cleanBaseModelLabel(label, baseModel) {
+        const raw = String(label || baseModel || "").trim();
+        const cleaned = raw.replace(/\s*\((?:low|medium|high|xhigh|max|ultra|persistent)\)\s*$/i, "").trim();
+        return cleaned || baseModel;
+      }
+
+      function isHighCostBaseModel(entry) {
+        if (!entry) return false;
+        if (entry.highCost === true) return true;
+        return HIGH_COST_MODEL_RE.test(String(entry.baseModel || entry.model || ""));
+      }
+
+      function isHighCostEffort(effort) {
+        return HIGH_COST_EFFORTS.has(String(effort || "").trim().toLowerCase());
+      }
+
+      function isHostedImageModel(entry) {
+        if (!entry) return false;
+        const m = String(entry.baseModel || entry.model || "").trim().toLowerCase();
+        return m === "image-generator" || m === "image_gen";
+      }
+
+      function isHostedOrNoEffortModel(entry) {
+        if (!entry) return false;
+        if (entry.hostedSubModel === true) return true;
+        if (String(entry.engine || "").toLowerCase() === "dsh") return true;
+        if (isHostedImageModel(entry)) return true;
+        return !Array.isArray(entry.efforts) || entry.efforts.length === 0;
+      }
+
+      function sortEffortsCanonical(list) {
+        const seen = new Set();
+        const out = [];
+        for (const raw of list || []) {
+          const ef = String(raw || "").trim().toLowerCase();
+          if (!ef || seen.has(ef)) continue;
+          seen.add(ef);
+          out.push(ef);
+        }
+        out.sort((a, b) => {
+          const ia = EFFORT_ORDER.indexOf(a);
+          const ib = EFFORT_ORDER.indexOf(b);
+          return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+        });
+        return out;
+      }
+
+      function formatEffortsMicroBadge(efforts) {
+        const sorted = sortEffortsCanonical(efforts);
+        if (!sorted.length) return "";
+        return sorted.map((e) => EFFORT_SHORT_BADGE[e] || e.toUpperCase()).join("·");
+      }
+
+      function inferDefaultEffortsForLegacy(engine, baseModel, rawEffort) {
+        const eng = String(engine || "native").trim().toLowerCase();
+        const base = String(baseModel || "").trim().toLowerCase();
+        if (eng === "dsh" || base === "image-generator" || base === "image_gen" || base === "gemini-3.8-flash") return [];
+        if (eng === "native") {
+          if (/^gemini-4-(?:neon|hydrogen)|^gemini-helium/i.test(base)) return ["low", "medium", "high", "xhigh"];
+          if (/^gemini-4-carbon|^claude-/i.test(base)) return ["low", "medium", "high"];
+          if (rawEffort) return ["low", "medium", "high"];
+          return [];
+        }
+        return ["low", "medium", "high"];
+      }
+
+      function clampEffortForModel(prevEffort, efforts, defaultEffort = "high") {
+        const sorted = sortEffortsCanonical(efforts);
+        if (!sorted.length) return "";
+        const prev = String(prevEffort || "").trim().toLowerCase();
+        if (prev && sorted.includes(prev)) return prev;
+        if (prev) {
+          const downChain = ["persistent", "ultra", "max", "xhigh", "high", "medium", "low"];
+          const startIdx = downChain.indexOf(prev);
+          if (startIdx !== -1) {
+            for (let i = startIdx + 1; i < downChain.length; i++) {
+              if (sorted.includes(downChain[i])) return downChain[i];
+            }
+          }
+          return sorted[0];
+        }
+        const def = String(defaultEffort || "").trim().toLowerCase();
+        if (def && sorted.includes(def)) return def;
+        if (sorted.includes("high")) return "high";
+        return sorted[sorted.length - 1];
+      }
+
+      function getDedupedBaseCatalog(state) {
+        const rawCatalog = Array.isArray(state?.modelCatalog) ? state.modelCatalog : [];
+        const map = new Map();
+        const order = [];
+        for (const item of rawCatalog) {
+          if (!item || !item.model) continue;
+          const eng = String(item.engine || "native").trim().toLowerCase();
+          const baseModel = deriveBaseModelId(eng, item.model, item.baseModel);
+          const key = `${eng}:${baseModel}`;
+          const itemEfforts = Array.isArray(item.efforts)
+            ? sortEffortsCanonical(item.efforts)
+            : inferDefaultEffortsForLegacy(eng, baseModel, item.effort);
+          const existing = map.get(key);
+          if (!existing) {
+            const hostedSubModel = Boolean(item.hostedSubModel) || isHostedImageModel({ model: baseModel }) || eng === "dsh";
+            const highCost = Boolean(item.highCost) || HIGH_COST_MODEL_RE.test(baseModel);
+            const entry = {
+              key,
+              engine: eng,
+              model: composeClientModelId(eng, baseModel, item.defaultEffort || item.effort || (itemEfforts.includes("high") ? "high" : itemEfforts[0] || "")),
+              baseModel,
+              efforts: hostedSubModel && !itemEfforts.length ? [] : itemEfforts,
+              defaultEffort: String(item.defaultEffort || item.effort || (itemEfforts.includes("high") ? "high" : itemEfforts[0] || "")).trim().toLowerCase(),
+              label: cleanBaseModelLabel(item.label, baseModel),
+              note: item.note || "",
+              pool: item.pool || (eng === "codex" ? "codex" : eng === "dsh" ? "dsh" : /claude/i.test(baseModel) ? "claude" : "gemini"),
+              hostedSubModel,
+              highCost
+            };
+            map.set(key, entry);
+            order.push(entry);
+          } else {
+            existing.efforts = sortEffortsCanonical([...existing.efforts, ...itemEfforts]);
+            if (item.highCost) existing.highCost = true;
+            if (item.hostedSubModel) existing.hostedSubModel = true;
+            if (!existing.note && item.note) existing.note = item.note;
+          }
+        }
+        return { list: order, byKey: map };
+      }
+
+      function getRecommendedBaseKeysForStage(state, mode, stageId) {
+        const rawList = state?.recommendedChoicesByMode?.[mode]?.[stageId] || [];
+        const out = new Set();
+        for (const k of rawList) {
+          const s = String(k || "");
+          const sep = s.indexOf(":");
+          if (sep <= 0) continue;
+          const eng = s.slice(0, sep).trim().toLowerCase();
+          const mod = s.slice(sep + 1).trim();
+          out.add(`${eng}:${deriveBaseModelId(eng, mod)}`);
+        }
+        return out;
+      }
+
+      function findBaseEntryForAssignment(deduped, assignment) {
+        const eng = String(assignment?.engine || "native").trim().toLowerCase();
+        const baseModel = deriveBaseModelId(eng, assignment?.model);
+        const key = `${eng}:${baseModel}`;
+        const hit = deduped.byKey.get(key);
+        if (hit) return hit;
+        const efforts = inferDefaultEffortsForLegacy(eng, baseModel, assignment?.effort);
+        const hostedSubModel = eng === "dsh" || isHostedImageModel({ model: baseModel });
+        return {
+          key,
+          engine: eng,
+          model: normalizeLegacyModelId(assignment?.model),
+          baseModel,
+          efforts,
+          defaultEffort: deriveEffortFromModel(eng, assignment?.model, assignment?.effort),
+          label: cleanBaseModelLabel(baseModel, baseModel),
+          note: "",
+          pool: eng === "codex" ? "codex" : eng === "dsh" ? "dsh" : /claude/i.test(baseModel) ? "claude" : "gemini",
+          hostedSubModel,
+          highCost: HIGH_COST_MODEL_RE.test(baseModel)
+        };
+      }
+
       function getConfigCatalogGroups(state, stageId) {
-        const catalog = Array.isArray(state?.modelCatalog) ? state.modelCatalog : [];
+        const { list } = getDedupedBaseCatalog(state);
+        const isImgStage = stageId === "image-gen";
+        const nativeItems = list.filter((m) => m.engine === "native");
+        const codexItems = list.filter((m) => m.engine === "codex");
         const groups = [
           {
             id: "native",
             engKey: "native",
             label: "Antigravity 原生 (Gemini / Claude / 生图)",
-            items: catalog.filter((m) => m.engine === "native")
+            items: isImgStage ? nativeItems.filter((m) => isHostedImageModel(m)) : nativeItems
           },
           {
             id: "codex",
             engKey: "codex",
             label: "Codex CLI (OpenAI GPT-6)",
-            items: catalog.filter((m) => m.engine === "codex")
+            items: isImgStage ? codexItems.filter((m) => isHostedImageModel(m)) : codexItems
           }
         ];
         if (stageId === "prompt-refiner") {
@@ -12658,7 +13292,7 @@
             id: "dsh",
             engKey: "dsh",
             label: "DeepSeek CLI (仅限润色)",
-            items: catalog.filter((m) => m.engine === "dsh")
+            items: list.filter((m) => m.engine === "dsh")
           });
         }
         return groups.filter((g) => g.items.length > 0);
@@ -12742,8 +13376,8 @@
         const draft = getConfigDraft(ui.state);
         const mode = draft.mode === "performance" ? "performance" : "economy";
         const cur = draft.roles?.[stageId] || ui.state.recommendedPresets?.[mode]?.[stageId] || { engine: "native", model: "gemini-4-neon-high", effort: "high" };
-        const curKey = `${cur.engine}:${cur.model}`;
-        const recSet = new Set(ui.state.recommendedChoicesByMode?.[mode]?.[stageId] || []);
+        const curBaseKey = `${String(cur.engine || "native").toLowerCase()}:${deriveBaseModelId(cur.engine, cur.model)}`;
+        const recBaseSet = getRecommendedBaseKeysForStage(ui.state, mode, stageId);
         const groups = getConfigCatalogGroups(ui.state, stageId);
 
         let optIdx = 0;
@@ -12752,17 +13386,23 @@
           .map((g) => {
             const itemsHtml = g.items
               .map((m) => {
-                const key = `${m.engine}:${m.model}`;
-                const selected = key === curKey;
+                const key = m.key;
+                const selected = key === curBaseKey;
                 if (selected) selectedIdx = optIdx;
-                const isRec = recSet.has(key);
+                const isRec = recBaseSet.has(key);
+                const highCost = isHighCostBaseModel(m);
+                const effBadge = isHostedOrNoEffortModel(m)
+                  ? (isHostedImageModel(m) ? "宿主托管" : "默认档位")
+                  : formatEffortsMicroBadge(m.efforts);
                 const engKey = safeEngineKey(m.engine);
                 const btnHtml = `<button type="button" id="cfg-option-${optIdx}" class="cfg-dd-opt" role="option" tabindex="-1" aria-selected="${selected ? "true" : "false"}" data-cfg-option="${esc(key)}" data-opt-idx="${optIdx}">
                   <span class="cfg-dd-dot eng-${engKey}" style="margin-top:5px;" aria-hidden="true"></span>
                   <span class="cfg-dd-opt-body">
                     <span class="cfg-dd-opt-top">
                       <span>${esc(m.label)}</span>
+                      ${effBadge ? `<span class="cfg-effort-micro">${esc(effBadge)}</span>` : ""}
                       ${isRec ? `<span class="cfg-rec-pill">★ 推荐</span>` : ""}
+                      ${highCost ? `<span class="cfg-warn-pill">⚠ 高耗</span>` : ""}
                     </span>
                     ${m.note ? `<span class="cfg-dd-opt-note">${esc(m.note)}</span>` : ""}
                   </span>
@@ -12795,23 +13435,173 @@
       function selectConfigModel(stageId, val) {
         const sep = String(val || "").indexOf(":");
         if (!stageId || sep <= 0) return;
-        const engine = val.slice(0, sep);
-        const model = val.slice(sep + 1);
-        const catalog = Array.isArray(ui.state?.modelCatalog) ? ui.state.modelCatalog : [];
-        const found = catalog.find((m) => m.engine === engine && m.model === model);
+        const engine = val.slice(0, sep).trim().toLowerCase();
+        const rawModel = val.slice(sep + 1).trim();
+        const deduped = getDedupedBaseCatalog(ui.state || {});
+        const baseModel = deriveBaseModelId(engine, rawModel);
+        const found = deduped.byKey.get(`${engine}:${baseModel}`) || findBaseEntryForAssignment(deduped, { engine, model: rawModel });
         const draft = getConfigDraft(ui.state || {});
         draft.roles = draft.roles || {};
+        const prevEntry = draft.roles[stageId] || {};
+        const prevEffort = deriveEffortFromModel(prevEntry.engine, prevEntry.model, prevEntry.effort);
+        const nextEffort = isHostedOrNoEffortModel(found)
+          ? ""
+          : clampEffortForModel(prevEffort, found.efforts, found.defaultEffort || "high");
+        const nextModel = composeClientModelId(engine, baseModel, nextEffort);
         draft.roles[stageId] = {
           engine,
-          model,
-          effort: found?.effort !== undefined ? found.effort : engine === "dsh" ? "" : "high"
+          model: nextModel,
+          effort: nextEffort
         };
         ui.cfgDirty = true;
         ui.cfgStatusMsg = "";
         closeConfigDropdown({ restoreFocus: false });
         if (ui.state) renderConfig(ui.state, true);
+        if (nextEffort) {
+          const efBtn = el.configContainer?.querySelector(
+            `.cfg-effort-btn[data-cfg-effort-stage="${CSS.escape(stageId)}"][data-cfg-effort="${CSS.escape(nextEffort)}"]`
+          );
+          if (efBtn) {
+            efBtn.focus?.();
+            return;
+          }
+        }
         const trig = el.configContainer?.querySelector(`.cfg-dd-trigger[data-cfg-stage="${CSS.escape(stageId)}"]`);
         trig?.focus?.();
+      }
+
+      function selectConfigEffort(stageId, nextEffortRaw, { focusBtn = false } = {}) {
+        if (!stageId || !ui.state) return;
+        const draft = getConfigDraft(ui.state);
+        draft.roles = draft.roles || {};
+        const cur = draft.roles[stageId] || ui.state.recommendedPresets?.[draft.mode || "economy"]?.[stageId];
+        if (!cur) return;
+        const deduped = getDedupedBaseCatalog(ui.state);
+        const baseEntry = findBaseEntryForAssignment(deduped, cur);
+        if (isHostedOrNoEffortModel(baseEntry)) return;
+        const nextEffort = clampEffortForModel(nextEffortRaw, baseEntry.efforts, baseEntry.defaultEffort || "high");
+        draft.roles[stageId] = {
+          engine: baseEntry.engine,
+          model: composeClientModelId(baseEntry.engine, baseEntry.baseModel, nextEffort),
+          effort: nextEffort
+        };
+        ui.cfgDirty = true;
+        ui.cfgStatusMsg = "";
+        renderConfig(ui.state, true);
+        if (focusBtn && nextEffort) {
+          const btn = el.configContainer?.querySelector(
+            `.cfg-effort-btn[data-cfg-effort-stage="${CSS.escape(stageId)}"][data-cfg-effort="${CSS.escape(nextEffort)}"]`
+          );
+          btn?.focus?.();
+        }
+      }
+
+      function buildConfigCardRowHtml(st, state, draft, mode, deduped, recByMode) {
+        const cur = draft.roles?.[st.id] || state.recommendedPresets?.[mode]?.[st.id] || { engine: "native", model: "gemini-4-neon-high", effort: "high" };
+        const baseEntry = findBaseEntryForAssignment(deduped, cur);
+        const hosted = isHostedOrNoEffortModel(baseEntry);
+        const curEffort = hosted ? "" : clampEffortForModel(deriveEffortFromModel(cur.engine, cur.model, cur.effort), baseEntry.efforts, baseEntry.defaultEffort || "high");
+        const curKey = `${cur.engine}:${composeClientModelId(baseEntry.engine, baseEntry.baseModel, curEffort)}`;
+        const recBaseSet = getRecommendedBaseKeysForStage(state, mode, st.id);
+        const isRecSelected = recBaseSet.has(baseEntry.key);
+        const poolPct = inferPoolPctForItem(state, baseEntry.pool);
+        const poolLabel =
+          baseEntry.pool === "codex"
+            ? `Codex${Number.isFinite(poolPct) ? ` ${poolPct}%` : ""}`
+            : baseEntry.pool === "claude"
+              ? `Claude${Number.isFinite(poolPct) ? ` ${poolPct}%` : ""}`
+              : baseEntry.pool === "dsh"
+                ? "DSH 按量"
+                : `Gemini${Number.isFinite(poolPct) ? ` ${poolPct}%` : ""}`;
+        const lowWarn = Number.isFinite(poolPct) && poolPct < 15;
+        const highCost = isHighCostBaseModel(baseEntry) || isHighCostEffort(curEffort);
+        const effRole = state.quotaRoutingAdvice?.effectiveRoles?.[st.id];
+        const replacedNote = effRole?.replaced ? `<div class="cfg-stage-desc" style="color:var(--ac-warn);">⚡ 触发红线自动替换 → ${esc(effRole.model)}</div>` : "";
+        const engKey = safeEngineKey(baseEntry.engine);
+        const triggerEffortTxt = hosted
+          ? (isHostedImageModel(baseEntry) ? "宿主自动选版（免 Key）" : "默认档位")
+          : curEffort;
+
+        const effortControlHtml = hosted
+          ? `<span class="cfg-effort-readonly">${esc(isHostedImageModel(baseEntry) ? "宿主自动选版（免 Key）" : "默认档位")}</span>`
+          : `<div class="cfg-effort-seg" role="radiogroup" aria-label="${esc(st.label)}思考强度" data-cfg-effort-group="${esc(st.id)}">
+              ${baseEntry.efforts.map((ef) => {
+                const active = ef === curEffort;
+                const efWarn = isHighCostEffort(ef);
+                return `<button type="button" class="cfg-effort-btn${active ? " active" : ""}${efWarn ? " is-warn" : ""}" role="radio" aria-checked="${active ? "true" : "false"}" tabindex="${active ? "0" : "-1"}" data-cfg-effort-stage="${esc(st.id)}" data-cfg-effort="${esc(ef)}" title="${esc(efWarn ? `${ef} · 高耗档位` : `思考强度：${ef}`)}"><span>${esc(ef)}</span>${efWarn ? `<i class="cfg-warn-dot" aria-hidden="true">⚠</i>` : ""}</button>`;
+              }).join("")}
+            </div>`;
+
+        return `<tr class="cfg-card" data-cfg-card="${esc(st.id)}">
+          <td data-col="stage">
+            <div class="cfg-stage-name">${esc(st.label)}${isRecSelected ? `<span class="cfg-rec-pill">推荐</span>` : ""}</div>
+            <div class="cfg-stage-desc">${esc(st.desc)}</div>
+            ${replacedNote}
+          </td>
+          <td data-col="pool">
+            <span class="cfg-pool-pill" style="${lowWarn ? "border-color:var(--ac-bad);color:var(--ac-bad);" : ""}">
+              ${esc(poolLabel)}${curEffort ? ` · ${esc(curEffort)}` : ""}
+            </span>
+            ${highCost ? `<span class="cfg-warn-pill" title="该模型或思考深度额度消耗较高">⚠ 高耗</span>` : ""}
+          </td>
+          <td data-col="model">
+            <div class="cfg-dd">
+              <button
+                type="button"
+                class="cfg-dd-trigger"
+                role="combobox"
+                aria-haspopup="listbox"
+                aria-expanded="false"
+                aria-controls="cfgDropdownPortal"
+                aria-label="${esc(st.label)}模型选择：${esc(baseEntry.label)} ${esc(triggerEffortTxt)}"
+                data-cfg-stage="${esc(st.id)}"
+                data-value="${esc(curKey)}"
+                data-cfg-base-key="${esc(baseEntry.key)}"
+              >
+                <span class="cfg-dd-dot eng-${engKey}" aria-hidden="true"></span>
+                <span class="cfg-dd-text">
+                  <span class="cfg-dd-label">${esc(baseEntry.label)}${isRecSelected ? " ★" : ""}</span>
+                  ${baseEntry.note ? `<span class="cfg-dd-note">${esc(baseEntry.note)}</span>` : ""}
+                </span>
+                <span class="cfg-dd-caret" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div class="cfg-effort-row">
+              <span class="cfg-effort-lbl">思考强度</span>
+              ${effortControlHtml}
+            </div>
+          </td>
+        </tr>`;
+      }
+
+      function computeConfigRenderSig(state, draft, mode, codexAutoArchive, saveAsDefault) {
+        const stages = Array.isArray(state?.configStages) ? state.configStages : [];
+        const catalog = Array.isArray(state?.modelCatalog) ? state.modelCatalog : [];
+        const q = state?.quotas || {};
+        const efforts = {};
+        for (const st of stages) {
+          efforts[st.id] = draft.roles?.[st.id]?.effort || "";
+        }
+        return JSON.stringify({
+          cid: state?.colony?.id || "",
+          confirmed: state?.configConfirmed,
+          mode,
+          dirty: ui.cfgDirty,
+          saving: ui.cfgSaving,
+          msg: ui.cfgStatusMsg,
+          cfgAdvancedOpen: Boolean(ui.cfgAdvancedOpen),
+          codexAutoArchive,
+          saveAsDefault,
+          efforts,
+          draft,
+          gemPct: inferPoolPctForItem(state, "gemini"),
+          claPct: inferPoolPctForItem(state, "claude"),
+          cdxPct: inferPoolPctForItem(state, "codex"),
+          dshSt: q.dsh?.status || "",
+          eff: state?.quotaRoutingAdvice?.effectiveRoles || {},
+          stageCount: stages.length,
+          catCount: catalog.length
+        });
       }
 
       function renderConfig(state, force = false) {
@@ -12822,7 +13612,6 @@
         const draft = getConfigDraft(state);
         const mode = draft.mode === "performance" ? "performance" : "economy";
         const stages = Array.isArray(state.configStages) ? state.configStages : [];
-        const catalog = Array.isArray(state.modelCatalog) ? state.modelCatalog : [];
         const recByMode = state.recommendedChoicesByMode?.[mode] || {};
         const q = state.quotas || {};
         const gemPct = inferPoolPctForItem(state, "gemini");
@@ -12836,92 +13625,39 @@
             : ui.codexAutoArchive !== false;
         const saveAsDefault = ui.cfgSaveAsDefault !== false;
 
-        const sig = JSON.stringify({
-          cid: state.colony?.id || "",
-          confirmed: state.configConfirmed,
-          mode,
-          dirty: ui.cfgDirty,
-          saving: ui.cfgSaving,
-          msg: ui.cfgStatusMsg,
-          codexAutoArchive,
-          saveAsDefault,
-          draft,
-          gemPct,
-          claPct,
-          cdxPct,
-          dshSt: q.dsh?.status || "",
-          eff: state.quotaRoutingAdvice?.effectiveRoles || {},
-          stageCount: stages.length,
-          catCount: catalog.length
-        });
+        const sig = computeConfigRenderSig(state, draft, mode, codexAutoArchive, saveAsDefault);
         if (!force && sig === ui.lastConfigSig) return;
         ui.lastConfigSig = sig;
         if (ui.cfgOpenStage) closeConfigDropdown();
 
-        const rowsHtml = stages
-          .map((st) => {
-            const cur = draft.roles?.[st.id] || state.recommendedPresets?.[mode]?.[st.id] || { engine: "native", model: "gemini-4-neon-high", effort: "high" };
-            const curKey = `${cur.engine}:${cur.model}`;
-            const recSet = new Set(recByMode[st.id] || []);
-            const isRecSelected = recSet.has(curKey);
-            const curCatalogItem = catalog.find((m) => `${m.engine}:${m.model}` === curKey) || {
-              engine: cur.engine,
-              model: cur.model,
-              label: cur.model || curKey,
-              note: "",
-              pool: cur.engine === "codex" ? "codex" : cur.engine === "dsh" ? "dsh" : "gemini",
-              effort: cur.effort
-            };
-            const poolPct = inferPoolPctForItem(state, curCatalogItem.pool);
-            const poolLabel =
-              curCatalogItem.pool === "codex"
-                ? `Codex${Number.isFinite(poolPct) ? ` ${poolPct}%` : ""}`
-                : curCatalogItem.pool === "claude"
-                  ? `Claude${Number.isFinite(poolPct) ? ` ${poolPct}%` : ""}`
-                  : curCatalogItem.pool === "dsh"
-                    ? "DSH 按量"
-                    : `Gemini${Number.isFinite(poolPct) ? ` ${poolPct}%` : ""}`;
-            const lowWarn = Number.isFinite(poolPct) && poolPct < 15;
-            const effRole = state.quotaRoutingAdvice?.effectiveRoles?.[st.id];
-            const replacedNote = effRole?.replaced ? `<div class="cfg-stage-desc" style="color:var(--ac-warn);">⚡ 触发红线自动替换 → ${esc(effRole.model)}</div>` : "";
-            const engKey = safeEngineKey(cur.engine);
+        const deduped = getDedupedBaseCatalog(state);
+        const stageById = new Map(stages.map((s) => [s.id, s]));
+        const coreStages = CORE_STAGE_ORDER.map((id) => stageById.get(id)).filter(Boolean);
+        const advancedStages = [];
+        for (const id of ADVANCED_STAGE_ORDER) {
+          if (stageById.has(id)) advancedStages.push(stageById.get(id));
+        }
+        for (const st of stages) {
+          if (!CORE_STAGE_ORDER.includes(st.id) && !ADVANCED_STAGE_ORDER.includes(st.id)) {
+            advancedStages.push(st);
+          }
+        }
+        const renderCore = coreStages.length ? coreStages : stages;
+        const renderAdv = coreStages.length ? advancedStages : [];
 
-            return `<tr>
-              <td data-col="stage">
-                <div class="cfg-stage-name">${esc(st.label)}${isRecSelected ? `<span class="cfg-rec-pill">推荐</span>` : ""}</div>
-                <div class="cfg-stage-desc">${esc(st.desc)}</div>
-                ${replacedNote}
-              </td>
-              <td data-col="model">
-                <div class="cfg-dd">
-                  <button
-                    type="button"
-                    class="cfg-dd-trigger"
-                    role="combobox"
-                    aria-haspopup="listbox"
-                    aria-expanded="false"
-                    aria-controls="cfgDropdownPortal"
-                    aria-label="${esc(st.label)}模型选择：${esc(curCatalogItem.label || cur.model)}"
-                    data-cfg-stage="${esc(st.id)}"
-                    data-value="${esc(curKey)}"
-                  >
-                    <span class="cfg-dd-dot eng-${engKey}" aria-hidden="true"></span>
-                    <span class="cfg-dd-text">
-                      <span class="cfg-dd-label">${esc(curCatalogItem.label || cur.model)}${isRecSelected ? " ★" : ""}</span>
-                      ${curCatalogItem.note ? `<span class="cfg-dd-note">${esc(curCatalogItem.note)}</span>` : ""}
-                    </span>
-                    <span class="cfg-dd-caret" aria-hidden="true"></span>
-                  </button>
-                </div>
-              </td>
-              <td data-col="pool">
-                <span class="cfg-pool-pill" style="${lowWarn ? "border-color:var(--ac-bad);color:var(--ac-bad);" : ""}">
-                  ${esc(poolLabel)}${cur.effort ? ` · ${esc(cur.effort)}` : ""}
-                </span>
-              </td>
-            </tr>`;
-          })
+        const coreRowsHtml = renderCore
+          .map((st) => buildConfigCardRowHtml(st, state, draft, mode, deduped, recByMode))
           .join("");
+        const advRowsHtml = renderAdv
+          .map((st) => buildConfigCardRowHtml(st, state, draft, mode, deduped, recByMode))
+          .join("");
+        const advSummaryTxt = renderAdv
+          .map((st) => {
+            const cur = draft.roles?.[st.id] || state.recommendedPresets?.[mode]?.[st.id] || {};
+            const be = findBaseEntryForAssignment(deduped, cur);
+            return `${st.label.split(/[（(]/)[0].trim()}：${be.label}`;
+          })
+          .join(" · ");
 
         const hasCol = Boolean(state.colony);
         const needConfirm = hasCol && state.configConfirmed === false;
@@ -12936,7 +13672,7 @@
             <div class="cfg-top-bar">
               <div>
                 <h2 class="card-title" style="margin:0 0 3px;font-size:17px;">工蚁模型配置表 ${statusBadge}</h2>
-                <div class="card-sub">全员推理模型默认 <b>high</b> 档位；点击模型胶囊展开分组列表，当前模式推荐项标有 <b>★ 推荐</b>。</div>
+                <div class="card-sub">两步式选型：先选基础模型，再在卡片内独立切换思考强度（推荐项标有 <b>★ 推荐</b>，高耗模型/档位标有 <b>⚠ 高耗</b>）。</div>
               </div>
               <div class="cfg-mode-group">
                 <div class="cfg-mode-seg" role="group" aria-label="路由策略预设">
@@ -12981,14 +13717,38 @@
               <table class="cfg-table">
                 <thead>
                   <tr>
-                    <th style="width:31%;">任务环节</th>
-                    <th style="width:49%;">选用模型（推荐项带 ★ 推荐）</th>
-                    <th style="width:20%;">池 &amp; 档位</th>
+                    <th>任务环节</th>
+                    <th>池 &amp; 档位</th>
+                    <th>基础模型与思考强度</th>
                   </tr>
                 </thead>
-                <tbody>${rowsHtml}</tbody>
+                <tbody>${coreRowsHtml}</tbody>
               </table>
             </div>
+
+            ${renderAdv.length ? `<details class="cfg-advanced"${ui.cfgAdvancedOpen ? " open" : ""}>
+              <summary class="cfg-advanced-summary">
+                <span class="cfg-advanced-summary-left">
+                  <span class="cfg-advanced-chev" aria-hidden="true">▸</span>
+                  <span>高级 / 专项槽位覆写（${renderAdv.length} 项）</span>
+                </span>
+                <span class="cfg-advanced-summary-pills">${esc(advSummaryTxt)}</span>
+              </summary>
+              <div class="cfg-advanced-body">
+                <div class="cfg-table-wrap">
+                  <table class="cfg-table">
+                    <thead>
+                      <tr>
+                        <th>任务环节</th>
+                        <th>池 &amp; 档位</th>
+                        <th>基础模型与思考强度</th>
+                      </tr>
+                    </thead>
+                    <tbody>${advRowsHtml}</tbody>
+                  </table>
+                </div>
+              </div>
+            </details>` : ""}
 
             <div class="cfg-footer-bar">
               <span class="cfg-status-msg">${esc(ui.cfgStatusMsg || (ui.cfgDirty ? "有未保存修改；保存后下次派活立即按此表路由（除非你在对话框显式指定覆盖）" : "保存后下次派活立即按此表路由（除非你在对话框显式指定覆盖）"))}</span>
@@ -13298,7 +14058,7 @@
         ui.lastVersionUiSig = vSig;
 
         if (el.pluginVersionTag) {
-          const v = String(ui.pluginVersion || "1.3.8").replace(/^v/, "");
+          const v = String(ui.pluginVersion || "1.4.0").replace(/^v/, "");
           el.pluginVersionTag.textContent = `v${v}`;
         }
         if (el.autoUpdateToggleBtn && el.autoUpdateLabel) {
@@ -13924,11 +14684,39 @@
           return;
         }
 
+        const cfgEffortBtn = ev.target.closest(".cfg-effort-btn[data-cfg-effort-stage]");
+        if (cfgEffortBtn) {
+          ev.stopPropagation();
+          selectConfigEffort(cfgEffortBtn.dataset.cfgEffortStage, cfgEffortBtn.dataset.cfgEffort, { focusBtn: true });
+          return;
+        }
+
         if (ev.target.closest("[data-cfg-save]")) {
           void saveRoleConfigPayload();
           return;
         }
       });
+
+      el.configContainer?.addEventListener(
+        "toggle",
+        (ev) => {
+          const det = ev.target;
+          if (det instanceof HTMLDetailsElement && det.classList.contains("cfg-advanced")) {
+            ui.cfgAdvancedOpen = Boolean(det.open);
+            if (ui.state) {
+              const draft = getConfigDraft(ui.state);
+              const mode = draft.mode === "performance" ? "performance" : "economy";
+              const codexAutoArchive = ui.cfgDirty
+                ? ui.codexAutoArchive !== false
+                : typeof ui.state.codexAutoArchive === "boolean"
+                  ? ui.state.codexAutoArchive
+                  : ui.codexAutoArchive !== false;
+              ui.lastConfigSig = computeConfigRenderSig(ui.state, draft, mode, codexAutoArchive, ui.cfgSaveAsDefault !== false);
+            }
+          }
+        },
+        true
+      );
 
       document.addEventListener("change", (ev) => {
         const sel = ev.target.closest("select[data-cfg-stage]");
@@ -14335,6 +15123,33 @@
           ev.preventDefault();
           openConfigDropdown(activeTrigger.dataset.cfgStage, activeTrigger);
           return;
+        }
+        const activeEffortBtn = ev.target?.closest?.(".cfg-effort-btn[data-cfg-effort-stage]");
+        if (activeEffortBtn) {
+          const group = activeEffortBtn.closest("[data-cfg-effort-group]");
+          const stageId = activeEffortBtn.dataset.cfgEffortStage;
+          if (ev.key === "Escape") {
+            ev.preventDefault();
+            const trig = el.configContainer?.querySelector(`.cfg-dd-trigger[data-cfg-stage="${CSS.escape(stageId)}"]`);
+            trig?.focus?.();
+            return;
+          }
+          if (group) {
+            const buttons = Array.from(group.querySelectorAll(".cfg-effort-btn[data-cfg-effort]"));
+            const curIdx = buttons.indexOf(activeEffortBtn);
+            if (curIdx >= 0 && buttons.length > 0) {
+              let nextIdx = -1;
+              if (ev.key === "ArrowRight" || ev.key === "ArrowDown") nextIdx = (curIdx + 1) % buttons.length;
+              else if (ev.key === "ArrowLeft" || ev.key === "ArrowUp") nextIdx = (curIdx - 1 + buttons.length) % buttons.length;
+              else if (ev.key === "Home") nextIdx = 0;
+              else if (ev.key === "End") nextIdx = buttons.length - 1;
+              if (nextIdx >= 0) {
+                ev.preventDefault();
+                selectConfigEffort(stageId, buttons[nextIdx].dataset.cfgEffort, { focusBtn: true });
+                return;
+              }
+            }
+          }
         }
         if (ui.activeTab !== "nest") return;
         const tag = (ev.target?.tagName || "").toLowerCase();

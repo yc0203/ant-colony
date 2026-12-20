@@ -1,9 +1,9 @@
-// Zero-dependency SQLite store for Ant Colony v1.3 (Node 22.16+ / 24+ node:sqlite)
+// Zero-dependency SQLite store for Ant Colony v1.4.0 (Node 22.16+ / 24+ node:sqlite)
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { normalizeRoleConfig } from "./routing.mjs";
+import { normalizeRoleConfig, sanitizeExpertTitle } from "./routing.mjs";
 
 // Suppress ExperimentalWarning on Node 22 before loading node:sqlite
 const origEmitWarning = process.emitWarning.bind(process);
@@ -312,6 +312,7 @@ export class ColonyStore {
         colony_id TEXT NOT NULL,
         name TEXT NOT NULL,
         role TEXT NOT NULL,
+        expert_title TEXT NOT NULL DEFAULT '',
         engine TEXT NOT NULL,
         model TEXT NOT NULL,
         effort TEXT NOT NULL DEFAULT '',
@@ -325,6 +326,9 @@ export class ColonyStore {
         last_duration_ms INTEGER NOT NULL DEFAULT 0,
         last_error TEXT NOT NULL DEFAULT '',
         total_tokens INTEGER NOT NULL DEFAULT 0,
+        input_tokens INTEGER NOT NULL DEFAULT 0,
+        cached_input_tokens INTEGER NOT NULL DEFAULT 0,
+        reasoning_tokens INTEGER NOT NULL DEFAULT 0,
         last_activity_at INTEGER NOT NULL DEFAULT 0,
         last_activity_summary TEXT NOT NULL DEFAULT '',
         injected_seqs_json TEXT NOT NULL DEFAULT '[]',
@@ -351,6 +355,9 @@ export class ColonyStore {
         refs_json TEXT NOT NULL DEFAULT '[]',
         duration_ms INTEGER NOT NULL DEFAULT 0,
         total_tokens INTEGER NOT NULL DEFAULT 0,
+        input_tokens INTEGER NOT NULL DEFAULT 0,
+        cached_input_tokens INTEGER NOT NULL DEFAULT 0,
+        reasoning_tokens INTEGER NOT NULL DEFAULT 0,
         created_at INTEGER NOT NULL,
         PRIMARY KEY (colony_id, seq)
       );
@@ -516,6 +523,27 @@ export class ColonyStore {
     }
     if (!this._hasColumn("ants", "codex_archived")) {
       this.db.exec("ALTER TABLE ants ADD COLUMN codex_archived INTEGER NOT NULL DEFAULT 0;");
+    }
+    if (!this._hasColumn("ants", "expert_title")) {
+      this.db.exec("ALTER TABLE ants ADD COLUMN expert_title TEXT NOT NULL DEFAULT '';");
+    }
+    if (!this._hasColumn("ants", "input_tokens")) {
+      this.db.exec("ALTER TABLE ants ADD COLUMN input_tokens INTEGER NOT NULL DEFAULT 0;");
+    }
+    if (!this._hasColumn("ants", "cached_input_tokens")) {
+      this.db.exec("ALTER TABLE ants ADD COLUMN cached_input_tokens INTEGER NOT NULL DEFAULT 0;");
+    }
+    if (!this._hasColumn("ants", "reasoning_tokens")) {
+      this.db.exec("ALTER TABLE ants ADD COLUMN reasoning_tokens INTEGER NOT NULL DEFAULT 0;");
+    }
+    if (!this._hasColumn("messages", "input_tokens")) {
+      this.db.exec("ALTER TABLE messages ADD COLUMN input_tokens INTEGER NOT NULL DEFAULT 0;");
+    }
+    if (!this._hasColumn("messages", "cached_input_tokens")) {
+      this.db.exec("ALTER TABLE messages ADD COLUMN cached_input_tokens INTEGER NOT NULL DEFAULT 0;");
+    }
+    if (!this._hasColumn("messages", "reasoning_tokens")) {
+      this.db.exec("ALTER TABLE messages ADD COLUMN reasoning_tokens INTEGER NOT NULL DEFAULT 0;");
     }
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS incidents (
@@ -1196,6 +1224,7 @@ export class ColonyStore {
     colonyId,
     name,
     role,
+    expertTitle = "",
     engine,
     model,
     effort = "",
@@ -1208,18 +1237,26 @@ export class ColonyStore {
     ownerPid = 0,
     workerPid = 0,
     nativeConvId = "",
-    codexArchived = 0
+    codexArchived = 0,
+    addInputTokens = 0,
+    addCachedInputTokens = 0,
+    addReasoningTokens = 0
   }) {
     const now = Date.now();
+    const cleanExpertTitle = sanitizeExpertTitle(expertTitle);
     const cleanOwnerPid = Math.max(0, Math.trunc(Number(ownerPid) || 0));
     const cleanWorkerPid = Math.max(0, Math.trunc(Number(workerPid) || 0));
     const cleanNativeConvId = typeof nativeConvId === "string" ? nativeConvId.trim() : "";
     const cleanArchived = codexArchived ? 1 : 0;
+    const addInTok = Math.max(0, Math.round(Number(addInputTokens) || 0));
+    const addCachedTok = Math.max(0, Math.round(Number(addCachedInputTokens) || 0));
+    const addReasonTok = Math.max(0, Math.round(Number(addReasoningTokens) || 0));
     this._stmt(`
-      INSERT INTO ants (colony_id, name, role, engine, model, effort, sandbox, cwd, worktree, channel, state, session_id, turns, last_duration_ms, last_error, total_tokens, owner_pid, worker_pid, native_conv_id, codex_archived, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, '', 0, ?, ?, ?, ?, ?, ?)
+      INSERT INTO ants (colony_id, name, role, expert_title, engine, model, effort, sandbox, cwd, worktree, channel, state, session_id, turns, last_duration_ms, last_error, total_tokens, input_tokens, cached_input_tokens, reasoning_tokens, owner_pid, worker_pid, native_conv_id, codex_archived, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, '', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(colony_id, name) DO UPDATE SET
         role = excluded.role,
+        expert_title = CASE WHEN excluded.expert_title != '' THEN excluded.expert_title ELSE ants.expert_title END,
         engine = excluded.engine,
         model = excluded.model,
         effort = excluded.effort,
@@ -1228,6 +1265,9 @@ export class ColonyStore {
         worktree = excluded.worktree,
         channel = excluded.channel,
         state = excluded.state,
+        input_tokens = ants.input_tokens + excluded.input_tokens,
+        cached_input_tokens = ants.cached_input_tokens + excluded.cached_input_tokens,
+        reasoning_tokens = ants.reasoning_tokens + excluded.reasoning_tokens,
         owner_pid = CASE WHEN excluded.owner_pid > 0 THEN excluded.owner_pid ELSE ants.owner_pid END,
         worker_pid = CASE WHEN excluded.worker_pid > 0 THEN excluded.worker_pid ELSE ants.worker_pid END,
         native_conv_id = CASE WHEN excluded.native_conv_id != '' THEN excluded.native_conv_id ELSE ants.native_conv_id END,
@@ -1236,6 +1276,7 @@ export class ColonyStore {
       colonyId,
       name,
       role,
+      cleanExpertTitle,
       engine,
       model,
       effort,
@@ -1245,6 +1286,9 @@ export class ColonyStore {
       channel,
       state,
       sessionId,
+      addInTok,
+      addCachedTok,
+      addReasonTok,
       cleanOwnerPid,
       cleanWorkerPid,
       cleanNativeConvId,
@@ -1268,6 +1312,10 @@ export class ColonyStore {
     if (!current) return null;
     const now = Date.now();
     const nextState = patch.state ?? current.state;
+    const nextExpertTitle =
+      patch.expertTitle !== undefined
+        ? sanitizeExpertTitle(patch.expertTitle)
+        : String(current.expert_title || "");
     const nextModel = patch.model ?? current.model;
     const nextEffort = patch.effort ?? current.effort;
     const nextSandbox = patch.sandbox !== undefined ? patch.sandbox : current.sandbox;
@@ -1281,6 +1329,24 @@ export class ColonyStore {
       patch.totalTokens !== undefined
         ? Math.max(0, Math.round(Number(patch.totalTokens) || 0))
         : currentTokens + addedTokens;
+    const currentInputTokens = Number(current.input_tokens || 0);
+    const addedInputTokens = Math.max(0, Math.round(Number(patch.addInputTokens) || 0));
+    const nextInputTokens =
+      patch.inputTokens !== undefined
+        ? Math.max(0, Math.round(Number(patch.inputTokens) || 0))
+        : currentInputTokens + addedInputTokens;
+    const currentCachedInputTokens = Number(current.cached_input_tokens || 0);
+    const addedCachedInputTokens = Math.max(0, Math.round(Number(patch.addCachedInputTokens) || 0));
+    const nextCachedInputTokens =
+      patch.cachedInputTokens !== undefined
+        ? Math.max(0, Math.round(Number(patch.cachedInputTokens) || 0))
+        : currentCachedInputTokens + addedCachedInputTokens;
+    const currentReasoningTokens = Number(current.reasoning_tokens || 0);
+    const addedReasoningTokens = Math.max(0, Math.round(Number(patch.addReasoningTokens) || 0));
+    const nextReasoningTokens =
+      patch.reasoningTokens !== undefined
+        ? Math.max(0, Math.round(Number(patch.reasoningTokens) || 0))
+        : currentReasoningTokens + addedReasoningTokens;
     const nextActivityAt =
       patch.lastActivityAt !== undefined
         ? Math.max(0, Math.trunc(Number(patch.lastActivityAt) || 0))
@@ -1328,13 +1394,15 @@ export class ColonyStore {
 
     this._stmt(`
       UPDATE ants SET
-        state = ?, model = ?, effort = ?, sandbox = ?, session_id = ?, turns = ?,
+        state = ?, expert_title = ?, model = ?, effort = ?, sandbox = ?, session_id = ?, turns = ?,
         last_duration_ms = ?, last_error = ?, total_tokens = ?,
+        input_tokens = ?, cached_input_tokens = ?, reasoning_tokens = ?,
         last_activity_at = ?, last_activity_summary = ?, injected_seqs_json = ?,
         owner_pid = ?, worker_pid = ?, native_conv_id = ?, codex_archived = ?, updated_at = ?
       WHERE colony_id = ? AND name = ?
     `).run(
       nextState,
+      nextExpertTitle,
       nextModel,
       nextEffort,
       nextSandbox,
@@ -1343,6 +1411,9 @@ export class ColonyStore {
       nextDur,
       nextErr,
       nextTokens,
+      nextInputTokens,
+      nextCachedInputTokens,
+      nextReasoningTokens,
       nextActivityAt,
       nextActivitySummary,
       nextInjectedJson,
@@ -1719,13 +1790,19 @@ export class ColonyStore {
     summary = "",
     refs = [],
     durationMs = 0,
-    totalTokens = 0
+    totalTokens = 0,
+    inputTokens = 0,
+    cachedInputTokens = 0,
+    reasoningTokens = 0
   }) {
     const now = Date.now();
     const cleanSummary = summary || summarizeText(content);
     const refsJson = JSON.stringify(Array.isArray(refs) ? refs : []);
     const durMs = Math.max(0, Math.round(Number(durationMs) || 0));
     const tokCount = Math.max(0, Math.round(Number(totalTokens) || 0));
+    const inTokCount = Math.max(0, Math.round(Number(inputTokens) || 0));
+    const cachedTokCount = Math.max(0, Math.round(Number(cachedInputTokens) || 0));
+    const reasonTokCount = Math.max(0, Math.round(Number(reasoningTokens) || 0));
 
     const cleanContent = String(content || "");
     this.db.exec("BEGIN IMMEDIATE;");
@@ -1736,8 +1813,8 @@ export class ColonyStore {
       );
       nextSeq = Number(maxRow?.max_seq || 0) + 1;
       this._stmt(`
-        INSERT INTO messages (colony_id, seq, channel, sender, sender_engine, sender_model, recipient, kind, summary, content, refs_json, duration_ms, total_tokens, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO messages (colony_id, seq, channel, sender, sender_engine, sender_model, recipient, kind, summary, content, refs_json, duration_ms, total_tokens, input_tokens, cached_input_tokens, reasoning_tokens, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         colonyId,
         nextSeq,
@@ -1752,6 +1829,9 @@ export class ColonyStore {
         refsJson,
         durMs,
         tokCount,
+        inTokCount,
+        cachedTokCount,
+        reasonTokCount,
         now
       );
       if (this._ftsAvailable) {
@@ -1784,6 +1864,9 @@ export class ColonyStore {
       refs_json: refsJson,
       duration_ms: durMs,
       total_tokens: tokCount,
+      input_tokens: inTokCount,
+      cached_input_tokens: cachedTokCount,
+      reasoning_tokens: reasonTokCount,
       created_at: now
     };
   }

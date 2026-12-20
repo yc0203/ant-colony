@@ -1,4 +1,4 @@
-// Ant Colony v1.1.1 Silent 3-Engine Quota Collector (Singleflight + 5m TTL + SQLite quota_cache)
+// Ant Colony v1.4.0 Silent 3-Engine Quota Collector (Singleflight + 5m TTL + SQLite quota_cache)
 // STRICT POLICY: NEVER reads auth.json, .credentials.yaml, or any raw credentials/tokens.
 // 1. Antigravity: Official local LS RPC GetCascadeModelConfigData (x-codeium-csrf-token from host env)
 // 2. Codex CLI: Background auto-refresh reads read-only state_5.sqlite rollout JSONL (0 processes, 0 popups);
@@ -22,6 +22,7 @@ process.emitWarning = (warning, ...args) => {
 const { DatabaseSync } = await import("node:sqlite");
 
 export const QUOTA_TTL_MS = 300_000;
+export const QUOTA_FAILURE_TTL_MS = 15_000;
 const ROLLOUT_FRESH_MS = 30 * 60_000;
 const DSH_QUOTA_ERROR_TTL_MS = 15 * 60_000;
 const ROLLOUT_TAIL_BYTES = 256 * 1024;
@@ -30,9 +31,32 @@ let _memoryCache = {
   antigravity: null,
   codex: null,
   updatedAt: 0,
+  lastFailureAt: 0,
   dbPath: ""
 };
 let _inFlightRefresh = null;
+
+function hasValidAntigravityPct(data) {
+  if (!data || typeof data !== "object") return false;
+  const gem = data.gemini?.effectiveRemainingPct;
+  const cla = data.claude?.effectiveRemainingPct;
+  return (
+    (gem !== null && gem !== undefined && Number.isFinite(Number(gem))) ||
+    (cla !== null && cla !== undefined && Number.isFinite(Number(cla)))
+  );
+}
+
+function hasValidCodexPct(data) {
+  if (!data || typeof data !== "object") return false;
+  const eff = data.effectiveRemainingPct;
+  const primary = data.primaryRemainingPct;
+  const secondary = data.secondaryRemainingPct;
+  return (
+    (eff !== null && eff !== undefined && Number.isFinite(Number(eff))) ||
+    (primary !== null && primary !== undefined && Number.isFinite(Number(primary))) ||
+    (secondary !== null && secondary !== undefined && Number.isFinite(Number(secondary)))
+  );
+}
 
 function toIsoTimestamp(raw) {
   if (raw === undefined || raw === null || raw === "") return null;
@@ -623,7 +647,7 @@ export function fetchCodexQuotaLive({
       params: {
         clientInfo: {
           name: "ant-colony",
-          version: "1.3.8"
+          version: "1.4.0"
         }
       }
     });
@@ -765,7 +789,7 @@ function hydrateProviderFromStore(store, provider, memEntry, preloadedAll = null
 function getStoreScopedMemoryCache(store) {
   const storePath = store?.dbPath || "";
   if (storePath && _memoryCache.dbPath && _memoryCache.dbPath !== storePath) {
-    return { antigravity: null, codex: null, updatedAt: 0 };
+    return { antigravity: null, codex: null, updatedAt: 0, lastFailureAt: 0 };
   }
   return _memoryCache;
 }
@@ -813,12 +837,21 @@ function isCacheFresh(store, preloadedCache = null) {
   if (mem.updatedAt && now - mem.updatedAt < QUOTA_TTL_MS) {
     return true;
   }
+  if (mem.lastFailureAt && now - mem.lastFailureAt < QUOTA_FAILURE_TTL_MS) {
+    return true;
+  }
   const all =
     preloadedCache ||
     (store && typeof store.getAllQuotaCache === "function" ? store.getAllQuotaCache() : null);
   if (!all) return false;
-  const agFresh = all.antigravity && now - all.antigravity.updatedAt < QUOTA_TTL_MS;
-  const cxFresh = all.codex && now - all.codex.updatedAt < QUOTA_TTL_MS;
+  const agFresh =
+    all.antigravity &&
+    hasValidAntigravityPct(all.antigravity.payload) &&
+    now - all.antigravity.updatedAt < QUOTA_TTL_MS;
+  const cxFresh =
+    all.codex &&
+    hasValidCodexPct(all.codex.payload) &&
+    now - all.codex.updatedAt < QUOTA_TTL_MS;
   // If both providers (or codex when LS env is absent) are fresh in SQLite, avoid redundant polling
   const hasLsEnv = Boolean(process.env.ANTIGRAVITY_LS_ADDRESS && process.env.ANTIGRAVITY_CSRF_TOKEN);
   return hasLsEnv ? Boolean(agFresh && cxFresh) : Boolean(cxFresh);
@@ -854,26 +887,35 @@ export async function refreshQuotas(
 
     const storePath = store?.dbPath || "";
     if (_memoryCache.dbPath && storePath && _memoryCache.dbPath !== storePath) {
-      _memoryCache = { antigravity: null, codex: null, updatedAt: 0, dbPath: storePath };
+      _memoryCache = { antigravity: null, codex: null, updatedAt: 0, lastFailureAt: 0, dbPath: storePath };
     } else if (storePath) {
       _memoryCache.dbPath = storePath;
     }
 
-    if (agData) {
+    const agValid = hasValidAntigravityPct(agData);
+    const codexValid = hasValidCodexPct(codexData);
+
+    if (agValid) {
       _memoryCache.antigravity = agData;
       try {
         store?.setQuotaCache?.("antigravity", agData, agData.updatedAt || now);
       } catch {}
     }
 
-    if (codexData) {
+    if (codexValid) {
       _memoryCache.codex = codexData;
       try {
         store?.setQuotaCache?.("codex", codexData, codexData.updatedAt || now);
       } catch {}
     }
 
-    _memoryCache.updatedAt = Date.now();
+    const finishedAt = Date.now();
+    if (agValid || codexValid) {
+      _memoryCache.updatedAt = finishedAt;
+      _memoryCache.lastFailureAt = 0;
+    } else {
+      _memoryCache.lastFailureAt = finishedAt;
+    }
   })();
 
   _inFlightRefresh = runPromise;
@@ -923,5 +965,5 @@ export async function getQuotasWithAdvice(
 }
 
 export function resetQuotaMemoryCache() {
-  _memoryCache = { antigravity: null, codex: null, updatedAt: 0, dbPath: "" };
+  _memoryCache = { antigravity: null, codex: null, updatedAt: 0, lastFailureAt: 0, dbPath: "" };
 }

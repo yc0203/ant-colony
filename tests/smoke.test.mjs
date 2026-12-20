@@ -38,16 +38,28 @@ const { ColonyStore, compactWithAnchors, isPidAlive, sanitizeTaskTitle } = await
   pathToFileURL(path.join(PLUGIN_ROOT, "server", "store.mjs")).href
 );
 const {
+  RECOMMENDED_CHOICES_BY_MODE,
+  RECOMMENDED_PRESETS,
+  ROLE_EXPERT_TITLES,
   ROLE_IDENTITY_PROFILES,
   ROLE_ROUTING_TABLE,
   ROLE_SHORT_TAGS,
   buildRoleIdentityConstraint,
+  composeNativeModelId,
   computeQuotaAwareRouting,
-  resolveRoleIdentityProfile
+  getConfigurableModelCatalog,
+  loadCodexModelCatalog,
+  normalizeRoleConfig,
+  resolveExpertTitle,
+  resolveModelWithQuotaFallback,
+  resolveRoleIdentityProfile,
+  sanitizeExpertTitle,
+  splitNativeModelId
 } = await import(
   pathToFileURL(path.join(PLUGIN_ROOT, "server", "routing.mjs")).href
 );
 const {
+  QUOTA_FAILURE_TTL_MS,
   QUOTA_TTL_MS,
   buildDshQuotaSnapshot,
   fetchAntigravityQuota,
@@ -55,7 +67,8 @@ const {
   getCachedQuotas,
   recordDshQuotaStatus,
   refreshQuotas,
-  resetQuotaMemoryCache
+  resetQuotaMemoryCache,
+  triggerQuotaRefresh
 } = await import(pathToFileURL(path.join(PLUGIN_ROOT, "server", "quota.mjs")).href);
 const {
   CLI_STATUS_CACHE_TTL_MS,
@@ -63,11 +76,13 @@ const {
   VALID_SANDBOXES,
   assertValidSandbox,
   buildCodexArchiveArgs,
+  buildCodexImageGenPromptPrefix,
   clearCliStatusCache,
   composeIsolatedPrompt,
   computeKillRecommendation,
   detectCliStatus,
   extractActivitySummaryFromJsonlEvent,
+  isCodexImageGenModel,
   parseCodexJsonlOutput,
   parseDshJsonlOutput,
   readLocalPluginConfig,
@@ -77,8 +92,12 @@ const {
   resolveLocalConfigPath,
   resolveNativeCodexExe,
   runCodexArchiveCmd,
-  spawnCliWithStdin
+  spawnCliWithStdin,
+  stepDownEffortOnTimeout
 } = await import(pathToFileURL(path.join(PLUGIN_ROOT, "server", "runners.mjs")).href);
+const { AppServerPool, isAppServerEnabled } = await import(
+  pathToFileURL(path.join(PLUGIN_ROOT, "server", "app-server-client.mjs")).href
+);
 const {
   applyPluginUpdate,
   classifyReloadMode,
@@ -299,7 +318,7 @@ process.exit(0);
 test("1. Static v1.3 manifest, portable binary resolution, routing defaults, security redlines, NTFS junction fix & v1.3 UI checks", () => {
   const pluginJson = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, "plugin.json"), "utf8"));
   assert.equal(pluginJson.name, "ant-colony");
-  assert.equal(pluginJson.version, "1.3.8");
+  assert.equal(pluginJson.version, "1.4.0");
   assert.equal(pluginJson.logo, "assets/logo.svg");
   assert.ok(Array.isArray(pluginJson.suggestedPrompts) && pluginJson.suggestedPrompts.length >= 1);
 
@@ -370,7 +389,7 @@ test("1. Static v1.3 manifest, portable binary resolution, routing defaults, sec
   assert.equal(QUOTA_TTL_MS, 300_000, "QUOTA_TTL_MS must be 300000ms (5 minutes)");
   const quotaSrc = fs.readFileSync(path.join(PLUGIN_ROOT, "server", "quota.mjs"), "utf8");
   const runnersSrc = fs.readFileSync(path.join(PLUGIN_ROOT, "server", "runners.mjs"), "utf8");
-  assert.match(quotaSrc, /version:\s*"1\.3\.8"/, "quota.mjs clientInfo.version must be 1.3.8");
+  assert.match(quotaSrc, /version:\s*"1\.4\.0"/, "quota.mjs clientInfo.version must be 1.4.0");
   const uiHtml = fs.readFileSync(path.join(PLUGIN_ROOT, "sidecars", "colony-board", "index.html"), "utf8");
   assert.match(uiHtml, /<span class="q-name-text">Antigravity<\/span>/, "Antigravity quota card title must be concise");
   assert.doesNotMatch(uiHtml, /class="q-models-row"/, "Antigravity quota card omits redundant model breakdown rows");
@@ -812,7 +831,7 @@ test("2. Store migration, Zombie CLI Recovery (P0-1), Quota safe degradation, ro
         dsh: { status: "ok" }
       });
       assert.equal(adviceTightGemClaude.preferredArchitect.engine, "native");
-      assert.equal(adviceTightGemClaude.preferredArchitect.model, "claude-opus-5.5");
+      assert.equal(adviceTightGemClaude.preferredArchitect.model, "claude-opus-5-5");
       assert.ok(
         adviceTightGemClaude.recommendations.some((r) => /周额度/.test(r)),
         "Must surface transparent weekly-quota visibility note when Antigravity only exposes 5h window"
@@ -839,7 +858,7 @@ test("2. Store migration, Zombie CLI Recovery (P0-1), Quota safe degradation, ro
         codex: { effectiveRemainingPct: 50, secondaryRemainingPct: 70 },
         dsh: { status: "ok" }
       });
-      assert.equal(adviceModerateGemLead.preferredArchitect.model, "claude-opus-5.5");
+      assert.equal(adviceModerateGemLead.preferredArchitect.model, "claude-opus-5-5");
 
       // Weekly short-board clamping & 7d conservative horizon penalty
       const adviceWeeklyCap = computeQuotaAwareRouting({
@@ -853,7 +872,7 @@ test("2. Store migration, Zombie CLI Recovery (P0-1), Quota safe degradation, ro
       });
       assert.equal(adviceWeeklyCap.pools.gemini.remainingPct, 18);
       assert.equal(adviceWeeklyCap.pools.gemini.tier, "tight");
-      assert.equal(adviceWeeklyCap.preferredArchitect.model, "claude-opus-5.5");
+      assert.equal(adviceWeeklyCap.preferredArchitect.model, "claude-opus-5-5");
 
       const w5h = computeQuotaAwareRouting({
         antigravity: { available: true, gemini: { remainingPct: 70, windowType: "5h", weeklyKnown: true }, claude: { remainingPct: 70, windowType: "5h", weeklyKnown: true } },
@@ -1164,7 +1183,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     const initResp = await client.request("initialize", { protocolVersion: "2024-11-05" });
     assert.equal(initResp.jsonrpc, "2.0");
     assert.equal(initResp.result.serverInfo.name, "ant-colony");
-    assert.equal(initResp.result.serverInfo.version, "1.3.8");
+    assert.equal(initResp.result.serverInfo.version, "1.4.0");
     assert.equal(initResp.result.protocolVersion, "2024-11-05");
     assert.ok(initResp.result.capabilities.tools);
 
@@ -1192,7 +1211,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     // Verify startup P0-1 recovery marked pre-restart orphaned CLI ant & task as error
     const preStatus = await client.callTool("colony_status", { colonyId: "pre-restart", conversationId: "conv-pre" });
     assert.equal(preStatus.isError, false);
-    assert.equal(preStatus.data.serverVersion, "1.3.8");
+    assert.equal(preStatus.data.serverVersion, "1.4.0");
     assert.equal(preStatus.data.ants.find((a) => a.name === "stale-codex").state, "error");
     assert.equal(preStatus.data.tasks.find((t) => t.task_id === "task-stale-codex").status, "error");
 
@@ -1200,7 +1219,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     const modelsRes = await client.callTool("colony_models", {});
     assert.equal(modelsRes.isError, false);
     assert.equal(modelsRes.data.ok, true);
-    assert.equal(modelsRes.data.serverVersion, "1.3.8");
+    assert.equal(modelsRes.data.serverVersion, "1.4.0");
     assert.ok(modelsRes.data.codexConcurrency && typeof modelsRes.data.codexConcurrency.maxCodexConcurrency === "number");
     assert.equal(modelsRes.data.hardMaxCodexConcurrency, 4);
     assert.equal(modelsRes.data.roleRouting.architect.engine, "native");
@@ -1222,7 +1241,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
       maxCodexConcurrency: 99
     });
     assert.equal(initRound1.isError, false);
-    assert.equal(initRound1.data.serverVersion, "1.3.8");
+    assert.equal(initRound1.data.serverVersion, "1.4.0");
     assert.equal(initRound1.data.reusedColony, false);
     assert.equal(initRound1.data.configConfirmed, false, "New colony must start unconfirmed before role config gate");
     assert.equal(initRound1.data.roleConfig?.mode, "economy", "Default roleConfig mode should be economy");
@@ -1257,7 +1276,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     );
     assert.equal(adviceH5Low.effectiveRoles.architect.replaced, true, "5h < 15% MUST trigger automatic replacement");
     assert.equal(adviceH5Low.preferredArchitect.engine, "native");
-    assert.equal(adviceH5Low.preferredArchitect.model, "claude-opus-5.5");
+    assert.equal(adviceH5Low.preferredArchitect.model, "claude-opus-5-5");
 
     const adviceWeeklyLow = computeQuotaAwareRouting(
       {
@@ -1486,7 +1505,8 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     assert.equal(badSandboxSend.isError, true);
     assert.match(badSandboxSend.data.error, /Invalid sandbox/i);
 
-    // Promote dormant auditor-sol in place via colony_send(sandbox='workspace-write', effort='high') while preserving session_id!
+    // v1.4.0 Prompt Cache Safety: promoting sandbox AND actively changing effort ('low' -> 'high')
+    // resets session_id + injected_seqs_json and runs a clean cold exec (never reusing stale reasoning cache)
     const upgradeSend = await client.callTool("colony_send", {
       conversationId: convId,
       to: "auditor-sol",
@@ -1496,15 +1516,16 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
       wait: true
     });
     assert.equal(upgradeSend.isError, false);
-    assert.equal(upgradeSend.data.resumedSession, true);
+    assert.equal(upgradeSend.data.sessionReset, true);
+    assert.equal(upgradeSend.data.resumedSession, false);
+    assert.equal(upgradeSend.data.promptCachePreserved, false);
     assert.equal(upgradeSend.data.ant.sandbox, "workspace-write");
     assert.equal(upgradeSend.data.ant.effort, "high");
     assert.equal(upgradeSend.data.ant.session_id, "thr-audit-888");
     const upgradeOutput = JSON.parse(upgradeSend.data.content);
-    assert.ok(upgradeOutput.argv.includes("resume"));
-    assert.ok(upgradeOutput.argv.includes("sandbox_mode=workspace-write"));
+    assert.ok(!upgradeOutput.argv.includes("resume"), "Active effort change must perform cold exec, not resume");
+    assert.ok(upgradeOutput.argv.includes("-s") && upgradeOutput.argv.includes("workspace-write"));
     assert.ok(upgradeOutput.argv.includes("model_reasoning_effort=high"));
-    assert.ok(upgradeOutput.argv.includes("thr-audit-888"));
 
     // Mark colony done, then call colony_init again with SAME conversationId and OMITTED colonyId -> reusedColony: true, status: done -> active!
     const markDone = await client.callTool("colony_post", {
@@ -1780,7 +1801,7 @@ test("5. Sidecar v1.3 (strict missingConversationId refusal, 3-engine engineSlot
     const healthJson = await healthRes.json();
     assert.equal(healthJson.ok, true);
     assert.equal(healthJson.mode, "standalone");
-    assert.equal(healthJson.version, "1.3.8");
+    assert.equal(healthJson.version, "1.4.0");
 
     // HTTP Security checks
     assert.equal((await fetch(`${baseUrl}/api/state`)).status, 405);
@@ -1846,7 +1867,7 @@ test("5. Sidecar v1.3 (strict missingConversationId refusal, 3-engine engineSlot
     assert.equal(standaloneAll.status, 200);
     assert.equal(standaloneAll.json.isolatedByConversation, false);
     assert.equal(standaloneAll.json.colonies.length, 2);
-    assert.equal(standaloneAll.json.pluginVersion, "1.3.8");
+    assert.equal(standaloneAll.json.pluginVersion, "1.4.0");
     assert.equal(standaloneAll.json.autoUpdateEnabled, false);
 
     // /api/auto-update persistence
@@ -1983,8 +2004,8 @@ test("7. Updater SemVer/GitHub check, merged LS GetUserStatus quota & missing-vs
 
   try {
     // 7a. Updater SemVer & release/manifest check
-    assert.equal(readLocalVersion(PLUGIN_ROOT), "1.3.8");
-    assert.equal(compareVersions("1.3.8", "1.3.7"), 1);
+    assert.equal(readLocalVersion(PLUGIN_ROOT), "1.4.0");
+    assert.equal(compareVersions("1.4.0", "1.3.8"), 1);
     assert.equal(compareVersions("v1.3.1", "1.3.1"), 0);
     assert.equal(parseVersion("1.3.1-beta.1")?.pre[0], "beta");
 
@@ -2250,8 +2271,9 @@ test("8. Dark-theme dropdown & Day/Night/Auto switcher, Role Identity cold-vs-wa
       taskTitle: "实现缓存优化",
       isWarmResume: false
     });
-    assert.match(coldContract, /^【角色身份契约（代号 @worker-1 \| 角色 coder-sol \| 频道 #code \| 目标「实现缓存优化」）】/);
+    assert.match(coldContract, /^【角色身份契约（代号 @worker-1 \| 专家身份：核心编码专家 \| 当前职责：实现缓存优化 \| 频道 #code）】/);
     assert.equal(coldContract.split("\n").length, 5, "Cold role contract must be compact 5 lines");
+    assert.match(coldContract, /你是「核心编码专家」，现在需要完成「实现缓存优化」。/);
     assert.match(coldContract, /workspace-write/);
 
     const customCold = buildRoleIdentityConstraint({ role: "data-pipeline", isWarmResume: false });
@@ -4873,10 +4895,10 @@ process.stdin.on("end", () => {
       spec: "Architecture spec v1"
     });
     assert.equal(planApplied.isError, false);
-    assert.equal(planApplied.data.model, "claude-opus-5.5");
+    assert.equal(planApplied.data.model, "claude-opus-5-5");
     assert.deepEqual(planApplied.data.appliedConfigOverride, {
       from: "native:gemini-4-carbon-high",
-      to: "native:claude-opus-5.5",
+      to: "native:claude-opus-5-5",
       stageId: "architect"
     });
     assert.ok(planApplied.data.configUpdatedAt > 0);
@@ -4931,10 +4953,10 @@ process.stdin.on("end", () => {
     });
     assert.equal(spVerifierNative.isError, false);
     assert.equal(spVerifierNative.data.ant.engine, "native");
-    assert.equal(spVerifierNative.data.ant.model, "claude-opus-5.5");
+    assert.equal(spVerifierNative.data.ant.model, "claude-opus-5-5");
     assert.deepEqual(spVerifierNative.data.appliedConfigOverride, {
       from: "native:gemini-4-hydrogen-high",
-      to: "native:claude-opus-5.5",
+      to: "native:claude-opus-5-5",
       stageId: "verifier-native"
     });
 
@@ -5084,8 +5106,8 @@ process.stdin.on("end", () => {
   try {
     assert.equal(
       checkGlobalStore.getGlobalRoleConfig().roles.architect.model,
-      "claude-sonnet-5.5",
-      "Sidecar saveAsDefault=true must persist global template"
+      "claude-sonnet-5-5",
+      "Sidecar saveAsDefault=true must normalize legacy claude-sonnet-5.5 to claude-sonnet-5-5"
     );
   } finally {
     checkGlobalStore.close();
@@ -5113,5 +5135,819 @@ process.stdin.on("end", () => {
   assert.match(indexHtml, /id="parallaxStage"/, "index.html must preserve #parallaxStage");
   for (const skin of ["frosted", "tactile", "cyber", "tokusatsu", "meadow", "avengers"]) {
     assert.ok(indexHtml.includes(`"${skin}"`), `index.html must preserve skin '${skin}'`);
+  }
+});
+
+test("15. v1.4.0 Full-Stack Regression (expertTitle, two-step model/effort, presets, cache safety, null-quota guard, tiered timeout/persistent, codex:image_gen, app-server fallback, Sidecar/UI/HUD)", async (t) => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ant-colony-v140-reg-"));
+  const isoCodexHome = path.join(tmpDir, "isolated-codex-home");
+  fs.mkdirSync(isoCodexHome, { recursive: true });
+  const prevEnv = {
+    ANT_COLONY_DB_PATH: process.env.ANT_COLONY_DB_PATH,
+    ANT_COLONY_SKIP_LIVE_QUOTA: process.env.ANT_COLONY_SKIP_LIVE_QUOTA,
+    CODEX_HOME: process.env.CODEX_HOME,
+    CODEX_INSTALL_DIR: process.env.CODEX_INSTALL_DIR,
+    DSH_INSTALL_DIR: process.env.DSH_INSTALL_DIR,
+    CODEX_TRANSPORT: process.env.CODEX_TRANSPORT
+  };
+  const restoreEnv = () => {
+    for (const [k, v] of Object.entries(prevEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  };
+  t.after(() => {
+    closeRuntimeStore();
+    resetQuotaMemoryCache();
+    clearCliStatusCache();
+    restoreEnv();
+    cleanupTempDir(tmpDir);
+  });
+
+  // 15.1 routing.mjs: expertTitle, split/compose, presets, dynamic Codex catalog, legacy migration, dual image-gen
+  assert.equal(ROLE_EXPERT_TITLES.coordinator, "总控架构蚁后");
+  assert.equal(ROLE_EXPERT_TITLES["coder-sol"], "核心编码专家");
+  assert.equal(ROLE_EXPERT_TITLES["image-gen"], "视觉生图专家");
+  assert.equal(sanitizeExpertTitle("  架构\n规划\t专家\u0007  "), "架构 规划 专家");
+  assert.equal(Array.from(sanitizeExpertTitle("一二三四五六七八九十一二三四五六七八九十多余字符")).length, 20);
+  assert.equal(resolveExpertTitle("coder-sol"), "核心编码专家");
+  assert.equal(resolveExpertTitle("coder-sol", "并发调度专家"), "并发调度专家");
+  assert.equal(resolveExpertTitle("poster-gen"), "视觉生图专家");
+  assert.equal(resolveExpertTitle("unknown-custom"), "专业协作专家");
+
+  assert.deepEqual(splitNativeModelId("claude-opus-5.5"), { baseModel: "claude-opus-5-5", effort: "" });
+  assert.deepEqual(splitNativeModelId("claude-sonnet-5.5", "high"), { baseModel: "claude-sonnet-5-5", effort: "high" });
+  assert.deepEqual(splitNativeModelId("gemini-4-neon-xhigh"), { baseModel: "gemini-4-neon", effort: "xhigh" });
+  assert.deepEqual(splitNativeModelId("gemini-helium-medium"), { baseModel: "gemini-helium", effort: "medium" });
+  assert.deepEqual(splitNativeModelId("gemini-3.8-flash-high"), { baseModel: "gemini-3.8-flash", effort: "" });
+  assert.equal(composeNativeModelId("claude-opus-5.5", "high"), "claude-opus-5-5");
+  assert.equal(composeNativeModelId("gemini-4-neon", "xhigh"), "gemini-4-neon-xhigh");
+  assert.equal(composeNativeModelId("gemini-helium", "low"), "gemini-helium-low");
+  assert.equal(composeNativeModelId("gemini-helium", "persistent"), "gemini-helium-xhigh");
+  assert.equal(composeNativeModelId("image-generator", "high"), "image-generator");
+
+  // Presets: economy = high (NO Astra anywhere), performance = flagship
+  for (const [slotId, cfg] of Object.entries(RECOMMENDED_PRESETS.economy)) {
+    assert.doesNotMatch(cfg.model, /astra/i, `economy slot '${slotId}' must NEVER default to Astra`);
+    if (cfg.engine !== "dsh" && slotId !== "image-gen") {
+      assert.equal(cfg.effort, "high", `economy slot '${slotId}' must default to 'high' effort`);
+    }
+  }
+  assert.equal(RECOMMENDED_PRESETS.economy.architect.model, "gemini-4-neon-high");
+  assert.equal(RECOMMENDED_PRESETS.performance.architect.model, "gemini-4-carbon-high");
+  assert.equal(RECOMMENDED_PRESETS.performance["coder-native"].model, "gemini-4-neon-xhigh");
+  assert.equal(RECOMMENDED_PRESETS.performance["coder-codex"].model, "gpt-6.3-astra");
+  assert.equal(RECOMMENDED_PRESETS.performance["verifier-native"].model, "claude-opus-5-5");
+  assert.equal(RECOMMENDED_PRESETS.performance["vision-ui"].effort, "xhigh");
+  assert.deepEqual(RECOMMENDED_CHOICES_BY_MODE.economy["image-gen"], ["native:image-generator", "codex:image_gen"]);
+  assert.deepEqual(RECOMMENDED_CHOICES_BY_MODE.performance["image-gen"], ["native:image-generator", "codex:image_gen"]);
+
+  // Dynamic models_cache.json in isolated CODEX_HOME
+  process.env.CODEX_HOME = isoCodexHome;
+  fs.writeFileSync(
+    path.join(isoCodexHome, "models_cache.json"),
+    JSON.stringify({
+      models: [
+        {
+          slug: "gpt-6.3-astra",
+          display_name: "GPT-6.3-Astra",
+          context_window: 272000,
+          default_reasoning_level: "low",
+          supported_reasoning_levels: ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"]
+        },
+        {
+          slug: "gpt-6.2-sol",
+          display_name: "GPT-6.2-Sol",
+          context_window: 500000,
+          default_reasoning_level: "high",
+          supported_reasoning_levels: ["low", "medium", "high", "xhigh"]
+        }
+      ]
+    }),
+    "utf8"
+  );
+  const dynCodex = loadCodexModelCatalog();
+  const astraItem = dynCodex.find((m) => m.slug === "gpt-6.3-astra");
+  assert.ok(astraItem && astraItem.highCost === true, "gpt-6.3-astra must be flagged highCost");
+  assert.ok(astraItem.efforts.includes("persistent"), "dynamic catalog must preserve persistent effort");
+  assert.equal(astraItem.defaultEffort, "low");
+
+  const fullCatalog = getConfigurableModelCatalog(dynCodex);
+  const codexImgItem = fullCatalog.find((m) => m.engine === "codex" && m.model === "image_gen");
+  assert.ok(codexImgItem && codexImgItem.hostedSubModel === true && codexImgItem.efforts.length === 0);
+  assert.ok(fullCatalog.some((m) => m.engine === "native" && m.model === "image-generator" && m.hostedSubModel === true));
+  assert.ok(fullCatalog.some((m) => m.engine === "native" && m.baseModel === "gemini-helium"));
+
+  // Legacy role_config_json read-time zero-loss migration
+  const migratedCfg = normalizeRoleConfig(
+    {
+      mode: "economy",
+      roles: {
+        architect: { engine: "native", model: "claude-opus-5.5", effort: "xhigh" },
+        "coder-native": { engine: "native", model: "gemini-4-argon-high", effort: "high" },
+        "verifier-native": { engine: "native", model: "claude-sonnet-5.5" },
+        "image-gen": { engine: "codex", model: "image_gen", effort: "high" }
+      }
+    },
+    { codexCatalog: dynCodex }
+  );
+  assert.equal(migratedCfg.roles.architect.model, "claude-opus-5-5");
+  assert.equal(migratedCfg.roles.architect.effort, "high", "unsupported claude xhigh must clamp to high");
+  assert.equal(migratedCfg.roles["coder-native"].model, "gemini-4-argon-high", "legacy custom model preserved");
+  assert.equal(migratedCfg.roles["verifier-native"].model, "claude-sonnet-5-5");
+  assert.equal(migratedCfg.roles["image-gen"].engine, "codex");
+  assert.equal(migratedCfg.roles["image-gen"].model, "image_gen");
+  assert.equal(migratedCfg.roles["image-gen"].effort, "");
+
+  // Dual image-gen exempt from low-quota text fallback
+  const exhaustedQuotas = {
+    antigravity: {
+      available: true,
+      gemini: { primaryRemainingPct: 1, weeklyRemainingPct: 1, effectiveRemainingPct: 1 },
+      claude: { primaryRemainingPct: 1, weeklyRemainingPct: 1, effectiveRemainingPct: 1 }
+    },
+    codex: { installed: true, usable: true, primaryRemainingPct: 1, secondaryRemainingPct: 1, effectiveRemainingPct: 1 },
+    dsh: { status: "quota_exceeded", installed: true }
+  };
+  for (const [eng, mod] of [["native", "image-generator"], ["codex", "image_gen"]]) {
+    const res = resolveModelWithQuotaFallback({
+      stageId: "image-gen",
+      role: "image-gen",
+      engine: eng,
+      model: mod,
+      quotas: exhaustedQuotas,
+      lowQuotaFallback: true
+    });
+    assert.equal(res.replaced, false, `${eng}:${mod} must be exempt from low-quota text fallback`);
+    assert.equal(res.engine, eng);
+    assert.equal(res.model, mod);
+  }
+
+  // 15.2 store.mjs: idempotent migration + token accumulation + expert_title persistence
+  const dbPath = path.join(tmpDir, "v140.db");
+  const legacyRaw = new DatabaseSync(dbPath);
+  legacyRaw.exec(`
+    CREATE TABLE colonies (
+      id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL DEFAULT '', title TEXT NOT NULL, goal TEXT NOT NULL DEFAULT '',
+      cwd TEXT NOT NULL DEFAULT '', max_codex_concurrency INTEGER NOT NULL DEFAULT 3, status TEXT NOT NULL DEFAULT 'active',
+      role_config_json TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE ants (
+      colony_id TEXT NOT NULL, name TEXT NOT NULL, role TEXT NOT NULL, engine TEXT NOT NULL, model TEXT NOT NULL,
+      effort TEXT NOT NULL DEFAULT '', sandbox TEXT NOT NULL DEFAULT 'read-only', cwd TEXT NOT NULL DEFAULT '',
+      worktree INTEGER NOT NULL DEFAULT 0, channel TEXT NOT NULL DEFAULT 'main', state TEXT NOT NULL DEFAULT 'idle',
+      session_id TEXT NOT NULL DEFAULT '', turns INTEGER NOT NULL DEFAULT 0, total_tokens INTEGER NOT NULL DEFAULT 0,
+      last_duration_ms INTEGER NOT NULL DEFAULT 0, last_error TEXT NOT NULL DEFAULT '',
+      created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (colony_id, name)
+    );
+    CREATE TABLE messages (
+      colony_id TEXT NOT NULL, seq INTEGER NOT NULL, channel TEXT NOT NULL DEFAULT 'main', sender TEXT NOT NULL,
+      sender_engine TEXT NOT NULL DEFAULT '', sender_model TEXT NOT NULL DEFAULT '', recipient TEXT NOT NULL DEFAULT 'all',
+      kind TEXT NOT NULL DEFAULT 'post', summary TEXT NOT NULL DEFAULT '', content TEXT NOT NULL,
+      refs_json TEXT NOT NULL DEFAULT '[]', duration_ms INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL,
+      PRIMARY KEY (colony_id, seq)
+    );
+    INSERT INTO colonies (id, conversation_id, title, role_config_json, created_at, updated_at)
+    VALUES ('col-leg', 'conv-leg', 'Legacy', '{"mode":"economy","roles":{"architect":{"engine":"native","model":"claude-opus-5.5","effort":"high"}}}', 1000, 1000);
+    INSERT INTO ants (colony_id, name, role, engine, model, state, created_at, updated_at)
+    VALUES ('col-leg', 'old-coder', 'coder-sol', 'codex', 'gpt-6.2-sol', 'done', 1000, 1000);
+  `);
+  legacyRaw.close();
+
+  const s1 = new ColonyStore(dbPath);
+  const antCols = s1.db.prepare("PRAGMA table_info(ants)").all().map((c) => c.name);
+  const msgCols = s1.db.prepare("PRAGMA table_info(messages)").all().map((c) => c.name);
+  for (const col of ["expert_title", "input_tokens", "cached_input_tokens", "reasoning_tokens"]) {
+    assert.ok(antCols.includes(col), `ants missing migrated column '${col}'`);
+  }
+  for (const col of ["input_tokens", "cached_input_tokens", "reasoning_tokens"]) {
+    assert.ok(msgCols.includes(col), `messages missing migrated column '${col}'`);
+  }
+  assert.equal(s1.getColony("col-leg").role_config_json.includes("claude-opus-5.5"), true, "raw legacy JSON untouched on disk");
+  s1.upsertAnt({
+    colonyId: "col-leg",
+    name: "exp-worker",
+    role: "coder-sol",
+    engine: "codex",
+    model: "gpt-6.2-sol",
+    expertTitle: "事务引擎\n专家",
+    state: "working"
+  });
+  s1.upsertAnt({
+    colonyId: "col-leg",
+    name: "exp-worker",
+    role: "coder-sol",
+    engine: "codex",
+    model: "gpt-6.2-sol",
+    expertTitle: "",
+    state: "done"
+  });
+  s1.updateAntState("col-leg", "exp-worker", {
+    addTokens: 1000,
+    addInputTokens: 600,
+    addCachedInputTokens: 450,
+    addReasoningTokens: 120
+  });
+  s1.updateAntState("col-leg", "exp-worker", {
+    addTokens: 500,
+    addInputTokens: 400,
+    addCachedInputTokens: 200,
+    addReasoningTokens: 80
+  });
+  const postedTok = s1.postMessage({
+    colonyId: "col-leg",
+    channel: "code",
+    sender: "exp-worker",
+    content: "cache metrics msg",
+    inputTokens: 400,
+    cachedInputTokens: 200,
+    reasoningTokens: 80
+  });
+  assert.equal(postedTok.input_tokens ?? postedTok.inputTokens, 400);
+  assert.equal(postedTok.cached_input_tokens ?? postedTok.cachedInputTokens, 200);
+  assert.equal(postedTok.reasoning_tokens ?? postedTok.reasoningTokens, 80);
+  s1.close();
+
+  // Re-open to verify idempotency & persistence
+  const s2 = new ColonyStore(dbPath);
+  const expAnt = s2.getAnt("col-leg", "exp-worker");
+  assert.equal(expAnt.expert_title, "事务引擎 专家", "empty re-upsert must not wipe existing expert_title");
+  assert.equal(expAnt.total_tokens, 1500);
+  assert.equal(expAnt.input_tokens, 1000);
+  assert.equal(expAnt.cached_input_tokens, 650);
+  assert.equal(expAnt.reasoning_tokens, 200);
+
+  // 15.3 quota.mjs: all-null fetch does not overwrite valid cache & uses 15s short cooldown; poisoned DB row does not lock 5m
+  assert.equal(QUOTA_FAILURE_TTL_MS, 15_000);
+  const qNow = Date.now();
+  s2.setQuotaCache(
+    "antigravity",
+    {
+      available: true,
+      source: "live",
+      stale: false,
+      updatedAt: qNow - 400_000,
+      gemini: { mode: "percent", remainingPct: 72, effectiveRemainingPct: 72, status: "ok" },
+      claude: { mode: "percent", remainingPct: 64, effectiveRemainingPct: 64, status: "ok" }
+    },
+    qNow - 400_000
+  );
+  s2.setQuotaCache(
+    "codex",
+    {
+      mode: "percent",
+      available: true,
+      source: "live",
+      stale: false,
+      primaryRemainingPct: 81,
+      secondaryRemainingPct: 88,
+      effectiveRemainingPct: 81,
+      updatedAt: qNow - 400_000,
+      status: "ok"
+    },
+    qNow - 400_000
+  );
+  process.env.ANT_COLONY_SKIP_LIVE_QUOTA = "1";
+  resetQuotaMemoryCache();
+  const afterFail = await refreshQuotas(s2, { force: true, timeoutMs: 500 });
+  assert.equal(afterFail.antigravity.gemini.effectiveRemainingPct, 72, "all-null fetch must NOT overwrite valid Gemini cache");
+  assert.equal(afterFail.codex.effectiveRemainingPct, 81, "all-null fetch must NOT overwrite valid Codex cache");
+  assert.ok(afterFail.updatedAt <= qNow - 390_000, "all-null fetch must NOT forge a fresh updatedAt");
+
+  // Poisoned all-null SQLite cache row with fresh updated_at must NOT be treated as fresh 5m cache
+  const poisonDbPath = path.join(tmpDir, "poison-quota.db");
+  const ps = new ColonyStore(poisonDbPath);
+  const pNow = Date.now();
+  ps.setQuotaCache(
+    "antigravity",
+    {
+      available: false,
+      source: "unavailable",
+      stale: true,
+      gemini: { effectiveRemainingPct: null },
+      claude: { effectiveRemainingPct: null }
+    },
+    pNow
+  );
+  ps.setQuotaCache(
+    "codex",
+    {
+      available: false,
+      source: "unavailable",
+      stale: true,
+      primaryRemainingPct: null,
+      secondaryRemainingPct: null,
+      effectiveRemainingPct: null
+    },
+    pNow
+  );
+  resetQuotaMemoryCache();
+  const poisonedSnap = getCachedQuotas(ps);
+  assert.equal(poisonedSnap.antigravity.stale, true, "poisoned all-null antigravity quota row must stay stale");
+  assert.equal(poisonedSnap.codex.stale, true, "poisoned all-null codex quota row must stay stale");
+  const triggeredDespitePoison = triggerQuotaRefresh(ps, { force: false, timeoutMs: 500 });
+  assert.equal(triggeredDespitePoison, true, "poisoned all-null quota row must NOT lock 5m fresh cache");
+  const shortCooldownCheck = await refreshQuotas(ps, { force: false, timeoutMs: 500 });
+  assert.equal(shortCooldownCheck.antigravity.gemini.effectiveRemainingPct, null);
+  assert.equal(shortCooldownCheck.antigravity.stale, true);
+  assert.equal(shortCooldownCheck.codex.stale, true);
+  // Immediately after all-null refresh, 15s short cooldown suppresses thrashing
+  assert.equal(triggerQuotaRefresh(ps, { force: false, timeoutMs: 500 }), false, "15s failure cooldown should suppress immediate retry");
+  ps.close();
+  s2.close();
+
+  // 15.4 runners.mjs & app-server-client.mjs
+  assert.deepEqual(
+    ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"].map((e) => resolveEffortIdleTimeoutSec(e)),
+    [180, 300, 480, 600, 720, 900, 900]
+  );
+  assert.equal(computeKillRecommendation(100, "persistent"), "DO_NOT_KILL (active)");
+  assert.equal(computeKillRecommendation(500, "persistent"), "WARN_SLOW");
+  assert.equal(computeKillRecommendation(900, "persistent"), "STALE");
+  assert.equal(computeKillRecommendation(300, "high"), "WARN_SLOW");
+  assert.equal(computeKillRecommendation(480, "high"), "STALE");
+  assert.equal(stepDownEffortOnTimeout("persistent"), "ultra");
+  assert.equal(stepDownEffortOnTimeout("ultra"), "max");
+  assert.equal(stepDownEffortOnTimeout("max"), "xhigh");
+  assert.equal(stepDownEffortOnTimeout("xhigh"), "high");
+  assert.equal(stepDownEffortOnTimeout("high"), "medium");
+
+  assert.equal(isCodexImageGenModel("codex", "image_gen"), true);
+  assert.equal(isCodexImageGenModel("native", "image-generator"), false);
+  const imgPrefix1 = buildCodexImageGenPromptPrefix(1700000000000);
+  const imgPrefix2 = buildCodexImageGenPromptPrefix(1700000000000);
+  assert.match(imgPrefix1, /image_gen/);
+  assert.match(imgPrefix1, /ant-colony-img-\d{14}-[a-z0-9]+\.png/);
+  assert.notEqual(imgPrefix1, imgPrefix2, "image_gen suggested filename must be unique");
+
+  const parsedTok = parseCodexJsonlOutput(
+    [
+      JSON.stringify({ type: "thread.started", thread_id: "thr-tok-1" }),
+      JSON.stringify({ type: "item.completed", item: { type: "agent_message", text: "ok" } }),
+      JSON.stringify({
+        type: "turn.completed",
+        usage: {
+          input_tokens: 1000,
+          output_tokens: 200,
+          cached_input_tokens: 750,
+          output_tokens_details: { reasoning_tokens: 110 }
+        }
+      }),
+      JSON.stringify({
+        type: "turn.completed",
+        usage: {
+          input_tokens: 500,
+          output_tokens: 100,
+          input_tokens_details: { cached_tokens: 250 },
+          reasoning_tokens: 40
+        }
+      })
+    ].join("\n"),
+    ""
+  );
+  assert.equal(parsedTok.sessionId, "thr-tok-1");
+  assert.equal(parsedTok.totalTokens, 1800);
+  assert.equal(parsedTok.inputTokens, 1500);
+  assert.equal(parsedTok.cachedInputTokens, 1000);
+  assert.equal(parsedTok.reasoningTokens, 150);
+
+  // Mock codex.js for persistent no-retry, codex:image_gen args, and app-server fallback
+  const mockCodexDir = path.join(tmpDir, "mock-codex-v14");
+  const mockDshDir = path.join(tmpDir, "mock-dsh-v14");
+  const mockCodexJs = path.join(mockCodexDir, "bin", "codex.js");
+  const mockDshJs = path.join(mockDshDir, "lib", "bin.js");
+  const attemptLog = path.join(tmpDir, "codex-attempts.jsonl");
+  fs.mkdirSync(path.dirname(mockCodexJs), { recursive: true });
+  fs.mkdirSync(path.dirname(mockDshJs), { recursive: true });
+  fs.writeFileSync(
+    mockCodexJs,
+    `#!/usr/bin/env node
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+if (args[0] === "app-server") {
+  let buf = "";
+  process.stdin.setEncoding("utf8");
+  process.stdin.on("data", (chunk) => {
+    buf += chunk;
+    const lines = buf.split(/\\r?\\n/);
+    buf = lines.pop() || "";
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      const msg = JSON.parse(line);
+      if (msg.method === "initialize") {
+        const out = JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { server: "mock" } }) + "\\n";
+        process.stdout.write(out.slice(0, 12));
+        setTimeout(() => process.stdout.write(out.slice(12)), 5);
+      } else if (msg.method === "thread/start") {
+        process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { threadId: "thr-as-1" } }) + "\\n");
+      } else if (msg.method === "turn/start") {
+        process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { turn: { status: "started" } } }) + "\\n");
+        process.stdout.write(JSON.stringify({ jsonrpc: "2.0", method: "item/completed", params: { threadId: "thr-as-1", item: { type: "agent_message", text: "app-server-ok" } } }) + "\\n");
+        process.stdout.write(JSON.stringify({ jsonrpc: "2.0", method: "turn/completed", params: { threadId: "thr-as-1", usage: { input_tokens: 200, output_tokens: 50, cached_input_tokens: 150, reasoning_tokens: 25 } } }) + "\\n");
+      } else if (msg.method === "test/hang") {
+        // intentionally never reply to verify timeout
+      } else if (msg.method === "test/crash") {
+        process.exit(2);
+      }
+    }
+  });
+  return;
+}
+let stdin = "";
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (c) => { stdin += c; });
+process.stdin.on("end", () => {
+  fs.appendFileSync(${JSON.stringify(attemptLog)}, JSON.stringify({ args, len: stdin.length }) + "\\n", "utf8");
+  if (stdin.includes("MOCK_PERSISTENT_HANG")) {
+    process.stdout.write(JSON.stringify({ type: "thread.started", thread_id: "thr-persist-1" }) + "\\n");
+    setTimeout(() => process.exit(0), 10000);
+    return;
+  }
+  const isResume = args.includes("resume");
+  if (!isResume) {
+    process.stdout.write(JSON.stringify({ type: "thread.started", thread_id: "thr-v14-exec" }) + "\\n");
+  }
+  process.stdout.write(JSON.stringify({
+    type: "item.completed",
+    item: {
+      type: "agent_message",
+      text: JSON.stringify({
+        args,
+        hasImgGuard: stdin.includes("ant-colony-img-"),
+        hasExpertHeader: stdin.includes("专家身份：SQL性能专家")
+      })
+    }
+  }) + "\\n");
+  process.stdout.write(JSON.stringify({
+    type: "turn.completed",
+    usage: { input_tokens: 300, output_tokens: 100, cached_input_tokens: 210, reasoning_tokens: 30 }
+  }) + "\\n");
+  process.exit(0);
+});
+`,
+    "utf8"
+  );
+  fs.writeFileSync(mockDshJs, `process.exit(0);\n`, "utf8");
+  process.env.CODEX_INSTALL_DIR = mockCodexDir;
+  process.env.DSH_INSTALL_DIR = mockDshDir;
+  clearCliStatusCache();
+
+  // AppServerPool mock JSON-RPC (handshake, split chunk, timeout, crash)
+  assert.equal(isAppServerEnabled({ CODEX_TRANSPORT: "app-server" }), true);
+  assert.equal(isAppServerEnabled({ CODEX_TRANSPORT: "exec" }), false);
+  const pool = new AppServerPool({ binPath: mockCodexJs, cwd: tmpDir, requestTimeoutMs: 600 });
+  const tStart = await pool.request("thread/start", { cwd: tmpDir });
+  assert.equal(tStart.threadId, "thr-as-1");
+  await assert.rejects(() => pool.request("test/hang", {}, { timeoutMs: 250 }), /timed out/i);
+  const crashSeen = new Promise((resolve) => pool.once("crash", resolve));
+  pool.request("test/crash", {}, { timeoutMs: 500 }).catch(() => {});
+  await crashSeen;
+  assert.equal(pool.isAlive(), false);
+  pool.close();
+
+  // Runner persistent no-retry, image_gen guard, and app-server success + fallback to exec
+  const rDbPath = path.join(tmpDir, "runner-v14.db");
+  const rStore = new ColonyStore(rDbPath);
+  const runnerCol = rStore.createColony({ id: "col-r14", title: "Runner v1.4", cwd: tmpDir });
+  const runner = new ColonyRunner(rStore);
+  try {
+    // persistent effort must NOT auto-retry on idle timeout
+    rStore.upsertAnt({
+      colonyId: runnerCol.id,
+      name: "persist-ant",
+      role: "coder-sol",
+      engine: "codex",
+      model: "gpt-6.3-astra",
+      effort: "persistent",
+      sandbox: "read-only",
+      cwd: tmpDir,
+      state: "idle"
+    });
+    const beforeAttempts = fs.existsSync(attemptLog) ? fs.readFileSync(attemptLog, "utf8").trim().split(/\r?\n/).filter(Boolean).length : 0;
+    const persistRes = await runner.runAntTurn({
+      colonyId: runnerCol.id,
+      name: "persist-ant",
+      prompt: "MOCK_PERSISTENT_HANG",
+      idleTimeoutMs: 350,
+      maxTimeoutMs: 1200,
+      allowAutoResume: true
+    });
+    assert.equal(persistRes.ok, false, "persistent hang must fail on idle timeout");
+    assert.match(persistRes.error || "", /timed?\s*out/i);
+    const afterAttempts = fs.readFileSync(attemptLog, "utf8").trim().split(/\r?\n/).filter(Boolean).length;
+    assert.equal(afterAttempts - beforeAttempts, 1, "persistent effort must NOT auto-retry after timeout");
+
+    // codex:image_gen requires workspace-write
+    rStore.upsertAnt({
+      colonyId: runnerCol.id,
+      name: "img-ro",
+      role: "image-gen",
+      engine: "codex",
+      model: "image_gen",
+      effort: "",
+      sandbox: "read-only",
+      cwd: tmpDir,
+      state: "idle"
+    });
+    const imgRoRes = await runner.runAntTurn({ colonyId: runnerCol.id, name: "img-ro", prompt: "Draw icon" });
+    assert.equal(imgRoRes.ok, false, "codex:image_gen read-only must fail");
+    assert.match(imgRoRes.error || "", /workspace-write/i);
+
+    // codex:image_gen with workspace-write omits -m image_gen and injects unique filename prefix
+    rStore.upsertAnt({
+      colonyId: runnerCol.id,
+      name: "img-rw",
+      role: "image-gen",
+      engine: "codex",
+      model: "image_gen",
+      effort: "",
+      sandbox: "workspace-write",
+      cwd: tmpDir,
+      state: "idle"
+    });
+    const imgTurn = await runner.runAntTurn({ colonyId: runnerCol.id, name: "img-rw", prompt: "Draw ant logo" });
+    assert.equal(imgTurn.ok, true, `codex:image_gen workspace-write failed: ${imgTurn.error || ""}`);
+    const imgPayload = JSON.parse(imgTurn.content);
+    assert.ok(!imgPayload.args.includes("-m") && !imgPayload.args.includes("image_gen"), "codex:image_gen must omit -m image_gen");
+    assert.equal(imgPayload.hasImgGuard, true, "codex:image_gen must prepend unique filename guard");
+    assert.equal(imgTurn.cachedInputTokens, 210);
+    assert.equal(imgTurn.reasoningTokens, 30);
+
+    // Opt-in CODEX_TRANSPORT=app-server executes via JSON-RPC, and broken pool falls back cleanly to exec
+    process.env.CODEX_TRANSPORT = "app-server";
+    rStore.upsertAnt({
+      colonyId: runnerCol.id,
+      name: "as-ant",
+      role: "coder-sol",
+      engine: "codex",
+      model: "gpt-6.2-sol",
+      effort: "high",
+      sandbox: "read-only",
+      cwd: tmpDir,
+      state: "idle"
+    });
+    const asTurn = await runner.runAntTurn({ colonyId: runnerCol.id, name: "as-ant", prompt: "Hello app-server" });
+    assert.equal(asTurn.ok, true, `app-server turn failed: ${asTurn.error || ""}`);
+    assert.equal(asTurn.content, "app-server-ok");
+    assert.equal(asTurn.cachedInputTokens, 150);
+
+    runner._getAppServerPool = () => ({
+      on() {},
+      removeListener() {},
+      async request() { throw new Error("simulated app-server failure"); },
+      close() {}
+    });
+    const fbTurn = await runner.runAntTurn({ colonyId: runnerCol.id, name: "as-ant", prompt: "Fallback to exec" });
+    assert.equal(fbTurn.ok, true, `app-server fallback turn failed: ${fbTurn.error || ""}`);
+    const fbParsed = JSON.parse(fbTurn.content);
+    assert.ok(fbParsed.args.includes("exec"), "app-server failure must seamlessly fall back to codex exec");
+  } finally {
+    delete process.env.CODEX_TRANSPORT;
+    if (prevEnv.CODEX_TRANSPORT !== undefined) process.env.CODEX_TRANSPORT = prevEnv.CODEX_TRANSPORT;
+    runner._appServerPool?.close?.();
+    rStore.close();
+  }
+
+  // 15.5 mcp-server.mjs E2E (13 tools, v1.4.0, switch_model/send cache safety, effort drift, expertTitle, quotaRoutingAdvice, image_gen guard)
+  const mcpDbPath = path.join(tmpDir, "mcp-v14.db");
+  const client = new McpTestClient(mcpDbPath, {
+    CODEX_INSTALL_DIR: mockCodexDir,
+    DSH_INSTALL_DIR: mockDshDir,
+    CODEX_HOME: isoCodexHome,
+    CODEX_TRANSPORT: "exec"
+  });
+  try {
+    const init = await client.request("initialize", { protocolVersion: "2024-11-05" });
+    assert.equal(init.result.serverInfo.version, "1.4.0");
+    client.notify("notifications/initialized");
+    const tools = (await client.request("tools/list")).result.tools;
+    assert.equal(tools.length, 13);
+    assert.deepEqual(tools.map((x) => x.name), EXPECTED_TOOLS);
+
+    await client.callTool("colony_init", {
+      conversationId: "conv-v14-mcp",
+      title: "v1.4.0 MCP E2E",
+      cwd: tmpDir
+    });
+    await client.callTool("colony_configure", {
+      conversationId: "conv-v14-mcp",
+      mode: "economy",
+      applyPreset: true,
+      confirm: true,
+      roles: {
+        "coder-codex": { engine: "codex", model: "gpt-6.2-sol", effort: "high" }
+      }
+    });
+
+    // Reject codex:image_gen without workspace-write
+    const badImg = await client.callTool("colony_spawn", {
+      conversationId: "conv-v14-mcp",
+      name: "img-bad",
+      role: "image-gen",
+      engine: "codex",
+      model: "image_gen",
+      forceModel: true,
+      sandbox: "read-only",
+      brief: "Generate banner"
+    });
+    assert.equal(badImg.isError, true);
+    assert.match(badImg.data.error, /workspace-write/i);
+
+    // Spawn codex worker with custom expertTitle + verify quotaRoutingAdvice + contract header
+    const sp = await client.callTool("colony_spawn", {
+      conversationId: "conv-v14-mcp",
+      name: "sql-ant",
+      role: "coder-sol",
+      expertTitle: "SQL性能专家",
+      engine: "codex",
+      model: "gpt-6.2-sol",
+      effort: "high",
+      sandbox: "read-only",
+      taskTitle: "优化索引查询",
+      brief: "Tune index query",
+      wait: true
+    });
+    assert.equal(sp.isError, false);
+    assert.ok(sp.data.quotaRoutingAdvice, "colony_spawn must return quotaRoutingAdvice");
+    assert.equal(sp.data.ant.expertTitle, "SQL性能专家");
+    assert.equal(JSON.parse(sp.data.content).hasExpertHeader, true, "codex first-dispatch stdin prompt must contain expertTitle role contract header");
+    assert.equal(sp.data.ant.cachedInputTokens, 210);
+    assert.equal(sp.data.ant.reasoningTokens, 30);
+
+    // Spawn native probe sees expertTitle in roleConstraint AND reuseCandidates; colony_status exposes expertTitle & token breakdown
+    const probe = await client.callTool("colony_spawn", {
+      conversationId: "conv-v14-mcp",
+      name: "probe-native",
+      role: "coder-sol",
+      expertTitle: "架构审查专家",
+      engine: "native",
+      model: "gemini-4-neon-high",
+      forceModel: true,
+      brief: "Probe reuse"
+    });
+    assert.match(probe.data.roleConstraint || "", /专家身份：架构审查专家/, "native colony_spawn must return expertTitle in roleConstraint");
+    const rc = (probe.data.reuseCandidates || []).find((c) => c.name === "sql-ant");
+    assert.equal(rc?.expertTitle, "SQL性能专家");
+    const st = await client.callTool("colony_status", { conversationId: "conv-v14-mcp" });
+    const sqlStatus = st.data.ants.find((a) => a.name === "sql-ant");
+    assert.equal(sqlStatus.expertTitle, "SQL性能专家");
+    assert.equal(sqlStatus.cachedInputTokens, 210);
+
+    // Effort drift detected in configDriftHint
+    await client.callTool("colony_configure", {
+      conversationId: "conv-v14-mcp",
+      mode: "economy",
+      confirm: true,
+      roles: {
+        "coder-codex": { engine: "codex", model: "gpt-6.2-sol", effort: "xhigh" }
+      }
+    });
+    const sendDrift = await client.callTool("colony_send", {
+      conversationId: "conv-v14-mcp",
+      to: "sql-ant",
+      message: "Keep same effort",
+      wait: true
+    });
+    assert.match(sendDrift.data.configDriftHint || "", /xhigh/, "configDriftHint must detect effort drift");
+    assert.equal(sendDrift.data.promptCachePreserved, true);
+
+    // No-op switch_model preserves session_id & promptCachePreserved: true
+    const swNoop = await client.callTool("colony_switch_model", {
+      conversationId: "conv-v14-mcp",
+      name: "sql-ant",
+      model: "gpt-6.2-sol",
+      effort: "high"
+    });
+    assert.equal(swNoop.data.sessionReset, false);
+    assert.equal(swNoop.data.promptCachePreserved, true);
+
+    // Active effort change in colony_switch_model clears session_id & promptCachePreserved: false
+    const swEffort = await client.callTool("colony_switch_model", {
+      conversationId: "conv-v14-mcp",
+      name: "sql-ant",
+      model: "gpt-6.2-sol",
+      effort: "xhigh"
+    });
+    assert.equal(swEffort.data.sessionReset, true);
+    assert.equal(swEffort.data.promptCachePreserved, false);
+    assert.equal(swEffort.data.ant.session_id, "");
+
+    // Re-seed session then active model change clears session_id
+    await client.callTool("colony_send", {
+      conversationId: "conv-v14-mcp",
+      to: "sql-ant",
+      message: "Reseed session",
+      wait: true
+    });
+    const swModel = await client.callTool("colony_switch_model", {
+      conversationId: "conv-v14-mcp",
+      name: "sql-ant",
+      model: "gpt-6.1-sol"
+    });
+    assert.equal(swModel.data.sessionReset, true);
+    assert.equal(swModel.data.promptCachePreserved, false);
+    assert.equal(swModel.data.ant.session_id, "");
+
+    // Active effort change in colony_send resets session & promptCachePreserved: false
+    await client.callTool("colony_send", {
+      conversationId: "conv-v14-mcp",
+      to: "sql-ant",
+      message: "Seed again",
+      wait: true
+    });
+    const sendEffortChange = await client.callTool("colony_send", {
+      conversationId: "conv-v14-mcp",
+      to: "sql-ant",
+      effort: "medium",
+      message: "Change effort",
+      wait: true
+    });
+    assert.equal(sendEffortChange.data.sessionReset, true);
+    assert.equal(sendEffortChange.data.promptCachePreserved, false);
+
+    assert.equal(Buffer.byteLength(client.stderrText, "utf8"), 0, `v1.4.0 MCP stderr: ${client.stderrText}`);
+  } finally {
+    await client.close();
+  }
+
+  // 15.6 Sidecar payloads (cacheStats.hitRatePct & expertTitle fallback) + UI/HUD/PS1 contracts
+  const uiDbPath = path.join(tmpDir, "sidecar-v14.db");
+  const uiStore = new ColonyStore(uiDbPath);
+  const cFull = uiStore.createColony({ id: "col-ui-full", conversationId: "conv-ui-full", title: "Full Stats" });
+  uiStore.upsertAnt({ colonyId: cFull.id, name: "a1", role: "coder-sol", engine: "codex", model: "gpt-6.2-sol", expertTitle: "", state: "working" });
+  uiStore.updateAntState(cFull.id, "a1", { addInputTokens: 1000, addCachedInputTokens: 680, addReasoningTokens: 90, addTokens: 1200 });
+  const cEmpty = uiStore.createColony({ id: "col-ui-empty", conversationId: "conv-ui-empty", title: "Empty Stats" });
+  uiStore.close();
+
+  process.env.ANT_COLONY_DB_PATH = uiDbPath;
+  process.env.ANT_COLONY_SKIP_LIVE_QUOTA = "1";
+  resetQuotaMemoryCache();
+  closeRuntimeStore();
+
+  const fullState = getStatePayload({ conversationId: "conv-ui-full" }, { mode: "sidecar" });
+  assert.equal(fullState.cacheStats.inputTokens, 1000);
+  assert.equal(fullState.cacheStats.cachedInputTokens, 680);
+  assert.equal(fullState.cacheStats.reasoningTokens, 90);
+  assert.equal(fullState.cacheStats.hitRatePct, 68);
+  assert.equal(fullState.ants.find((a) => a.name === "a1")?.expertTitle, "核心编码专家");
+
+  const emptyState = getStatePayload({ conversationId: "conv-ui-empty" }, { mode: "sidecar" });
+  assert.equal(emptyState.cacheStats.hitRatePct, null);
+  assert.equal(emptyState.colony.id, cEmpty.id);
+
+  const hudFull = getHudStatePayload({ conversationId: "conv-ui-full" }, { mode: "sidecar" });
+  assert.equal(hudFull.cacheStats.hitRatePct, 68);
+  assert.equal(hudFull.ants.find((a) => a.name === "a1")?.expertTitle, "核心编码专家");
+  closeRuntimeStore();
+
+  const idxHtml = fs.readFileSync(SIDECAR_HTML_PATH, "utf8");
+  const idxScript = idxHtml.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(idxScript);
+  new vm.Script(idxScript[1], { filename: "sidecars/colony-board/index.html" });
+  assert.match(idxHtml, /function getDedupedBaseCatalog\(/);
+  assert.match(idxHtml, /role="radiogroup"/);
+  assert.match(idxHtml, /<details class="cfg-advanced"/);
+  assert.match(idxHtml, /cfgAdvancedOpen:\s*Boolean\(ui\.cfgAdvancedOpen\)/);
+  assert.match(idxHtml, /⚠ 高耗/);
+  assert.match(idxHtml, /宿主自动选版（免 Key）/);
+  assert.match(idxHtml, /:root\[data-skin="tactile"\][^{]*\.cfg-effort-seg/);
+  assert.doesNotMatch(idxHtml, /https?:\/\//i);
+  assert.doesNotMatch(idxHtml, /@import\b/i);
+  assert.doesNotMatch(idxHtml, /url\(\s*["']?\/\//i);
+  assert.doesNotMatch(idxHtml, /\b(?:wdth|ROND)\b/);
+
+  const hudHtml = fs.readFileSync(HUD_HTML_PATH, "utf8");
+  const hudScript = hudHtml.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(hudScript);
+  new vm.Script(hudScript[1], { filename: "sidecars/colony-board/hud.html" });
+  assert.match(hudHtml, /hud-expert-tag/);
+
+  // hud-host.ps1: UTF-8 BOM + PS 5.1 AST + -SelfTest palettes=12
+  const ps1Bytes = fs.readFileSync(HUD_HOST_PS1_PATH);
+  assert.deepEqual([...ps1Bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf], "hud-host.ps1 must preserve UTF-8 BOM");
+  const psExe = resolveWindowsPowerShellExecutable();
+  if (psExe) {
+    const astCheck = spawnSync(
+      psExe,
+      [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        `$tokens = $null; $errs = $null; [void][System.Management.Automation.Language.Parser]::ParseFile('${HUD_HOST_PS1_PATH.replace(/'/g, "''")}', [ref]$tokens, [ref]$errs); Write-Output ("PARSE_ERRORS=" + $errs.Count); if ($errs.Count -gt 0) { exit 1 }`
+      ],
+      { encoding: "utf8", windowsHide: true, timeout: 15000 }
+    );
+    assert.equal(astCheck.status, 0, `hud-host.ps1 AST check failed: ${astCheck.stdout} ${astCheck.stderr}`);
+    assert.match(astCheck.stdout, /PARSE_ERRORS=0/);
+
+    const selfTest = spawnSync(
+      psExe,
+      ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", HUD_HOST_PS1_PATH, "-SelfTest"],
+      { encoding: "utf8", windowsHide: true, timeout: 25000 }
+    );
+    assert.equal(selfTest.status, 0, `hud-host.ps1 -SelfTest failed: ${selfTest.stdout} ${selfTest.stderr}`);
+    assert.match(selfTest.stdout, /SELFTEST_OK/);
+    assert.match(selfTest.stdout, /palettes=12/);
   }
 });

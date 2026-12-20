@@ -1261,6 +1261,29 @@
     .hud-ant-row.eng-queen .hud-model-pill { background: var(--eng-queen); }
     .hud-ant-row.st-error .hud-model-pill { background: var(--eng-err); }
 
+    .hud-expert-tag {
+      display: inline-flex;
+      align-items: center;
+      height: 17px;
+      padding: 0 5px;
+      border-radius: 999px;
+      font-size: 9.5px;
+      font-weight: 600;
+      color: var(--hud-fg-2);
+      background: var(--hud-surface);
+      border: 1px solid var(--hud-line);
+      white-space: nowrap;
+      flex: 0 1 auto;
+      max-width: 68px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    :root[data-theme="dark"] .hud-expert-tag {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.14);
+      color: rgba(241, 245, 249, 0.86);
+    }
+
     .hud-ant-task {
       flex: 1;
       min-width: 0;
@@ -1785,6 +1808,30 @@
         return "native";
       }
 
+      function resolveExpertTitle(ant) {
+        const raw = typeof ant?.expertTitle === "string" && ant.expertTitle.trim()
+          ? ant.expertTitle.trim()
+          : typeof ant?.expert_title === "string" && ant.expert_title.trim()
+            ? ant.expert_title.trim()
+            : "";
+        if (raw) return raw.slice(0, 20);
+        const role = String(ant?.role || "").trim().toLowerCase();
+        const name = String(ant?.name || "").trim().toLowerCase();
+        if (name === "coordinator" || role === "coordinator") return "总控架构蚁后";
+        const map = {
+          "prompt-refiner": "需求梳理专家",
+          architect: "架构规划专家",
+          "coder-neon": "原生全栈专家",
+          "coder-sol": "核心编码专家",
+          "deep-solver": "疑难攻坚专家",
+          "light-task": "轻量快跑专家",
+          "vision-ui": "视觉UI专家",
+          verifier: "独立终审专家",
+          "image-gen": "视觉生图专家"
+        };
+        return map[role] || "协作专家";
+      }
+
       function shortModelName(model, engine) {
         const m = String(model || "").trim();
         if (!m) {
@@ -2291,6 +2338,7 @@
             const st = normalizeAntState(ant.state);
             const eng = classifyEngine(ant.engine, ant.model, ant.name);
             const modelLbl = shortModelName(ant.model, eng);
+            const expTitle = resolveExpertTitle(ant);
             const t = taskByAssignee.get(ant.name);
             const liveActSummary = st === "working" ? String(ant.last_activity_summary || "").replace(/\s+/g, " ").trim() : "";
             const liveActAt = st === "working" ? Number(ant.last_activity_at || 0) : 0;
@@ -2303,8 +2351,8 @@
                   ? `⚡ ${shortText(liveActSummary, 20)}${liveActIdleSec !== null ? ` · ${liveActIdleSec}s` : ""}`
                   : baseTaskTitle;
             const rowTitle = liveActSummary
-              ? `@${ant.name} · ${ant.model || modelLbl} · ${baseTaskTitle} · ⚡ ${liveActSummary}${liveActIdleSec !== null ? ` (最近心跳 ${liveActIdleSec}s 前)` : ""}`
-              : `@${ant.name} · ${ant.model || modelLbl} · ${taskText}`;
+              ? `@${ant.name} · ${expTitle} · ${ant.model || modelLbl} · ${baseTaskTitle} · ⚡ ${liveActSummary}${liveActIdleSec !== null ? ` (最近心跳 ${liveActIdleSec}s 前)` : ""}`
+              : `@${ant.name} · ${expTitle} · ${ant.model || modelLbl} · ${taskText}`;
             const startedAt = Number(ant.updated_at || ant.created_at || 0);
             let timeHtml = "";
             if (st === "error") {
@@ -2328,6 +2376,7 @@
               <i class="hud-ant-dot" aria-hidden="true"></i>
               <span class="hud-ant-name">@${esc(ant.name)}</span>
               <span class="hud-model-pill">${esc(modelLbl)}</span>
+              <span class="hud-expert-tag" title="${esc(expTitle)}">${esc(expTitle)}</span>
               <span class="hud-ant-task"${taskSpanAttr}>${esc(taskText)}</span>
               ${timeHtml}
             </div>`;

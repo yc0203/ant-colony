@@ -17,6 +17,7 @@ const storeModule = await import("../../server/store.mjs");
 const { ColonyStore, resolveColonyDbPath } = storeModule;
 const storeSanitizeTaskTitle =
   typeof storeModule.sanitizeTaskTitle === "function" ? storeModule.sanitizeTaskTitle : null;
+const routingModule = await import("../../server/routing.mjs");
 const {
   CONFIG_STAGES,
   RECOMMENDED_CHOICES_BY_MODE,
@@ -26,7 +27,70 @@ const {
   computeQuotaAwareRouting,
   getConfigurableModelCatalog,
   normalizeRoleConfig
-} = await import("../../server/routing.mjs");
+} = routingModule;
+const FALLBACK_ROLE_EXPERT_TITLES = Object.freeze({
+  coordinator: "总控架构蚁后",
+  "prompt-refiner": "需求梳理专家",
+  architect: "架构规划专家",
+  "coder-neon": "原生全栈专家",
+  "coder-sol": "核心编码专家",
+  "deep-solver": "疑难攻坚专家",
+  "light-task": "轻量快跑专家",
+  "vision-ui": "视觉UI专家",
+  verifier: "独立终审专家",
+  "image-gen": "视觉生图专家"
+});
+const ROLE_EXPERT_TITLES = routingModule.ROLE_EXPERT_TITLES || FALLBACK_ROLE_EXPERT_TITLES;
+function resolveAntExpertTitle(ant) {
+  const raw = typeof ant?.expertTitle === "string" && ant.expertTitle.trim()
+    ? ant.expertTitle.trim()
+    : typeof ant?.expert_title === "string"
+      ? ant.expert_title.trim()
+      : "";
+  if (typeof routingModule.resolveExpertTitle === "function") {
+    return routingModule.resolveExpertTitle(ant?.name === "coordinator" ? "coordinator" : ant?.role, raw);
+  }
+  if (raw) {
+    const clean = raw.replace(/[\x00-\x1f\x7f\r\n]+/g, " ").replace(/\s+/g, " ").trim();
+    if (clean) return clean.slice(0, 20);
+  }
+  const key = String(ant?.name === "coordinator" ? "coordinator" : ant?.role || "").trim().toLowerCase();
+  return ROLE_EXPERT_TITLES[key] || FALLBACK_ROLE_EXPERT_TITLES[key] || "协作专家";
+}
+function emptyCacheStats() {
+  return { inputTokens: 0, cachedInputTokens: 0, reasoningTokens: 0, hitRatePct: null };
+}
+function computeCacheStats(ants = []) {
+  let inputTokens = 0;
+  let cachedInputTokens = 0;
+  let reasoningTokens = 0;
+  for (const a of ants || []) {
+    inputTokens += Math.max(0, Number(a?.input_tokens ?? a?.inputTokens ?? 0) || 0);
+    cachedInputTokens += Math.max(0, Number(a?.cached_input_tokens ?? a?.cachedInputTokens ?? 0) || 0);
+    reasoningTokens += Math.max(0, Number(a?.reasoning_tokens ?? a?.reasoningTokens ?? 0) || 0);
+  }
+  const hitRatePct = inputTokens > 0
+    ? Math.max(0, Math.min(100, Math.round((cachedInputTokens / inputTokens) * 100)))
+    : null;
+  return { inputTokens, cachedInputTokens, reasoningTokens, hitRatePct };
+}
+function enrichAntPayload(ant, latestMessageTokens = null) {
+  const expertTitle = resolveAntExpertTitle(ant);
+  const input_tokens = Math.max(0, Number(ant?.input_tokens ?? ant?.inputTokens ?? 0) || 0);
+  const cached_input_tokens = Math.max(0, Number(ant?.cached_input_tokens ?? ant?.cachedInputTokens ?? 0) || 0);
+  const reasoning_tokens = Math.max(0, Number(ant?.reasoning_tokens ?? ant?.reasoningTokens ?? 0) || 0);
+  const base = {
+    ...ant,
+    expert_title: expertTitle,
+    expertTitle,
+    input_tokens,
+    cached_input_tokens,
+    reasoning_tokens
+  };
+  if (ant?.name === "coordinator" || !latestMessageTokens) return base;
+  const colonyTokens = Number(ant.total_tokens || 0);
+  return { ...base, currentTaskTokens: latestMessageTokens.get(ant.name) ?? colonyTokens, colonyTokens };
+}
 const {
   getCachedQuotas,
   triggerQuotaRefresh,
@@ -194,7 +258,7 @@ function getCachedPluginVersion() {
   } catch {
     // fall through to readLocalVersion
   }
-  _cachedPluginVersion = readLocalVersion(PLUGIN_ROOT) || "1.3.8";
+  _cachedPluginVersion = readLocalVersion(PLUGIN_ROOT) || "1.4.0";
   return _cachedPluginVersion;
 }
 
@@ -1042,9 +1106,11 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
       incremental: false,
       unchanged: false,
       quotas,
+      cacheStats: emptyCacheStats(),
       engineTokenStats: getEngineTokenStats(store, quotas),
       quotaRoutingAdvice,
       roleShortTags: ROLE_SHORT_TAGS || {},
+      roleExpertTitles: ROLE_EXPERT_TITLES,
       codexBackpressure: readCodexBackpressureActive(store),
       codexConcurrency: {
         activeCodex: 0,
@@ -1147,9 +1213,11 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
       incremental: false,
       unchanged: false,
       quotas,
+      cacheStats: emptyCacheStats(),
       engineTokenStats: getEngineTokenStats(store, quotas),
       quotaRoutingAdvice,
       roleShortTags: ROLE_SHORT_TAGS || {},
+      roleExpertTitles: ROLE_EXPERT_TITLES,
       codexBackpressure: readCodexBackpressureActive(store),
       codexConcurrency: {
         activeCodex: 0,
@@ -1295,6 +1363,7 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
   const workerAnts = ants.filter((ant) => ant.name !== "coordinator");
   const engineTokenStats = getEngineTokenStats(store, quotas, workerAnts);
   const latestMessageTokens = getLatestMessageTokensByAnt(store, activeColony.id);
+  const cacheStats = computeCacheStats(ants);
   const roleState = store.getColonyRoleConfig(activeColony.id);
   const quotaRoutingAdvice = buildQuotaRoutingAdvice(quotas, roleState.config);
 
@@ -1320,11 +1389,7 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
     recommendedPresets: RECOMMENDED_PRESETS,
     recommendedChoicesByMode: RECOMMENDED_CHOICES_BY_MODE,
     modelCatalog: getCachedModelCatalog(),
-    ants: ants.map((ant) => {
-      if (ant.name === "coordinator") return ant;
-      const colonyTokens = Number(ant.total_tokens || 0);
-      return { ...ant, currentTaskTokens: latestMessageTokens.get(ant.name) ?? colonyTokens, colonyTokens };
-    }),
+    ants: ants.map((ant) => enrichAntPayload(ant, latestMessageTokens)),
     tasks,
     progress,
     incidents,
@@ -1336,9 +1401,11 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
     incremental,
     unchanged,
     quotas,
+    cacheStats,
     engineTokenStats,
     quotaRoutingAdvice,
     roleShortTags: ROLE_SHORT_TAGS || {},
+    roleExpertTitles: ROLE_EXPERT_TITLES,
     codexBackpressure: readCodexBackpressureActive(store),
     codexConcurrency: {
       activeCodex: activeCodexNames.length,
@@ -1856,6 +1923,7 @@ export function getHudStatePayload(data = {}, { mode = "standalone" } = {}) {
       tasks: [],
       messages: [],
       quotas: readCurrentQuotasNonBlocking(store, null),
+      cacheStats: emptyCacheStats(),
       engineTokenStats: buildEmptyEngineTokenStats(),
       colonies: []
     };
@@ -1867,6 +1935,7 @@ export function getHudStatePayload(data = {}, { mode = "standalone" } = {}) {
   const progress = computeColonyProgress(store, activeColony.id, tasks, ants);
   const incidents = queryColonyIncidents(store, activeColony.id, 50);
   const quotas = readCurrentQuotasNonBlocking(store, activeColony.id);
+  const cacheStats = computeCacheStats(ants);
   const engineTokenStats = computeEngineTokenStats(ants, tasks);
   const recoveredOnlyAnts = getRecoveredOnlyAntNames(tasks);
 
@@ -1903,10 +1972,11 @@ export function getHudStatePayload(data = {}, { mode = "standalone" } = {}) {
     progress,
     incidents,
     codexBackpressure: readCodexBackpressureActive(store),
-    ants,
+    ants: ants.map((ant) => enrichAntPayload(ant)),
     tasks,
     messages,
     quotas,
+    cacheStats,
     engineTokenStats,
     colonies
   };

@@ -721,6 +721,34 @@ function Get-AntEngineKind {
     return "native"
 }
 
+function Get-AntExpertTitle {
+    param($Ant)
+    $raw = ([string](Get-PropValue $Ant "expertTitle" "")).Trim()
+    if (-not $raw) {
+        $raw = ([string](Get-PropValue $Ant "expert_title" "")).Trim()
+    }
+    if ($raw) {
+        $clean = ($raw -replace "[\x00-\x1f\x7f\r\n]+", " ").Trim()
+        if ($clean.Length -gt 20) { return $clean.Substring(0, 20) }
+        if ($clean) { return $clean }
+    }
+    $name = ([string](Get-PropValue $Ant "name" "")).Trim().ToLowerInvariant()
+    $role = ([string](Get-PropValue $Ant "role" "")).Trim().ToLowerInvariant()
+    if ($name -eq "coordinator" -or $role -eq "coordinator") { return "总控架构蚁后" }
+    switch ($role) {
+        "prompt-refiner" { return "需求梳理专家" }
+        "architect"      { return "架构规划专家" }
+        "coder-neon"     { return "原生全栈专家" }
+        "coder-sol"      { return "核心编码专家" }
+        "deep-solver"    { return "疑难攻坚专家" }
+        "light-task"     { return "轻量快跑专家" }
+        "vision-ui"      { return "视觉UI专家" }
+        "verifier"       { return "独立终审专家" }
+        "image-gen"      { return "视觉生图专家" }
+        default          { return "协作专家" }
+    }
+}
+
 function Get-ShortModelName {
     param([string]$Model, [string]$Engine = "")
     $m = ($Model + "").Trim()
@@ -2463,6 +2491,8 @@ if ($SelfTest) {
     if ((-not $actLive.HasActivity) -or ($actLive.Display -notmatch "running: npm test") -or ($actLive.ToolTip -notmatch "最近心跳 6s 前")) { throw "Live activity formatting check failed" }
     $actFallback = Format-AntActivityDisplay -Ant ([pscustomobject]@{ name = "a1" }) -NormState "working" -TaskTitle "执行测试" -ServerTimeMs 100000
     if ($actFallback.HasActivity -or $actFallback.Display -ne "执行测试") { throw "Absent activity fallback check failed" }
+    if ((Get-AntExpertTitle ([pscustomobject]@{ name = "a1"; role = "coder-sol" })) -ne "核心编码专家") { throw "Get-AntExpertTitle fallback check failed" }
+    if ((Get-AntExpertTitle ([pscustomobject]@{ name = "a1"; role = "coder-sol"; expertTitle = "安全专家" })) -ne "安全专家") { throw "Get-AntExpertTitle explicit check failed" }
     $checksPassed++
 
     # 7.7 Verify Win32 WS_EX_NOACTIVATE, HwndSourceHook delegate, ParentPid liveness & bounded crash log
@@ -3347,6 +3377,7 @@ function New-AntRowElement {
     $state = Get-NormalizedAntState ([string](Get-PropValue $Ant "state" ""))
     $eng = Get-AntEngineKind $Ant
     $modelShort = Get-ShortModelName ([string](Get-PropValue $Ant "model" "")) $eng
+    $expertTitle = Get-AntExpertTitle $Ant
     $taskTitle = Get-AntTaskTitle $name $Tasks ([string](Get-PropValue $Ant "role" ""))
     if ($state -eq "error") {
         $errMsg = [string](Get-PropValue $Ant "last_error" "")
@@ -3429,21 +3460,46 @@ function New-AntRowElement {
     [System.Windows.Controls.Grid]::SetColumn($nameTb, 1)
     [void]$grid.Children.Add($nameTb)
 
-    # Model Pill
+    # Model Pill + compact Expert Title badge
+    $pillStack = New-Object System.Windows.Controls.StackPanel
+    $pillStack.Orientation = "Horizontal"
+    $pillStack.VerticalAlignment = "Center"
+    $pillStack.Margin = New-Object System.Windows.Thickness(0, 0, 7, 0)
+
     $pill = New-Object System.Windows.Controls.Border
     $pill.CornerRadius = Get-HudCornerRadius $p "ControlRadius" 8
     $pill.Padding = New-Object System.Windows.Thickness(6, 1.5, 6, 1.5)
     $pill.Background = $badgeBg
     $pill.VerticalAlignment = "Center"
-    $pill.Margin = New-Object System.Windows.Thickness(0, 0, 7, 0)
+    $pill.Margin = New-Object System.Windows.Thickness(0, 0, 4, 0)
     $pillTb = New-Object System.Windows.Controls.TextBlock
     $pillTb.Text = $modelShort
     $pillTb.FontSize = 10
     $pillTb.FontWeight = "SemiBold"
     $pillTb.Foreground = $p.BadgeFg
     $pill.Child = $pillTb
-    [System.Windows.Controls.Grid]::SetColumn($pill, 2)
-    [void]$grid.Children.Add($pill)
+    [void]$pillStack.Children.Add($pill)
+
+    if ($expertTitle) {
+        $expBadge = New-Object System.Windows.Controls.Border
+        $expBadge.CornerRadius = Get-HudCornerRadius $p "ControlRadius" 7
+        $expBadge.Padding = New-Object System.Windows.Thickness(4, 1, 4, 1)
+        $expBadge.Background = $p.RowBgDone
+        $expBadge.VerticalAlignment = "Center"
+        $expBadge.MaxWidth = 68
+        $expBadge.ToolTip = $expertTitle
+        $expTb = New-Object System.Windows.Controls.TextBlock
+        $expTb.Text = $expertTitle
+        $expTb.FontSize = 9.5
+        $expTb.FontWeight = "SemiBold"
+        $expTb.Foreground = $p.TextSecondary
+        $expTb.TextTrimming = "CharacterEllipsis"
+        $expBadge.Child = $expTb
+        [void]$pillStack.Children.Add($expBadge)
+    }
+
+    [System.Windows.Controls.Grid]::SetColumn($pillStack, 2)
+    [void]$grid.Children.Add($pillStack)
 
     # Task Title / Live Activity Summary
     $actInfo = Format-AntActivityDisplay -Ant $Ant -NormState $state -TaskTitle $taskTitle -ServerTimeMs $ServerTimeMs
@@ -3455,7 +3511,7 @@ function New-AntRowElement {
     $taskTb.TextTrimming = "CharacterEllipsis"
     $taskTb.VerticalAlignment = "Center"
     $taskTb.Margin = New-Object System.Windows.Thickness(0, 0, 8, 0)
-    $taskTb.ToolTip = $actInfo.ToolTip
+    $taskTb.ToolTip = if ($expertTitle) { "$expertTitle · $($actInfo.ToolTip)" } else { $actInfo.ToolTip }
     [System.Windows.Controls.Grid]::SetColumn($taskTb, 3)
     [void]$grid.Children.Add($taskTb)
 

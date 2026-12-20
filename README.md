@@ -11,7 +11,7 @@
 Zero third-party dependencies · Official CLIs & RPC only · Built-in Sidecar dashboard
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
-[![Version v1.3.8](https://img.shields.io/badge/Version-v1.3.8-f59e0b.svg)](plugin.json)
+[![Version v1.4.0](https://img.shields.io/badge/Version-v1.4.0-f59e0b.svg)](plugin.json)
 [![Node.js 22.16+ or 24+](https://img.shields.io/badge/Node.js-22.16%2B_(22.x)_or_24%2B-38bdf8.svg)](plugin.json)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-3b82f6.svg)](server/mcp-server.mjs)
 [![Official CLIs Only](https://img.shields.io/badge/Channel-Official%20CLI%20Only-22c55e.svg)](SECURITY.md)
@@ -88,7 +88,7 @@ Please install and configure the Ant Colony plugin from https://github.com/yc020
    - Save custom paths as JSON string values in `~/.gemini/antigravity/plugin_data/ant-colony/local-config.json`. Never edit the repository's `mcp_config.json` or `sidecars/colony-board/sidecar.json` for local paths. Keeping them outside the checkout prevents conflicts during one-click updates and hot reloads.
    - If a CLI is NOT installed on my machine, do NOT throw errors — simply inform me that Ant Colony automatically substitutes Antigravity native models (Gemini / Claude) seamlessly.
    - ONLY report an error and troubleshooting steps if a CLI binary IS detected on my machine yet fails to run or respond.
-4. Run `node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs` and confirm all 8 tests pass with 0-byte stderr.
+4. Run `node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs` and confirm all 15 tests pass with 0-byte stderr.
 5. Remind me to reload Antigravity so the `ant_colony` MCP server and `Ant Colony` sidecar activate.
 ```
 
@@ -108,7 +108,7 @@ git clone https://github.com/yc0203/ant-colony ~/.gemini/config/plugins/ant-colo
 node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs
 ```
 
-Expected output: **8/8 tests pass, exit code 0, 0-byte stderr**. Restart or reload Antigravity after installing.
+Expected output: **15/15 tests pass, exit code 0, 0-byte stderr**. Restart or reload Antigravity after installing.
 
 ---
 
@@ -130,21 +130,23 @@ Invoke `/ant-colony` in any Antigravity conversation whenever you want multi-mod
 ## Reference & Configuration
 
 <details>
-<summary><b>Model Routing Matrix & 12 MCP Tools (click to expand)</b></summary>
+<summary><b>Model Routing Matrix & 13 MCP Tools (click to expand)</b></summary>
 
-| Role | Default Engine & Model | Effort | Default Sandbox | Responsibility |
-| :--- | :--- | :---: | :---: | :--- |
-| `prompt-refiner` | DSH · `deepseek-flash` | — | `read-only` | Stage 1 prompt structuring only (strictly blocked from coding) |
-| `architect` | Native · `gemini-4-carbon-high` | `high` | `read-only` | Architecture planning & quota-aware splitting (never defaults to costly `gpt-6.2-astra`) |
-| `coder-neon` | Native · `gemini-4-neon-high` | `high` | `workspace-write`* | Primary Antigravity parallel implementation |
-| `coder-sol` | Codex · `gpt-6.2-sol` | `medium` | `workspace-write`* | Primary Codex implementation (500k context, `--worktree` for parallel edits) |
-| `deep-solver` | Native · `gemini-4-hydrogen-high` | `high` | `workspace-write`* | Complex algorithms, concurrency bugs, deep refactors |
-| `vision-ui` | Codex · `gpt-6.1-terra` | `medium` | `read-only` | Screenshot inspection & UI layout diagnostics |
-| `verifier` | Native · `gemini-4-hydrogen-high` | `high` | `read-only` | Independent read-only code review & regression verification |
+| Role | Economy Default (`high`) | Performance Default | Default Sandbox | Responsibility |
+| :--- | :--- | :--- | :---: | :--- |
+| `prompt-refiner` | DSH · `deepseek-flash` | DSH · `deepseek-flash` | `read-only` | Stage 1 prompt structuring only (strictly blocked from coding) |
+| `architect` | Native · `gemini-4-neon-high` (`high`) | Native · `gemini-4-carbon-high` (`high`) | `read-only` | Architecture planning & quota-aware splitting (`economy` never defaults to Astra) |
+| `coder-native` | Native · `gemini-4-neon-high` (`high`) | Native · `gemini-4-neon-xhigh` (`xhigh`) | `workspace-write`* | Primary Antigravity parallel implementation |
+| `coder-codex` | Codex · `gpt-6.2-sol` (`high`) | Codex · `gpt-6.3-astra` (`xhigh`) | `workspace-write`* | Primary Codex implementation (`--worktree` for parallel edits) |
+| `light-task` | Codex · `gpt-6.2-sol` (`high`) | Native · `gemini-4-neon-high` (`high`) | `workspace-write`* | Focused small edits & utility tasks |
+| `verifier-native` | Native · `gemini-4-hydrogen-high` (`high`) | Native · `claude-opus-5-5` (`high`) | `read-only` | Independent native read-only code review |
+| `verifier-codex` | Codex · `gpt-6.1-sol` (`high`) | Codex · `gpt-6.3-astra` (`high`) | `read-only` | Independent cross-engine Codex code review |
+| `vision-ui` | Codex · `gpt-6.1-terra` (`high`) | Codex · `gpt-6.1-terra` (`xhigh`) | `read-only` | Screenshot inspection & UI layout diagnostics |
+| `image-gen` | Native · `image-generator` / Codex · `image_gen` | Native · `image-generator` / Codex · `image_gen` | `workspace-write`* | Dual key-free host-managed image generation (exempt from low-quota text fallback) |
 
-*\*`colony_spawn` enforces `sandbox: "read-only"` by default; pass `sandbox: "workspace-write"` explicitly for authorized code authors.*
+*\*`colony_spawn` enforces `sandbox: "read-only"` by default; pass `sandbox: "workspace-write"` explicitly for authorized code authors and `codex:image_gen`.*
 
-**12 MCP Tools (`ant-colony_ant_colony`)**: `colony_models` · `colony_init` · `colony_refine_prompt` · `colony_plan` · `colony_spawn` · `colony_send` · `colony_post` · `colony_board` · `colony_status` · `colony_wait` · `colony_switch_model` · `colony_kill`
+**13 MCP Tools (`ant-colony_ant_colony`)**: `colony_models` · `colony_init` · `colony_configure` · `colony_refine_prompt` · `colony_plan` · `colony_spawn` · `colony_send` · `colony_post` · `colony_board` · `colony_status` · `colony_wait` · `colony_switch_model` · `colony_kill`
 
 </details>
 
@@ -162,14 +164,14 @@ For custom paths, put the three supported keys below in `~/.gemini/antigravity/p
 
 ```text
 ant-colony/
-├── plugin.json                  # Plugin manifest (v1.3.8) & starter prompts
+├── plugin.json                  # Plugin manifest (v1.4.0) & starter prompts
 ├── mcp_config.json              # Zero-dependency stdio MCP config
 ├── SECURITY.md                  # Security & zero-credential policy
 ├── assets/                      # Logo, adaptive dark/light SVGs & demo video assets
-├── server/                      # mcp-server.mjs, store.mjs, runners.mjs, quota.mjs, routing.mjs
-├── sidecars/colony-board/       # Sidecar HTTP/SDK server & single-file UI
-├── skills/ant-colony/SKILL.md   # Orchestration skill & 10 golden rules
-└── tests/smoke.test.mjs         # End-to-end, mock CLI & security test suite
+├── server/                      # mcp-server.mjs, store.mjs, runners.mjs, app-server-client.mjs, quota.mjs, routing.mjs, updater.mjs
+├── sidecars/colony-board/       # Sidecar HTTP/SDK server, main board & Floating HUD (Web/WPF/macOS)
+├── skills/ant-colony/SKILL.md   # Orchestration skill & golden rules
+└── tests/smoke.test.mjs         # 15-test E2E, mock CLI, UI contract & security suite
 ```
 
 </details>
@@ -179,7 +181,14 @@ ant-colony/
 ## Changelog
 
 <details>
-<summary><b>Release History — Latest v1.3.8 (click to expand)</b></summary>
+<summary><b>Release History — Latest v1.4.0 (click to expand)</b></summary>
+
+### v1.4.0
+- **Two-Step Base Model → Reasoning Effort Selector, 6 Core Cards & Collapsible Advanced Slots**: Refactors `#cfgDropdownPortal` into a deduplicated base-model dropdown (`splitNativeModelId` / `composeNativeModelId` with `5.5 → 5-5` normalization and dynamic Codex `models_cache.json` discovery) paired with inline `role="radiogroup"` reasoning-effort pills (`low..persistent`, full keyboard navigation, `⚠ 高耗` badges, and `宿主自动选版（免 Key）` read-only labels for hosted image models). Organizes `Config` into a symmetric **6-card (2×3) core grid** plus a default-collapsed `<details class="cfg-advanced">` section tracked in `lastConfigSig` to prevent 2.5s polling resets, and aligns `tactile` blur-removal plus `tokusatsu`/`meadow`/`avengers` card styling.
+- **Economy `high` & Performance Flagship Presets**: Updates `economy` defaults to `high` effort across reasoning roles (`architect`/`coder-native` → `gemini-4-neon-high`, `coder-codex`/`light-task` → `gpt-6.2-sol`, `verifier-native` → `gemini-4-hydrogen-high`, `verifier-codex` → `gpt-6.1-sol`, `vision-ui` → `gpt-6.1-terra` — **never defaulting to Astra**), and upgrades `performance` defaults to flagship tiers (`gemini-4-carbon-high`, `gemini-4-neon-xhigh`, `gpt-6.3-astra`, `claude-opus-5-5`, `gpt-6.1-terra` `xhigh`) with zero-loss read-time migration for legacy `role_config_json` / `colony_role_config`.
+- **End-to-End `expertTitle` Identity Badges**: Introduces `ROLE_EXPERT_TITLES`, `sanitizeExpertTitle`, and `resolveExpertTitle` persisted via idempotent `ants.expert_title` migration and surfaced in first-dispatch role contract headers, `colony_status` / `reuseCandidates`, Overview Active Worker cards, Members, Board message headers, Web `/hud`, and Windows WPF `hud-host.ps1`.
+- **Dual Key-Free `image-gen` Channels & Prompt Cache Guardrails**: Opens both `native:image-generator` and `codex:image_gen` (exempt from low-quota text fallback; `codex:image_gen` omits `-m image_gen`, enforces `workspace-write`, and writes unique timestamped filenames). Adds `input_tokens` / `cached_input_tokens` / `reasoning_tokens` parsing & persistence with `cacheStats.hitRatePct` badges, resets `session_id` with honest `promptCachePreserved` on `model` or active `effort` changes, extends `configDriftHint` to `effort`, attaches `quotaRoutingAdvice` to `colony_spawn`, and prevents all-`null` quota fetches or poisoned cache rows from overwriting valid snapshots or locking a 5-minute cooldown (`15s` failure TTL).
+- **Tiered Effort Watchdogs (`persistent` No-Retry) & Opt-In `codex app-server`**: Scales idle watchdogs by effort (`low:180..persistent:900`) coupled with `STALE` kill recommendations, adds `persistent → ultra` to `stepDownEffortOnTimeout`, disables automatic timeout retry on `persistent`, and ships opt-in `CODEX_TRANSPORT=app-server` (`server/app-server-client.mjs`) with automatic fallback to `codex exec`.
 
 ### v1.3.8
 - **2.5D Multi-Plane Parallax Engine, 3 New Crossover Skins & Theme Gallery**: Expands Ant Colony from 3 to **6 complete skins × Light/Dark (12 themes)** across the Main Board, Web HUD (`/hud`), and Windows native WPF HUD (`hud-host.ps1` with `palettes=12`). Adds **Tokusatsu (`光之巨人`)**, **Meadow (`青青草原`)**, and **Avengers Tactical (`复仇者战术`)** with distinct card silhouettes, animated Color Timer / cartoon bubble / tactical reticle styling, 6 local `1920×1080` WebP parallax layers (`468 KB` total, dual-mode safe `/assets/` routing with `realpathSync` traversal guard), single-rAF mouse/scroll parallax (`prefers-reduced-motion` aware), and a compact 2×3 **Theme Gallery** popover (`0` WebP fetches on classic skins).
