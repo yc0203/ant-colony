@@ -11,7 +11,7 @@
 Zero third-party dependencies · Official CLIs & RPC only · Built-in Sidecar dashboard
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
-[![Version v1.4.0](https://img.shields.io/badge/Version-v1.4.0-f59e0b.svg)](plugin.json)
+[![Version v1.5.0](https://img.shields.io/badge/Version-v1.5.0-f59e0b.svg)](plugin.json)
 [![Node.js 22.16+ or 24+](https://img.shields.io/badge/Node.js-22.16%2B_(22.x)_or_24%2B-38bdf8.svg)](plugin.json)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-3b82f6.svg)](server/mcp-server.mjs)
 [![Official CLIs Only](https://img.shields.io/badge/Channel-Official%20CLI%20Only-22c55e.svg)](SECURITY.md)
@@ -88,7 +88,7 @@ Please install and configure the Ant Colony plugin from https://github.com/yc020
    - Save custom paths as JSON string values in `~/.gemini/antigravity/plugin_data/ant-colony/local-config.json`. Never edit the repository's `mcp_config.json` or `sidecars/colony-board/sidecar.json` for local paths. Keeping them outside the checkout prevents conflicts during one-click updates and hot reloads.
    - If a CLI is NOT installed on my machine, do NOT throw errors — simply inform me that Ant Colony automatically substitutes Antigravity native models (Gemini / Claude) seamlessly.
    - ONLY report an error and troubleshooting steps if a CLI binary IS detected on my machine yet fails to run or respond.
-4. Run `node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs` and confirm all 15 tests pass with 0-byte stderr.
+4. Run `node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs` and confirm all 16 tests pass with 0-byte stderr.
 5. Remind me to reload Antigravity so the `ant_colony` MCP server and `Ant Colony` sidecar activate.
 ```
 
@@ -108,7 +108,7 @@ git clone https://github.com/yc0203/ant-colony ~/.gemini/config/plugins/ant-colo
 node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs
 ```
 
-Expected output: **15/15 tests pass, exit code 0, 0-byte stderr**. Restart or reload Antigravity after installing.
+Expected output: **16/16 tests pass, exit code 0, 0-byte stderr**. Restart or reload Antigravity after installing.
 
 ---
 
@@ -164,14 +164,14 @@ For custom paths, put the three supported keys below in `~/.gemini/antigravity/p
 
 ```text
 ant-colony/
-├── plugin.json                  # Plugin manifest (v1.4.0) & starter prompts
+├── plugin.json                  # Plugin manifest (v1.5.0) & starter prompts
 ├── mcp_config.json              # Zero-dependency stdio MCP config
 ├── SECURITY.md                  # Security & zero-credential policy
 ├── assets/                      # Logo, adaptive dark/light SVGs & demo video assets
 ├── server/                      # mcp-server.mjs, store.mjs, runners.mjs, app-server-client.mjs, quota.mjs, routing.mjs, updater.mjs
 ├── sidecars/colony-board/       # Sidecar HTTP/SDK server, main board & Floating HUD (Web/WPF/macOS)
 ├── skills/ant-colony/SKILL.md   # Orchestration skill & golden rules
-└── tests/smoke.test.mjs         # 15-test E2E, mock CLI, UI contract & security suite
+└── tests/smoke.test.mjs         # 16-test E2E, mock CLI, UI contract & security suite
 ```
 
 </details>
@@ -181,7 +181,18 @@ ant-colony/
 ## Changelog
 
 <details>
-<summary><b>Release History — Latest v1.4.0 (click to expand)</b></summary>
+<summary><b>Release History — Latest v1.5.0 (click to expand)</b></summary>
+
+### v1.5.0
+- **Three Reimagined Flagship Architectural UIs (Beyond Reskinning — 9 Styles × Light/Dark = 18 Themes Across Board, Web HUD & WPF HUD)**: Introduces the `data-ui-arch` layout/instrument polymorphism engine synced across `index.html`, `hud.html`, and `hud-host.ps1` (`palettes=18`):
+  - **Lumina Atelier (`lumina` — Editorial Spatial Glass)**: Detached floating island header, asymmetric `1.24fr : 0.88fr` gallery stage, Roman numeral salon placards, Didone/Songti serif display typography, 2.5D silk-aurora vector parallax, astrolabe star-ring progress dial with orbiting star satellite, faceted crystal perfume-flacon quota vials, and gold-filigree gem ants.
+  - **Aegis Tactical Deck (`aegis` — Orbital Sci-Fi Command Deck)**: Live `#tacticalTelemetryBar` sub-header (`SYS.UTC` clock, SSE/POLL link status, `#seq` head, cache hit rate & 10-segment live `ENG.LOAD` waveform), optical reticle corner brackets `┌┐└┘` + `SECTOR` callsign plates, chamfered octagonal `clip-path` bridge console dock, azimuth radar-sweep progress ring, 10-segment discrete plasma reactor cells, and visor-lit recon mecha drones.
+  - **Mochi Ant Kingdom (`mochi` — Cozy Kawaii Diorama)**: Expressive inline SVG **Chibi Mochi Ant Mascot Engine** with 6 live role/state expressions & props (Queen heart-ruby crown + starry eyes + wand, working yellow hardhat + sparkles, detective round glasses + magnifier, queued honey droplet, completed smile + 4-leaf clover sprout, sleeping snot-bubble `Zzz` vs dizzy band-aid), `32px` stitched marshmallow cloud cards, bouncy spring physics, and **Boba Milk-Tea Quota Cups** (domed lid + striped straw + cheese foam + floating brown-sugar boba pearls).
+- **Full-Stack Performance Engine (`PRAGMA data_version`, Re-entrant Transactions, Pre-Cached Gzip/ETag & `<50ms` WAL SSE)**:
+  - Adds cross-process `getStoreRevision()`, nested-safe `withTransaction()` atomic worker completion writes, 4 composite SQLite indexes, and `includeContent: false` column projection in `ColonyStore`.
+  - Adds `POST /api/state` `clientStateRev` O(1) zero-SQL short-circuit (`~35 KB -> ~140 B` when idle) + `clientStaticRev` catalog dedup, pre-cached `node:zlib` Gzip (`-79.6%` HTML transfer size) + `ETag/304`, and WAL `fs.watch`-driven `GET /api/state/stream` live SSE push (`<50ms` latency).
+  - Fixes `_releaseCodexSlot()` 429 backpressure enforcement, converts post-turn `git diff --stat` & runtime `taskkill` to non-blocking async calls, adds trailing-edge live activity flush, self-heals expired low-quota windows (`resetAt <= now`), pauses all CSS `@keyframes` when hidden (`data-paused="1"`), and enables `content-visibility: auto` + lazy Board rich-text hydration.
+- **UX Power Tools & Coordinator Ergonomics**: Adds live worker running stopwatches, intuitive cache token-savings pills, warm-session / archived badges, task `#seq` jump chips, Board 1-click copy / code header & >26-line collapse / `★ Deliverables` filter, 1-click Colony Retro Markdown export, clickable `@ant` chips in `Incident Log`, 380px narrow Aux Pane polish, upfront `reuseCandidates` + `compact: true` in `colony_status`, and enriched `colony_wait`.
 
 ### v1.4.0
 - **Two-Step Base Model → Reasoning Effort Selector, 6 Core Cards & Collapsible Advanced Slots**: Refactors `#cfgDropdownPortal` into a deduplicated base-model dropdown (`splitNativeModelId` / `composeNativeModelId` with `5.5 → 5-5` normalization and dynamic Codex `models_cache.json` discovery) paired with inline `role="radiogroup"` reasoning-effort pills (`low..persistent`, full keyboard navigation, `⚠ 高耗` badges, and `宿主自动选版（免 Key）` read-only labels for hosted image models). Organizes `Config` into a symmetric **6-card (2×3) core grid** plus a default-collapsed `<details class="cfg-advanced">` section tracked in `lastConfigSig` to prevent 2.5s polling resets, and aligns `tactile` blur-removal plus `tokusatsu`/`meadow`/`avengers` card styling.

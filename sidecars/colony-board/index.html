@@ -944,6 +944,466 @@
       --r-xl: 4px;
     }
 
+    /* =========================================================================
+       Flagship Skin A: Lumina Atelier (流光艺境 · Silk Aurora Atelier — 唯美 UI)
+       ========================================================================= */
+    :root[data-skin="lumina"] {
+      --ac-bg: #FAF7F2;
+      --ac-canvas-bg: #F5EFE6;
+      --ac-canvas:
+        radial-gradient(ellipse 72% 52% at 15% 8%, rgba(162, 73, 107, 0.16), transparent 64%),
+        radial-gradient(ellipse 64% 54% at 86% 14%, rgba(139, 92, 246, 0.13), transparent 62%),
+        radial-gradient(ellipse 76% 56% at 52% 94%, rgba(212, 163, 115, 0.17), transparent 66%),
+        radial-gradient(ellipse 90% 62% at 50% 38%, rgba(255, 253, 250, 0.88), transparent 74%),
+        #FAF7F2;
+      --ac-canvas-glass: rgba(250, 247, 242, 0.46);
+      --ac-canvas-blur: blur(26px) saturate(142%);
+      --ac-glass: rgba(255, 253, 250, 0.78);
+      --ac-glass-strong: rgba(255, 254, 252, 0.92);
+      --ac-glass-line: rgba(255, 255, 255, 0.95);
+      --ac-glass-blur: blur(20px) saturate(150%);
+
+      --ac-card: rgba(255, 253, 250, 0.78);
+      --ac-float: #FFFEFC;
+      --ac-surface-1: rgba(250, 244, 238, 0.76);
+      --ac-surface-2: rgba(242, 233, 225, 0.80);
+      --ac-elevated: rgba(255, 253, 250, 0.97);
+
+      --ov-frame-border: 1px solid rgba(255, 255, 255, 0.94);
+      --ov-frame-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), inset 0 0 0 1px rgba(162, 73, 107, 0.11), 0 18px 44px rgba(58, 34, 48, 0.075);
+      --ov-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), inset 0 0 0 1px rgba(162, 73, 107, 0.09), 0 12px 28px rgba(58, 34, 48, 0.07);
+      --ov-deck-front: rgba(255, 254, 252, 0.92);
+      --ov-deck-middle: rgba(250, 244, 239, 0.86);
+      --ov-deck-bottom: rgba(243, 234, 227, 0.80);
+      --ov-deck-front-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.98), inset 0 0 0 1px rgba(162, 73, 107, 0.12), 0 18px 36px rgba(58, 34, 48, 0.09);
+      --ov-deck-middle-shadow: 0 10px 22px rgba(58, 34, 48, 0.065);
+      --ov-deck-bottom-shadow: 0 10px 22px rgba(58, 34, 48, 0.05);
+      --ov-channel-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1px rgba(162, 73, 107, 0.10), 0 12px 28px rgba(58, 34, 48, 0.075);
+
+      --ac-fg: #241921;
+      --ac-fg-2: #4B3844;
+      --ac-fg-muted: #786270;
+      --ac-fg-faint: #988290;
+      --ac-code-fg: #883655;
+
+      --ac-lime: #A2496B;
+      --ac-lime-vivid: #BA567C;
+      --ac-lime-ink: #FFFDFB;
+      --ac-lime-text: #883655;
+      --ac-lime-tint: rgba(162, 73, 107, 0.12);
+      --ac-lime-border: rgba(162, 73, 107, 0.34);
+      --ac-lime-glow: rgba(162, 73, 107, 0.38);
+      --ov-hub-shadow: 0 0 0 3px rgba(255, 253, 250, 0.94), 0 0 0 6px rgba(162, 73, 107, 0.18), 0 12px 28px rgba(162, 73, 107, 0.34);
+
+      --ac-cta-bg: #3A2230;
+      --ac-cta-fg: #FAF7F2;
+      --ac-primary: #8C3B5A;
+      --ac-info: #7C5CFA;
+      --ac-ok: #2E7D67;
+      --ac-warn: #B06D27;
+      --ac-error: #BE3455;
+
+      --ac-card-border: rgba(162, 73, 107, 0.18);
+      --ac-line: rgba(118, 92, 108, 0.15);
+      --ac-line-strong: rgba(162, 73, 107, 0.32);
+      --ac-hover: rgba(162, 73, 107, 0.065);
+      --ac-press: rgba(162, 73, 107, 0.12);
+      --ac-spotlight: radial-gradient(ellipse at 32% 0%, rgba(162, 73, 107, 0.14), transparent 70%) 0 0 / 100% 104px no-repeat;
+      --ac-quota-bar: rgba(118, 92, 108, 0.13);
+      --ac-card-rim: inset 0 1px 0 rgba(255, 255, 255, 0.96), inset 0 0 0 1px rgba(162, 73, 107, 0.08);
+      --ac-shadow-sm: 0 10px 28px rgba(58, 34, 48, 0.065), 0 2px 6px rgba(58, 34, 48, 0.035);
+      --ac-card-shadow: var(--ac-card-rim), var(--ac-shadow-sm);
+      --ac-font-display: "Didot", "Bodoni MT", "Optima", "Georgia", "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif;
+      --r-lg: 18px;
+      --r-xl: 26px;
+    }
+
+    :root[data-skin="lumina"][data-theme="dark"]:not([data-theme-mode="light"]),
+    :root[data-skin="lumina"][data-theme-mode="dark"] {
+      --ac-bg: #0A0812;
+      --ac-canvas-bg: #07050D;
+      --ac-canvas:
+        radial-gradient(ellipse 70% 50% at 16% 10%, rgba(240, 207, 160, 0.14), transparent 64%),
+        radial-gradient(ellipse 62% 52% at 85% 14%, rgba(192, 132, 252, 0.16), transparent 62%),
+        radial-gradient(ellipse 72% 54% at 48% 94%, rgba(244, 114, 182, 0.12), transparent 66%),
+        #0A0812;
+      --ac-canvas-glass: rgba(12, 9, 22, 0.56);
+      --ac-canvas-blur: blur(28px) saturate(150%);
+      --ac-glass: rgba(21, 16, 34, 0.76);
+      --ac-glass-strong: rgba(27, 21, 44, 0.88);
+      --ac-glass-line: rgba(240, 207, 160, 0.28);
+      --ac-glass-blur: blur(20px) saturate(155%);
+
+      --ac-card: rgba(22, 17, 36, 0.78);
+      --ac-float: #261E3C;
+      --ac-surface-1: rgba(30, 23, 48, 0.76);
+      --ac-surface-2: rgba(39, 30, 61, 0.78);
+      --ac-elevated: rgba(23, 18, 38, 0.96);
+
+      --ov-frame-border: 1px solid rgba(240, 207, 160, 0.26);
+      --ov-frame-shadow: inset 0 1px 0 rgba(255, 244, 226, 0.20), inset 0 0 0 1px rgba(192, 132, 252, 0.12), 0 20px 48px rgba(3, 2, 8, 0.56);
+      --ov-card-shadow: inset 0 1px 0 rgba(255, 244, 226, 0.16), inset 0 0 0 1px rgba(192, 132, 252, 0.10), 0 14px 32px rgba(3, 2, 8, 0.48);
+      --ov-deck-front: rgba(28, 22, 45, 0.90);
+      --ov-deck-middle: rgba(22, 17, 36, 0.85);
+      --ov-deck-bottom: rgba(16, 12, 28, 0.80);
+      --ov-deck-front-shadow: inset 0 1px 0 rgba(240, 207, 160, 0.24), 0 18px 36px rgba(3, 2, 8, 0.58);
+      --ov-deck-middle-shadow: 0 12px 24px rgba(3, 2, 8, 0.46);
+      --ov-deck-bottom-shadow: 0 10px 22px rgba(3, 2, 8, 0.38);
+      --ov-channel-shadow: inset 0 1px 0 rgba(240, 207, 160, 0.18), 0 14px 28px rgba(3, 2, 8, 0.50);
+
+      --ac-fg: #FAF5EE;
+      --ac-fg-2: #DDD2E6;
+      --ac-fg-muted: #A798B5;
+      --ac-fg-faint: #847594;
+      --ac-code-fg: #F5D7B0;
+
+      --ac-lime: #F0CFA0;
+      --ac-lime-vivid: #F7DFBA;
+      --ac-lime-ink: #171022;
+      --ac-lime-text: #F0CFA0;
+      --ac-lime-tint: rgba(240, 207, 160, 0.15);
+      --ac-lime-border: rgba(240, 207, 160, 0.38);
+      --ac-lime-glow: rgba(240, 207, 160, 0.46);
+      --ov-hub-shadow: 0 0 0 3px rgba(240, 207, 160, 0.30), 0 0 28px 4px rgba(240, 207, 160, 0.38), 0 10px 24px rgba(3, 2, 8, 0.54);
+
+      --ac-cta-bg: #F0CFA0;
+      --ac-cta-fg: #161020;
+      --ac-primary: #F0CFA0;
+      --ac-info: #C084FC;
+      --ac-ok: #5EEAD4;
+      --ac-warn: #FBBF24;
+      --ac-error: #FB7185;
+
+      --ac-card-border: rgba(240, 207, 160, 0.24);
+      --ac-line: rgba(240, 207, 160, 0.14);
+      --ac-line-strong: rgba(240, 207, 160, 0.36);
+      --ac-hover: rgba(240, 207, 160, 0.08);
+      --ac-press: rgba(240, 207, 160, 0.15);
+      --ac-spotlight: radial-gradient(ellipse at 34% 0%, rgba(240, 207, 160, 0.16), transparent 72%) 0 0 / 100% 104px no-repeat;
+      --ac-quota-bar: rgba(240, 207, 160, 0.16);
+      --ac-card-rim: inset 0 1px 0 rgba(255, 244, 226, 0.20), inset 0 0 0 1px rgba(192, 132, 252, 0.10);
+      --ac-shadow-sm: 0 12px 28px rgba(3, 2, 8, 0.48);
+      --ac-card-shadow: var(--ac-card-rim), var(--ac-shadow-sm);
+      --ac-font-display: "Didot", "Bodoni MT", "Optima", "Georgia", "Songti SC", "STSong", "Noto Serif CJK SC", "SimSun", serif;
+      --r-lg: 18px;
+      --r-xl: 26px;
+    }
+
+    /* =========================================================================
+       Flagship Skin B: Aegis Command (星舰战术舱 · Orbital Command Deck — 科技 UI)
+       ========================================================================= */
+    :root[data-skin="aegis"] {
+      --ac-bg: #E7EDF4;
+      --ac-canvas-bg: #DCE5F0;
+      --ac-canvas:
+        linear-gradient(rgba(2, 132, 199, 0.068) 1px, transparent 1px) 0 0 / 24px 24px,
+        linear-gradient(90deg, rgba(2, 132, 199, 0.068) 1px, transparent 1px) 0 0 / 24px 24px,
+        radial-gradient(ellipse 70% 48% at 16% 6%, rgba(2, 132, 199, 0.14), transparent 62%),
+        radial-gradient(ellipse 58% 46% at 86% 12%, rgba(234, 88, 12, 0.10), transparent 60%),
+        #E7EDF4;
+      --ac-canvas-glass: rgba(231, 237, 244, 0.36);
+      --ac-canvas-blur: blur(8px) saturate(130%);
+      --ac-glass: rgba(244, 248, 252, 0.90);
+      --ac-glass-strong: rgba(249, 251, 254, 0.96);
+      --ac-glass-line: rgba(2, 132, 199, 0.38);
+      --ac-glass-blur: blur(12px) saturate(140%);
+
+      --ac-card: rgba(245, 249, 253, 0.92);
+      --ac-float: #FAFCFF;
+      --ac-surface-1: rgba(228, 237, 246, 0.88);
+      --ac-surface-2: rgba(214, 226, 239, 0.90);
+      --ac-elevated: rgba(248, 251, 255, 0.98);
+
+      --ov-frame-border: 1px solid rgba(2, 132, 199, 0.36);
+      --ov-frame-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 10px 26px rgba(11, 19, 36, 0.09);
+      --ov-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.90), 0 8px 20px rgba(11, 19, 36, 0.08);
+      --ov-deck-front: rgba(248, 251, 255, 0.96);
+      --ov-deck-middle: rgba(234, 242, 250, 0.90);
+      --ov-deck-bottom: rgba(221, 232, 244, 0.86);
+      --ov-deck-front-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 12px 26px rgba(11, 19, 36, 0.11);
+      --ov-deck-middle-shadow: 0 8px 18px rgba(11, 19, 36, 0.08);
+      --ov-deck-bottom-shadow: 0 8px 18px rgba(11, 19, 36, 0.06);
+      --ov-channel-shadow: 0 8px 20px rgba(11, 19, 36, 0.09);
+
+      --ac-fg: #0B1324;
+      --ac-fg-2: #1E2E48;
+      --ac-fg-muted: #475E7C;
+      --ac-fg-faint: #647B99;
+      --ac-code-fg: #0369A1;
+
+      --ac-lime: #0284C7;
+      --ac-lime-vivid: #0EA5E9;
+      --ac-lime-ink: #F8FAFC;
+      --ac-lime-text: #0369A1;
+      --ac-lime-tint: rgba(2, 132, 199, 0.13);
+      --ac-lime-border: rgba(2, 132, 199, 0.44);
+      --ac-lime-glow: rgba(2, 132, 199, 0.42);
+      --ov-hub-shadow: 0 0 0 2px rgba(234, 88, 12, 0.65), 0 0 20px rgba(2, 132, 199, 0.38), 0 8px 18px rgba(11, 19, 36, 0.22);
+
+      --ac-cta-bg: #0F172A;
+      --ac-cta-fg: #38BDF8;
+      --ac-primary: #0284C7;
+      --ac-info: #0284C7;
+      --ac-ok: #0D9488;
+      --ac-warn: #EA580C;
+      --ac-error: #E11D48;
+
+      --ac-card-border: rgba(2, 132, 199, 0.36);
+      --ac-line: rgba(11, 19, 36, 0.14);
+      --ac-line-strong: rgba(2, 132, 199, 0.48);
+      --ac-hover: rgba(2, 132, 199, 0.08);
+      --ac-press: rgba(234, 88, 12, 0.14);
+      --ac-spotlight: linear-gradient(90deg, rgba(2, 132, 199, 0.14) 0%, transparent 65%) 0 0 / 100% 72px no-repeat;
+      --ac-quota-bar: rgba(11, 19, 36, 0.15);
+      --ac-card-rim: inset 0 1px 0 rgba(255, 255, 255, 0.90);
+      --ac-shadow-sm: 0 8px 20px rgba(11, 19, 36, 0.08);
+      --ac-card-shadow: var(--ac-card-rim), var(--ac-shadow-sm);
+      --r-sm: 2px;
+      --r-md: 3px;
+      --r-lg: 3px;
+      --r-xl: 3px;
+      --aegis-reticle: #0284C7;
+      --aegis-reticle-alt: #EA580C;
+      --aegis-scan: rgba(2, 132, 199, 0.032);
+    }
+
+    :root[data-skin="aegis"][data-theme="dark"]:not([data-theme-mode="light"]),
+    :root[data-skin="aegis"][data-theme-mode="dark"] {
+      --ac-bg: #050911;
+      --ac-canvas-bg: #03060C;
+      --ac-canvas:
+        linear-gradient(rgba(0, 229, 255, 0.055) 1px, transparent 1px) 0 0 / 24px 24px,
+        linear-gradient(90deg, rgba(0, 229, 255, 0.055) 1px, transparent 1px) 0 0 / 24px 24px,
+        radial-gradient(ellipse 68% 48% at 18% 8%, rgba(0, 229, 255, 0.14), transparent 62%),
+        radial-gradient(ellipse 56% 48% at 85% 14%, rgba(245, 158, 11, 0.11), transparent 60%),
+        #050911;
+      --ac-canvas-glass: rgba(5, 9, 17, 0.42);
+      --ac-canvas-blur: blur(8px) saturate(145%);
+      --ac-glass: rgba(9, 16, 28, 0.88);
+      --ac-glass-strong: rgba(12, 21, 36, 0.94);
+      --ac-glass-line: rgba(0, 229, 255, 0.40);
+      --ac-glass-blur: blur(14px) saturate(155%);
+
+      --ac-card: rgba(9, 16, 29, 0.88);
+      --ac-float: #122038;
+      --ac-surface-1: rgba(13, 24, 42, 0.86);
+      --ac-surface-2: rgba(18, 32, 56, 0.88);
+      --ac-elevated: rgba(10, 18, 32, 0.97);
+
+      --ov-frame-border: 1px solid rgba(0, 229, 255, 0.36);
+      --ov-frame-shadow: inset 0 1px 0 rgba(0, 229, 255, 0.18), 0 0 24px rgba(0, 229, 255, 0.08), 0 16px 38px rgba(0, 3, 10, 0.62);
+      --ov-card-shadow: inset 0 1px 0 rgba(0, 229, 255, 0.16), 0 12px 28px rgba(0, 3, 10, 0.54);
+      --ov-deck-front: rgba(12, 22, 39, 0.94);
+      --ov-deck-middle: rgba(9, 17, 31, 0.88);
+      --ov-deck-bottom: rgba(7, 13, 24, 0.84);
+      --ov-deck-front-shadow: inset 0 1px 0 rgba(0, 229, 255, 0.24), 0 16px 34px rgba(0, 3, 10, 0.64);
+      --ov-deck-middle-shadow: 0 10px 22px rgba(0, 3, 10, 0.50);
+      --ov-deck-bottom-shadow: 0 10px 22px rgba(0, 3, 10, 0.42);
+      --ov-channel-shadow: inset 0 1px 0 rgba(0, 229, 255, 0.18), 0 14px 28px rgba(0, 3, 10, 0.54);
+
+      --ac-fg: #E6F4FF;
+      --ac-fg-2: #BBD4EC;
+      --ac-fg-muted: #7C9AB8;
+      --ac-fg-faint: #597694;
+      --ac-code-fg: #67E8F9;
+
+      --ac-lime: #00E5FF;
+      --ac-lime-vivid: #5CEEFF;
+      --ac-lime-ink: #031018;
+      --ac-lime-text: #00E5FF;
+      --ac-lime-tint: rgba(0, 229, 255, 0.15);
+      --ac-lime-border: rgba(0, 229, 255, 0.46);
+      --ac-lime-glow: rgba(0, 229, 255, 0.58);
+      --ov-hub-shadow: 0 0 0 2px rgba(245, 158, 11, 0.72), 0 0 28px 4px rgba(0, 229, 255, 0.52), 0 8px 20px rgba(0, 3, 10, 0.62);
+
+      --ac-cta-bg: #00E5FF;
+      --ac-cta-fg: #031018;
+      --ac-primary: #00E5FF;
+      --ac-info: #00E5FF;
+      --ac-ok: #2DD4BF;
+      --ac-warn: #F59E0B;
+      --ac-error: #FB7185;
+
+      --ac-card-border: rgba(0, 229, 255, 0.34);
+      --ac-line: rgba(0, 229, 255, 0.16);
+      --ac-line-strong: rgba(0, 229, 255, 0.46);
+      --ac-hover: rgba(0, 229, 255, 0.10);
+      --ac-press: rgba(245, 158, 11, 0.18);
+      --ac-spotlight: linear-gradient(90deg, rgba(0, 229, 255, 0.14) 0%, transparent 65%) 0 0 / 100% 76px no-repeat;
+      --ac-quota-bar: rgba(0, 229, 255, 0.18);
+      --ac-card-rim: inset 0 1px 0 rgba(0, 229, 255, 0.18);
+      --ac-shadow-sm: inset 0 1px 0 rgba(0, 229, 255, 0.16), 0 12px 28px rgba(0, 3, 10, 0.54);
+      --ac-card-shadow: var(--ac-shadow-sm);
+      --r-sm: 2px;
+      --r-md: 3px;
+      --r-lg: 3px;
+      --r-xl: 3px;
+      --aegis-reticle: #00E5FF;
+      --aegis-reticle-alt: #F59E0B;
+      --aegis-scan: rgba(0, 229, 255, 0.042);
+    }
+
+    /* =========================================================================
+       Flagship Skin C: Honey Mochi (蜜糖蚁国 · Honey Mochi Diorama — 可爱 UI)
+       ========================================================================= */
+    :root[data-skin="mochi"] {
+      --ac-bg: #FFF9F2;
+      --ac-canvas-bg: #FFF5EA;
+      --ac-canvas:
+        radial-gradient(circle at 4px 4px, rgba(236, 72, 153, 0.13) 2px, transparent 0) 0 0 / 28px 28px,
+        radial-gradient(circle at 18px 18px, rgba(245, 158, 11, 0.14) 2px, transparent 0) 0 0 / 28px 28px,
+        radial-gradient(ellipse 70% 50% at 18% 8%, rgba(244, 114, 182, 0.18), transparent 62%),
+        radial-gradient(ellipse 65% 52% at 84% 14%, rgba(251, 191, 36, 0.18), transparent 62%),
+        #FFF9F2;
+      --ac-canvas-glass: rgba(255, 249, 242, 0.28);
+      --ac-canvas-blur: blur(5px) saturate(120%);
+      --ac-glass: rgba(255, 254, 251, 0.95);
+      --ac-glass-strong: #FFFFFF;
+      --ac-glass-line: #5C3D2E;
+      --ac-glass-blur: blur(8px) saturate(120%);
+
+      --ac-card: #FFFFFF;
+      --ac-float: #FFFDF9;
+      --ac-surface-1: #FFF3E8;
+      --ac-surface-2: #FCE7D6;
+      --ac-elevated: #FFFFFF;
+
+      --ov-frame-border: 2.5px solid #5C3D2E;
+      --ov-frame-shadow: 0 6px 0 #E5C7B5;
+      --ov-card-shadow: 0 6px 0 #E5C7B5;
+      --ov-deck-front: #FFFFFF;
+      --ov-deck-middle: #FFF6EE;
+      --ov-deck-bottom: #FCEBDD;
+      --ov-deck-front-shadow: 0 6px 0 #E5C7B5;
+      --ov-deck-middle-shadow: 0 5px 0 #E5C7B5;
+      --ov-deck-bottom-shadow: 0 4px 0 #E5C7B5;
+      --ov-channel-shadow: 0 5px 0 #E5C7B5;
+
+      --ac-fg: #3E2519;
+      --ac-fg-2: #5C3D2E;
+      --ac-fg-muted: #825C48;
+      --ac-fg-faint: #A47E6B;
+      --ac-code-fg: #BE185D;
+
+      --ac-lime: #EC4899;
+      --ac-lime-vivid: #F472B6;
+      --ac-lime-ink: #FFFFFF;
+      --ac-lime-text: #BE185D;
+      --ac-lime-tint: rgba(236, 72, 153, 0.14);
+      --ac-lime-border: #5C3D2E;
+      --ac-lime-glow: rgba(236, 72, 153, 0.36);
+      --ov-hub-shadow: 0 0 0 2.5px #5C3D2E, 0 6px 0 #D4A992, 0 10px 20px rgba(236, 72, 153, 0.28);
+
+      --ac-cta-bg: #EC4899;
+      --ac-cta-fg: #FFFFFF;
+      --ac-primary: #DB2777;
+      --ac-info: #0284C7;
+      --ac-ok: #16A34A;
+      --ac-warn: #D97706;
+      --ac-error: #E11D48;
+
+      --ac-card-border: #5C3D2E;
+      --ac-line: rgba(92, 61, 46, 0.22);
+      --ac-line-strong: #5C3D2E;
+      --ac-hover: rgba(236, 72, 153, 0.10);
+      --ac-press: rgba(236, 72, 153, 0.18);
+      --ac-spotlight: radial-gradient(ellipse at 32% 0%, rgba(244, 114, 182, 0.20), transparent 68%) 0 0 / 100% 98px no-repeat;
+      --ac-quota-bar: rgba(92, 61, 46, 0.15);
+      --ac-card-rim: inset 0 2px 0 rgba(255, 255, 255, 0.92);
+      --ac-shadow-sm: 0 4px 0 #E5C7B5;
+      --ac-shadow-md: 0 6px 0 #E5C7B5;
+      --ac-shadow-lg: 0 7px 0 #D9B6A3;
+      --ac-card-shadow: var(--ac-card-rim), 0 6px 0 #E5C7B5;
+      --ac-ease: cubic-bezier(0.28, 1.28, 0.52, 1);
+      --r-md: 16px;
+      --r-lg: 22px;
+      --r-xl: 32px;
+      --mochi-stitch: rgba(92, 61, 46, 0.26);
+    }
+
+    :root[data-skin="mochi"][data-theme="dark"]:not([data-theme-mode="light"]),
+    :root[data-skin="mochi"][data-theme-mode="dark"] {
+      --ac-bg: #1B1424;
+      --ac-canvas-bg: #150F1D;
+      --ac-canvas:
+        radial-gradient(circle at 4px 4px, rgba(244, 114, 182, 0.12) 2px, transparent 0) 0 0 / 28px 28px,
+        radial-gradient(circle at 18px 18px, rgba(251, 191, 36, 0.11) 1.8px, transparent 0) 0 0 / 28px 28px,
+        radial-gradient(ellipse 68% 48% at 18% 10%, rgba(244, 114, 182, 0.16), transparent 62%),
+        radial-gradient(ellipse 62% 50% at 84% 16%, rgba(192, 132, 252, 0.15), transparent 62%),
+        #1B1424;
+      --ac-canvas-glass: rgba(24, 17, 33, 0.42);
+      --ac-canvas-blur: blur(6px) saturate(125%);
+      --ac-glass: #281E34;
+      --ac-glass-strong: #312540;
+      --ac-glass-line: #9D7AA0;
+      --ac-glass-blur: blur(10px) saturate(130%);
+
+      --ac-card: #281E34;
+      --ac-float: #352845;
+      --ac-surface-1: #31243F;
+      --ac-surface-2: #3C2D4D;
+      --ac-elevated: #2B2038;
+
+      --ov-frame-border: 2.5px solid #9D7AA0;
+      --ov-frame-shadow: 0 6px 0 #110B17;
+      --ov-card-shadow: 0 6px 0 #110B17;
+      --ov-deck-front: #2D223B;
+      --ov-deck-middle: #261C32;
+      --ov-deck-bottom: #20172A;
+      --ov-deck-front-shadow: 0 6px 0 #110B17;
+      --ov-deck-middle-shadow: 0 5px 0 #110B17;
+      --ov-deck-bottom-shadow: 0 4px 0 #110B17;
+      --ov-channel-shadow: 0 5px 0 #110B17;
+
+      --ac-fg: #FDF4FF;
+      --ac-fg-2: #EAD6F2;
+      --ac-fg-muted: #BFA4CB;
+      --ac-fg-faint: #987EA6;
+      --ac-code-fg: #F9A8D4;
+
+      --ac-lime: #F472B6;
+      --ac-lime-vivid: #F9A8D4;
+      --ac-lime-ink: #231224;
+      --ac-lime-text: #F9A8D4;
+      --ac-lime-tint: rgba(244, 114, 182, 0.18);
+      --ac-lime-border: #9D7AA0;
+      --ac-lime-glow: rgba(244, 114, 182, 0.44);
+      --ov-hub-shadow: 0 0 0 2.5px #9D7AA0, 0 6px 0 #110B17, 0 0 22px rgba(244, 114, 182, 0.38);
+
+      --ac-cta-bg: #F472B6;
+      --ac-cta-fg: #231224;
+      --ac-primary: #F472B6;
+      --ac-info: #7DD3FC;
+      --ac-ok: #4ADE80;
+      --ac-warn: #FBBF24;
+      --ac-error: #FB7185;
+
+      --ac-card-border: #9D7AA0;
+      --ac-line: rgba(157, 122, 160, 0.30);
+      --ac-line-strong: #9D7AA0;
+      --ac-hover: rgba(244, 114, 182, 0.12);
+      --ac-press: rgba(244, 114, 182, 0.20);
+      --ac-spotlight: radial-gradient(ellipse at 32% 0%, rgba(244, 114, 182, 0.18), transparent 68%) 0 0 / 100% 98px no-repeat;
+      --ac-quota-bar: rgba(253, 244, 255, 0.16);
+      --ac-card-rim: inset 0 1px 0 rgba(249, 168, 212, 0.22);
+      --ac-shadow-sm: 0 4px 0 #110B17;
+      --ac-shadow-md: 0 6px 0 #110B17;
+      --ac-shadow-lg: 0 7px 0 #110B17;
+      --ac-card-shadow: var(--ac-card-rim), 0 6px 0 #110B17;
+      --ac-ease: cubic-bezier(0.28, 1.28, 0.52, 1);
+      --r-md: 16px;
+      --r-lg: 22px;
+      --r-xl: 32px;
+      --mochi-stitch: rgba(244, 114, 182, 0.28);
+    }
+
+    /* Zero-GPU background idle freeze when board is hidden or sidebar is collapsed */
+    :root[data-paused="1"] *,
+    :root[data-paused="1"] *::before,
+    :root[data-paused="1"] *::after {
+      animation-play-state: paused !important;
+    }
+
     *, *::before, *::after { box-sizing: border-box; }
     html {
       margin: 0 !important;
@@ -989,7 +1449,6 @@
     html[data-theme-mode="dark"] body {
       background: var(--ac-bg) !important;
       background: var(--ac-canvas) !important;
-      background-attachment: fixed !important;
       color: var(--ac-fg) !important;
     }
 
@@ -1004,9 +1463,23 @@
       -webkit-backdrop-filter: var(--ac-canvas-blur);
       box-shadow: inset 0 1px 0 var(--ac-glass-line);
     }
+    .app-glass-sheet::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background: var(--ac-canvas);
+      opacity: 0.92;
+      pointer-events: none;
+    }
+    :root[data-skin="tokusatsu"] .app-glass-sheet::before,
+    :root[data-skin="meadow"] .app-glass-sheet::before,
+    :root[data-skin="avengers"] .app-glass-sheet::before {
+      display: none;
+    }
 
     /* =========================================================================
-       3-Layer 2.5D Parallax Stage (Active ONLY for tokusatsu / meadow / avengers)
+       3-Layer 2.5D Parallax Stage (Active for flagship & 2.5D skins)
        ========================================================================= */
     .parallax-stage {
       position: fixed;
@@ -1017,6 +1490,9 @@
       contain: layout style paint;
       display: none;
     }
+    :root[data-skin="lumina"] .parallax-stage,
+    :root[data-skin="aegis"] .parallax-stage,
+    :root[data-skin="mochi"] .parallax-stage,
     :root[data-skin="tokusatsu"] .parallax-stage,
     :root[data-skin="meadow"] .parallax-stage,
     :root[data-skin="avengers"] .parallax-stage {
@@ -1049,11 +1525,51 @@
       background-repeat: no-repeat;
       transition: filter 0.28s ease;
     }
-    .plx-mid-svg {
+    .plx-mid-svg,
+    .plx-scene-svg,
+    .plx-near-svg {
       display: none;
       width: 100%;
       height: 100%;
+    }
+    .plx-mid-svg {
       opacity: 0.72;
+    }
+    :root[data-skin="lumina"] .plx-scene-lumina,
+    :root[data-skin="lumina"] .plx-mid-lumina,
+    :root[data-skin="lumina"] .plx-near-lumina {
+      display: block;
+    }
+    :root[data-skin="lumina"] .plx-mid-lumina {
+      opacity: 0.88;
+      animation: plx-cloud-drift 22s ease-in-out infinite alternate;
+    }
+    :root[data-skin="lumina"] .plx-near-lumina {
+      opacity: 0.82;
+    }
+    :root[data-skin="aegis"] .plx-scene-aegis,
+    :root[data-skin="aegis"] .plx-mid-aegis,
+    :root[data-skin="aegis"] .plx-near-aegis {
+      display: block;
+    }
+    :root[data-skin="aegis"] .plx-mid-aegis {
+      opacity: 0.85;
+      animation: plx-slow-spin 72s linear infinite;
+    }
+    :root[data-skin="aegis"] .plx-near-aegis {
+      opacity: 0.75;
+    }
+    :root[data-skin="mochi"] .plx-scene-mochi,
+    :root[data-skin="mochi"] .plx-mid-mochi,
+    :root[data-skin="mochi"] .plx-near-mochi {
+      display: block;
+    }
+    :root[data-skin="mochi"] .plx-mid-mochi {
+      opacity: 0.9;
+      animation: plx-cloud-drift 16s ease-in-out infinite alternate;
+    }
+    :root[data-skin="mochi"] .plx-near-mochi {
+      opacity: 0.86;
     }
 
     /* Bind WebP assets ONLY inside matching data-skin rules (0 WebP fetches on classic skins) */
@@ -1395,8 +1911,11 @@
       top: calc(var(--header-h, 58px) + 6px);
       right: 12px;
       z-index: 160;
-      width: min(360px, calc(100vw - 24px));
-      max-width: min(360px, calc(100vw - 24px));
+      width: min(416px, calc(100vw - 24px));
+      max-width: min(416px, calc(100vw - 24px));
+      max-height: min(510px, calc(100vh - 76px));
+      overflow-y: auto;
+      overscroll-behavior: contain;
       padding: 12px;
       border-radius: 18px;
       background: var(--ac-elevated);
@@ -1406,7 +1925,7 @@
       box-shadow: var(--ac-card-rim), var(--ac-shadow-lg);
       color: var(--ac-fg);
       display: none;
-      transform-origin: top right;
+      transform-origin: top left;
     }
     .skin-gallery-popover.is-open {
       display: block;
@@ -1441,10 +1960,33 @@
     }
     .skin-gallery-grid {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(6, minmax(0, 1fr));
       gap: 8px;
     }
+    .skin-gallery-sec-hdr {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 2px 3px 0;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      color: var(--ac-fg-muted);
+    }
+    .skin-gallery-sec-hdr.is-flagship {
+      order: -10;
+      color: var(--ac-lime-text);
+    }
+    .skin-gallery-sec-hdr.is-classic {
+      order: 0;
+      margin-top: 3px;
+      padding-top: 6px;
+      border-top: 1px dashed var(--ac-line);
+    }
     .skin-gallery-card {
+      grid-column: span 2;
       position: relative;
       display: flex;
       flex-direction: column;
@@ -1456,6 +1998,19 @@
       text-align: left;
       overflow: hidden;
       transition: transform 0.16s var(--ac-ease), border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .skin-gallery-card.sg-card-lumina { order: -9; }
+    .skin-gallery-card.sg-card-aegis { order: -8; }
+    .skin-gallery-card.sg-card-mochi { order: -7; }
+    .skin-gallery-card.sg-card-frosted { order: 1; }
+    .skin-gallery-card.sg-card-tactile { order: 2; }
+    .skin-gallery-card.sg-card-cyber { order: 3; }
+    .skin-gallery-card.sg-card-tokusatsu { order: 4; }
+    .skin-gallery-card.sg-card-meadow { order: 5; }
+    .skin-gallery-card.sg-card-avengers { order: 6; }
+    @media (max-width: 390px) {
+      .skin-gallery-card { grid-column: span 3; }
+      .skin-gallery-card.sg-card-mochi { grid-column: 1 / -1; }
     }
     .skin-gallery-card:hover {
       transform: translateY(-2px);
@@ -1480,6 +2035,25 @@
         radial-gradient(circle at 22% 30%, rgba(123, 209, 32, 0.45), transparent 55%),
         radial-gradient(circle at 82% 72%, rgba(59, 130, 246, 0.34), transparent 56%),
         linear-gradient(135deg, #f3f7ef 0%, #e1ebe2 100%);
+    }
+    .skin-card-thumb.th-lumina {
+      background:
+        radial-gradient(circle at 24% 28%, rgba(240, 207, 160, 0.72), transparent 52%),
+        radial-gradient(circle at 78% 74%, rgba(162, 73, 107, 0.62), transparent 56%),
+        linear-gradient(135deg, #FAF7F2 0%, #EAD7DE 48%, #1E152E 100%);
+    }
+    .skin-card-thumb.th-aegis {
+      background:
+        linear-gradient(rgba(0, 229, 255, 0.22) 1px, transparent 1px) 0 0 / 10px 10px,
+        linear-gradient(90deg, rgba(0, 229, 255, 0.22) 1px, transparent 1px) 0 0 / 10px 10px,
+        radial-gradient(circle at 74% 32%, rgba(0, 229, 255, 0.48), transparent 54%),
+        linear-gradient(135deg, #050911 0%, #0B192E 62%, #0284C7 100%);
+    }
+    .skin-card-thumb.th-mochi {
+      background:
+        radial-gradient(circle at 4px 4px, rgba(92, 61, 46, 0.22) 1.5px, transparent 0) 0 0 / 12px 12px,
+        radial-gradient(circle at 28% 34%, rgba(244, 114, 182, 0.56), transparent 54%),
+        linear-gradient(135deg, #FFF9F2 0%, #FDE2EE 54%, #FBCFE8 100%);
     }
     .skin-card-thumb.th-tactile {
       background:
@@ -1537,6 +2111,21 @@
       background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
       color: #ffffff;
       border-color: rgba(255, 255, 255, 0.42);
+    }
+    .skin-card-badge.is-lumina {
+      background: linear-gradient(135deg, #A2496B 0%, #7E3A6E 100%);
+      color: #FFF9F2;
+      border-color: rgba(240, 207, 160, 0.65);
+    }
+    .skin-card-badge.is-aegis {
+      background: linear-gradient(135deg, #0369A1 0%, #0891B2 100%);
+      color: #E0F2FE;
+      border-color: rgba(0, 229, 255, 0.65);
+    }
+    .skin-card-badge.is-mochi {
+      background: linear-gradient(135deg, #EC4899 0%, #F472B6 100%);
+      color: #FFFFFF;
+      border-color: #5C3D2E;
     }
     .skin-card-meta {
       display: flex;
@@ -1623,6 +2212,9 @@
       border: 1px solid rgba(0, 0, 0, 0.22);
     }
     .skin-swatch.sw-frosted { background: linear-gradient(135deg, #ffffff 15%, #7bd120 85%); }
+    .skin-swatch.sw-lumina { background: linear-gradient(135deg, #FAF7F2 14%, #F0CFA0 50%, #A2496B 88%); border-color: rgba(162, 73, 107, 0.55); }
+    .skin-swatch.sw-aegis { background: linear-gradient(135deg, #050911 16%, #00E5FF 64%, #F59E0B 94%); border-color: #0284C7; }
+    .skin-swatch.sw-mochi { background: linear-gradient(135deg, #FFF9F2 18%, #F472B6 82%); border-color: #5C3D2E; }
     .skin-swatch.sw-tactile { background: linear-gradient(135deg, #f6f1e7 20%, #a3e635 80%); border-color: #18181b; }
     .skin-swatch.sw-cyber { background: linear-gradient(135deg, #f59e0b 20%, #22d3ee 85%); }
     .skin-swatch.sw-tokusatsu { background: linear-gradient(135deg, #dc2626 18%, #38bdf8 86%); border-color: #cbd5e1; }
@@ -2930,6 +3522,10 @@
     }
 
     /* Embedded Workflow Tasks Panel inside Colony Goal */
+    .ov-wf-card {
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
     .ov-wf-card.ov-wf-embedded {
       margin: 0;
       padding: 12px 0 0;
@@ -3097,8 +3693,24 @@
       gap: 9px;
       box-shadow: var(--ac-card-rim), var(--ac-shadow-sm);
     }
+    #headerMenu #copyRecapMenuBtn {
+      width: 100%;
+      min-height: 40px;
+      height: auto;
+      padding: 8px 14px;
+      border-radius: 14px;
+      border: 1px solid var(--ac-line-strong);
+      background: var(--ac-surface-1);
+      color: var(--ac-fg);
+      font-size: 13px;
+      font-weight: 600;
+      justify-content: flex-start;
+      gap: 9px;
+      box-shadow: var(--ac-card-rim), var(--ac-shadow-sm);
+    }
     #headerMenu #checkUpdateBtn:hover:not(:disabled),
-    #headerMenu #autoUpdateToggleBtn:hover:not(:disabled) {
+    #headerMenu #autoUpdateToggleBtn:hover:not(:disabled),
+    #headerMenu #copyRecapMenuBtn:hover:not(:disabled) {
       border-color: var(--ac-lime);
       background: var(--ac-float);
       color: var(--ac-fg);
@@ -6413,10 +7025,10 @@
         color-mix(in srgb, var(--msg-eng-color) 5%, var(--ac-glass)) 52%,
         color-mix(in srgb, var(--msg-eng-color) 1.5%, var(--ac-glass)) 100%
       );
-      backdrop-filter: var(--ac-glass-blur);
-      -webkit-backdrop-filter: var(--ac-glass-blur);
       border: 1.5px solid color-mix(in srgb, var(--msg-eng-color) 28%, var(--ac-glass-line));
       box-shadow: inset 0 1px 0 color-mix(in srgb, var(--msg-eng-color) 18%, rgba(255, 255, 255, 0.52)), var(--ov-card-shadow);
+      content-visibility: auto;
+      contain-intrinsic-size: auto 76px;
       cursor: pointer;
       transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, transform 0.14s ease;
     }
@@ -6820,8 +7432,6 @@
         color-mix(in srgb, var(--m-eng-color) 6%, var(--ac-glass)) 52%,
         color-mix(in srgb, var(--m-eng-color) 2%, var(--ac-glass)) 100%
       );
-      backdrop-filter: var(--ac-glass-blur);
-      -webkit-backdrop-filter: var(--ac-glass-blur);
       box-shadow: inset 0 1px 0 color-mix(in srgb, var(--m-eng-color) 22%, rgba(255, 255, 255, 0.55)), var(--ov-card-shadow);
       cursor: pointer;
       transition: transform 0.16s var(--ac-ease), background 0.16s ease, opacity 0.2s ease, border-color 0.16s ease, box-shadow 0.16s ease;
@@ -7367,8 +7977,6 @@
       border-radius: 20px;
       border: var(--ov-frame-border);
       background: var(--ac-glass);
-      backdrop-filter: var(--ac-glass-blur);
-      -webkit-backdrop-filter: var(--ac-glass-blur);
       box-shadow: var(--ov-card-shadow);
       transition: transform 0.14s var(--ac-ease), background-color 0.14s ease, box-shadow 0.16s ease;
     }
@@ -7878,6 +8486,984 @@
       color: var(--ac-warn);
       border-color: color-mix(in srgb, var(--ac-warn) 40%, transparent);
     }
+    .tab-count.tab-badge-warn {
+      max-width: 52px;
+      padding: 1px 5px;
+      right: -4px;
+      white-space: nowrap;
+      text-overflow: clip;
+      font-weight: 700;
+    }
+
+    /* =========================================================================
+       v1.5.0 Practical UX Upgrades (Stopwatch / Session / Board Code / Recap / Telemetry)
+       ========================================================================= */
+    .tactical-telemetry-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 4px 10px;
+      border-radius: 3px;
+      border: 1px solid var(--ac-line-strong);
+      background: color-mix(in srgb, var(--ac-surface-1) 82%, transparent);
+      font-family: var(--ac-mono);
+      font-size: 10px;
+      font-weight: 650;
+      letter-spacing: 0.055em;
+      color: var(--ac-fg-2);
+      white-space: nowrap;
+      overflow: hidden;
+      font-variant-numeric: tabular-nums;
+    }
+    :root[data-skin="aegis"] .tactical-telemetry-bar {
+      display: flex;
+    }
+    .tt-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      overflow: hidden;
+    }
+    .tt-seg {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      flex: none;
+    }
+    .tt-lbl {
+      color: var(--ac-fg-muted);
+      font-weight: 600;
+    }
+    .tt-val {
+      color: var(--ac-fg);
+      font-weight: 750;
+    }
+    .tt-seg-link.is-sse .tt-val {
+      color: var(--ac-lime);
+      text-shadow: 0 0 8px var(--ac-lime-glow);
+    }
+    .tt-seg-link .tt-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 1px;
+      background: var(--ac-warn);
+    }
+    .tt-seg-link.is-sse .tt-dot {
+      background: var(--ac-lime);
+      box-shadow: 0 0 7px var(--ac-lime-glow);
+    }
+    .tt-sep {
+      color: var(--ac-fg-faint);
+      opacity: 0.55;
+      flex: none;
+    }
+    .tt-wave {
+      display: inline-flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 12px;
+      padding: 1px 0;
+    }
+    .tt-wave i {
+      display: block;
+      width: 3px;
+      height: var(--bar-h, 25%);
+      min-height: 2px;
+      border-radius: 1px;
+      background: color-mix(in srgb, var(--ac-fg-muted) 35%, transparent);
+      transition: height 0.24s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .tt-wave i.is-lit {
+      background: var(--ac-lime);
+      box-shadow: 0 0 5px var(--ac-lime-glow);
+    }
+    .tt-wave i.is-hot {
+      background: var(--aegis-reticle-alt, var(--ac-warn));
+      box-shadow: 0 0 6px color-mix(in srgb, var(--ac-warn) 65%, transparent);
+    }
+    @media (max-width: 640px) {
+      .tactical-telemetry-bar .tt-seg-cache,
+      .tactical-telemetry-bar .tt-sep-cache {
+        display: none;
+      }
+    }
+    @media (max-width: 460px) {
+      .tactical-telemetry-bar {
+        padding: 3px 7px;
+        gap: 6px;
+        font-size: 9.5px;
+      }
+      .tactical-telemetry-bar .tt-seg-head,
+      .tactical-telemetry-bar .tt-sep-head {
+        display: none;
+      }
+    }
+
+    .live-stopwatch {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 20px;
+      padding: 0 7px;
+      border-radius: 999px;
+      font-family: var(--ac-mono);
+      font-size: 10.5px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--ac-info);
+      background: color-mix(in srgb, var(--ac-info) 13%, var(--ac-card));
+      border: 1px solid color-mix(in srgb, var(--ac-info) 36%, transparent);
+      white-space: nowrap;
+      flex: none;
+    }
+    .live-stopwatch.is-queued {
+      color: var(--ac-warn);
+      background: color-mix(in srgb, var(--ac-warn) 14%, var(--ac-card));
+      border-color: color-mix(in srgb, var(--ac-warn) 38%, transparent);
+    }
+
+    .session-state-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      height: 19px;
+      padding: 0 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 650;
+      white-space: nowrap;
+      flex: none;
+    }
+    .session-state-pill.is-hot {
+      color: #D97706;
+      background: color-mix(in srgb, #F59E0B 14%, var(--ac-card));
+      border: 1px solid color-mix(in srgb, #F59E0B 38%, transparent);
+    }
+    :root[data-theme="dark"] .session-state-pill.is-hot,
+    :root[data-theme-mode="dark"] .session-state-pill.is-hot {
+      color: #FBBF24;
+    }
+    .session-state-pill.is-archived {
+      color: var(--ac-fg-muted);
+      background: var(--ac-fill);
+      border: 1px solid var(--ac-line);
+    }
+
+    .seq-btn.wf-result-seq {
+      flex: none;
+      height: 20px;
+      padding: 0 7px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 650;
+      color: var(--ac-ok);
+      background: color-mix(in srgb, var(--ac-ok) 12%, var(--ac-card));
+      border: 1px solid color-mix(in srgb, var(--ac-ok) 34%, transparent);
+    }
+    .seq-btn.wf-result-seq:hover {
+      background: var(--ac-ok);
+      color: #ffffff;
+    }
+
+    .goal-recap-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 999px;
+      border: 1px solid var(--ac-line-strong);
+      background: var(--ac-surface-1);
+      color: var(--ac-fg-2);
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.12s ease;
+    }
+    .goal-recap-btn:hover {
+      background: var(--ac-float);
+      border-color: var(--ac-lime);
+      color: var(--ac-fg);
+      transform: translateY(-1px);
+    }
+    .goal-recap-btn.is-copied {
+      border-color: var(--ac-ok);
+      color: var(--ac-ok);
+      background: color-mix(in srgb, var(--ac-ok) 12%, var(--ac-card));
+    }
+
+    .board-deliv-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 999px;
+      border: 1px solid var(--ac-line-strong);
+      background: var(--ac-surface-1);
+      color: var(--ac-fg-2);
+      font-size: var(--text-xs);
+      font-weight: 600;
+      white-space: nowrap;
+      transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+    }
+    .board-deliv-btn:hover {
+      background: var(--ac-float);
+      color: var(--ac-fg);
+    }
+    .board-deliv-btn.on {
+      background: var(--ac-lime);
+      border-color: var(--ac-lime);
+      color: var(--ac-lime-ink);
+      box-shadow: 0 2px 10px var(--ac-lime-glow);
+    }
+
+    .msg-copy-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      height: 20px;
+      padding: 0 7px;
+      border-radius: 999px;
+      border: 1px solid var(--ac-line);
+      background: var(--ac-surface-1);
+      color: var(--ac-fg-muted);
+      font-size: 10px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+    .msg-copy-btn:hover {
+      background: var(--ac-float);
+      border-color: var(--ac-lime);
+      color: var(--ac-fg);
+    }
+    .msg-copy-btn.is-copied {
+      border-color: var(--ac-ok);
+      color: var(--ac-ok);
+      background: color-mix(in srgb, var(--ac-ok) 12%, var(--ac-card));
+    }
+
+    .code-block-wrap {
+      margin: 8px 0;
+      border-radius: var(--r-md);
+      border: 1px solid var(--ac-line);
+      background: var(--ac-fill);
+      overflow: hidden;
+      white-space: normal;
+    }
+    .code-block-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 4px 10px;
+      background: color-mix(in srgb, var(--ac-surface-2) 78%, transparent);
+      border-bottom: 1px solid var(--ac-line);
+      font-family: var(--ac-mono);
+      font-size: 10.5px;
+      color: var(--ac-fg-muted);
+    }
+    .code-lang-tag {
+      font-weight: 650;
+      text-transform: lowercase;
+      letter-spacing: 0.02em;
+    }
+    .code-head-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .code-copy-btn,
+    .code-fold-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      height: 20px;
+      padding: 0 7px;
+      border-radius: 999px;
+      border: 1px solid var(--ac-line-strong);
+      background: var(--ac-surface-1);
+      color: var(--ac-fg-2);
+      font-family: var(--ac-font-ui);
+      font-size: 10px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .code-copy-btn:hover,
+    .code-fold-btn:hover {
+      background: var(--ac-float);
+      border-color: var(--ac-lime);
+      color: var(--ac-fg);
+    }
+    .code-copy-btn.is-copied {
+      border-color: var(--ac-ok);
+      color: var(--ac-ok);
+    }
+    .code-block-wrap pre {
+      margin: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      padding: 9px 11px;
+    }
+    .code-block-wrap.is-collapsed pre {
+      max-height: 208px;
+      overflow: hidden;
+      -webkit-mask-image: linear-gradient(180deg, #000 68%, transparent 100%);
+      mask-image: linear-gradient(180deg, #000 68%, transparent 100%);
+    }
+    .code-fold-foot {
+      display: flex;
+      justify-content: center;
+      padding: 5px 10px;
+      border-top: 1px dashed var(--ac-line);
+      background: color-mix(in srgb, var(--ac-surface-1) 65%, transparent);
+    }
+
+    .inc-ant-pill {
+      display: inline-flex;
+      align-items: center;
+      height: 18px;
+      padding: 0 6px;
+      margin: 0 1px;
+      border-radius: 999px;
+      border: 1px solid color-mix(in srgb, var(--ac-info) 38%, var(--ac-line));
+      background: color-mix(in srgb, var(--ac-info) 12%, var(--ac-card));
+      color: var(--ac-info);
+      font-family: var(--ac-mono);
+      font-size: 10.5px;
+      font-weight: 650;
+      cursor: pointer;
+      vertical-align: baseline;
+      transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+    }
+    .inc-ant-pill:hover {
+      background: var(--ac-info);
+      border-color: var(--ac-info);
+      color: #ffffff;
+    }
+
+    /* =========================================================================
+       v1.5.0 Three Brand-New Multimodal Flagship UI Architectures
+       1) lumina  (流光艺境 · Silk Aurora Atelier — 唯美高定画廊 UI)
+       2) aegis   (星舰战术舱 · Orbital Command Deck — 硬核星舰航电 UI)
+       3) mochi   (蜜糖蚁国 · Honey Mochi Diorama — 软胶治愈萌宠 UI)
+       ========================================================================= */
+
+    /* --- Flagship A: Lumina Atelier (唯美 UI) --- */
+    :root[data-skin="lumina"] .header {
+      margin: 10px auto 0;
+      width: min(var(--col), calc(100% - 28px));
+      border-radius: 999px;
+      border: 1px solid var(--ac-glass-line);
+      padding: 8px 18px;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.94),
+        inset 0 0 0 1px rgba(162, 73, 107, 0.14),
+        0 14px 36px rgba(48, 26, 38, 0.09);
+    }
+    :root[data-skin="lumina"][data-theme="dark"]:not([data-theme-mode="light"]) .header,
+    :root[data-skin="lumina"][data-theme-mode="dark"] .header {
+      box-shadow:
+        inset 0 1px 0 rgba(255, 248, 238, 0.16),
+        inset 0 0 0 1px rgba(240, 207, 160, 0.22),
+        0 18px 42px rgba(2, 1, 8, 0.62);
+    }
+    :root[data-skin="lumina"] .brand-logo {
+      width: 28px;
+      height: 28px;
+      padding: 4px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 32% 28%, rgba(255, 253, 250, 0.96), rgba(240, 207, 160, 0.36) 58%, rgba(162, 73, 107, 0.22) 100%);
+      border: 1px solid rgba(162, 73, 107, 0.38);
+      color: var(--ac-lime);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 4px 14px rgba(162, 73, 107, 0.18);
+      filter: none;
+    }
+    :root[data-skin="lumina"] .brand-title {
+      font-family: var(--ac-font-display);
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+    :root[data-skin="lumina"] .goal-kpi,
+    :root[data-skin="lumina"] .q-metric-kpi {
+      font-family: var(--ac-font-display);
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+    @media (min-width: 840px) {
+      :root[data-skin="lumina"] #tab-overview.active:not(:has(> .ov-goal-wrap.is-expanded)):not(:has(> .quota-card.is-expanded)) {
+        grid-template-columns: minmax(0, 1.24fr) minmax(0, 0.88fr);
+        gap: 20px;
+      }
+    }
+    :root[data-skin="lumina"] .ov-goal-wrap > .goal-card,
+    :root[data-skin="lumina"] #tab-overview > .quota-card,
+    :root[data-skin="lumina"] .ov-workspace,
+    :root[data-skin="lumina"] .nest-shell,
+    :root[data-skin="lumina"] .nest-detail,
+    :root[data-skin="lumina"] .standby-hero {
+      border-radius: 28px;
+      border: 1px solid var(--ac-glass-line);
+      box-shadow: var(--ov-frame-shadow);
+    }
+    :root[data-skin="lumina"] .workspace-channel-stack,
+    :root[data-skin="lumina"] .ov-workspace .workspace-channel-stack:nth-child(1),
+    :root[data-skin="lumina"] .ov-workspace .workspace-channel-stack:nth-child(2),
+    :root[data-skin="lumina"] .ov-workspace .workspace-channel-stack:nth-child(3) {
+      --channel-tilt: 0deg;
+      --channel-back-tilt: 0deg;
+      margin: 0;
+    }
+    :root[data-skin="lumina"] .ov-workspace .workspace-channel-stack + .workspace-channel-stack {
+      margin-top: 8px;
+    }
+    :root[data-skin="lumina"] .workspace-channel-stack::before {
+      display: none;
+    }
+    :root[data-skin="lumina"] .workspace-channel {
+      border-radius: 20px;
+      border: 1px solid var(--ac-card-border);
+      background: linear-gradient(135deg, var(--ov-deck-front) 0%, var(--ac-card) 100%);
+      padding: 13px 18px;
+    }
+    :root[data-skin="lumina"] .workspace-channel-stack:nth-child(1) .workspace-channel::after { content: "SALON · I"; }
+    :root[data-skin="lumina"] .workspace-channel-stack:nth-child(2) .workspace-channel::after { content: "SALON · II"; }
+    :root[data-skin="lumina"] .workspace-channel-stack:nth-child(3) .workspace-channel::after { content: "SALON · III"; }
+    :root[data-skin="lumina"] .workspace-channel::after {
+      position: absolute;
+      top: 8px;
+      right: 58px;
+      font-family: var(--ac-font-display);
+      font-style: italic;
+      font-size: 9.5px;
+      letter-spacing: 0.14em;
+      color: var(--ac-lime);
+      opacity: 0.72;
+      pointer-events: none;
+    }
+    /* Lumina Crystal Perfume Flacon Quota Tubes */
+    :root[data-skin="lumina"] .q-tube-rack {
+      padding-top: 20px;
+      border-radius: 20px;
+      background: linear-gradient(180deg, color-mix(in srgb, var(--ac-lime) 5%, transparent), color-mix(in srgb, var(--ac-surface-2) 48%, transparent));
+    }
+    :root[data-skin="lumina"] .q-tube {
+      overflow: visible;
+      margin-top: 12px;
+      width: 36px;
+      height: 80px;
+      border-radius: 9px 9px 14px 14px;
+      border: 1.5px solid color-mix(in srgb, var(--ac-lime) 38%, rgba(212, 163, 115, 0.55));
+      border-bottom-width: 5px;
+      background:
+        linear-gradient(90deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.12) 32%, rgba(240, 207, 160, 0.08) 68%, rgba(255, 255, 255, 0.42) 100%),
+        color-mix(in srgb, var(--ac-surface-1) 65%, transparent);
+      box-shadow:
+        inset 0 -3px 6px rgba(212, 163, 115, 0.22),
+        inset 1px 0 2px rgba(255, 255, 255, 0.75),
+        0 8px 18px rgba(58, 34, 48, 0.10);
+    }
+    :root[data-skin="lumina"][data-theme="dark"]:not([data-theme-mode="light"]) .q-tube,
+    :root[data-skin="lumina"][data-theme-mode="dark"] .q-tube {
+      background:
+        linear-gradient(90deg, rgba(255, 248, 238, 0.22) 0%, rgba(255, 248, 238, 0.04) 38%, rgba(15, 11, 26, 0.36) 72%, rgba(240, 207, 160, 0.18) 100%),
+        rgba(22, 17, 35, 0.72);
+    }
+    /* Floating Diamond-Cut Champagne Crystal Stopper */
+    :root[data-skin="lumina"] .q-tube::before {
+      top: -13px;
+      left: calc(50% - 6px);
+      right: auto;
+      width: 12px;
+      height: 12px;
+      transform: rotate(45deg);
+      border-radius: 2.5px;
+      background: linear-gradient(135deg, #FFFFFF 0%, #F5DEC0 48%, #C06C84 100%);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      box-shadow: 0 3px 9px rgba(162, 73, 107, 0.28);
+    }
+    :root[data-skin="lumina"] .q-tube-chamber {
+      inset: 4px 3px 3px;
+      border-radius: 6px 6px 10px 10px;
+    }
+    :root[data-skin="lumina"] .q-tube-liquid::before {
+      height: 6px;
+      left: 1px;
+      right: 1px;
+      border-radius: 50%;
+      background: radial-gradient(ellipse at 50% 45%, rgba(255, 255, 255, 0.96) 0%, rgba(240, 207, 160, 0.65) 68%, transparent 100%);
+      box-shadow: 0 0 8px rgba(255, 255, 255, 0.72);
+    }
+    :root[data-skin="lumina"] .goal-ring .lumina-star-sat {
+      transition: transform 0.45s var(--ac-ease);
+      transform-origin: 37px 37px;
+    }
+
+    /* --- Flagship B: Aegis Orbital (科技 UI) --- */
+    @keyframes aegis-radar-spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    @keyframes aegis-holo-scan {
+      0% { transform: translateY(-100%); opacity: 0; }
+      25% { opacity: 0.85; }
+      75% { opacity: 0.85; }
+      100% { transform: translateY(180%); opacity: 0; }
+    }
+    :root[data-skin="aegis"] .header {
+      border-bottom: 1.5px solid var(--ac-glass-line);
+      background-color: var(--ac-glass-strong);
+      background-image: linear-gradient(90deg, var(--ac-lime) 0%, transparent 32%, transparent 68%, var(--aegis-reticle-alt) 100%);
+      background-size: 100% 2px;
+      background-repeat: no-repeat;
+      background-position: bottom center;
+    }
+    :root[data-skin="aegis"] .brand-logo {
+      width: 28px;
+      height: 28px;
+      padding: 4px;
+      border-radius: 3px;
+      border: 1.5px solid var(--ac-lime);
+      background: color-mix(in srgb, var(--ac-lime) 14%, var(--ac-surface-1));
+      color: var(--ac-lime);
+      box-shadow: 0 0 12px var(--ac-lime-glow);
+      clip-path: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
+      filter: none;
+    }
+    :root[data-skin="aegis"] .brand-title,
+    :root[data-skin="aegis"] .section-kicker,
+    :root[data-skin="aegis"] .goal-kpi,
+    :root[data-skin="aegis"] .q-metric-kpi,
+    :root[data-skin="aegis"] .q-tube-pct,
+    :root[data-skin="aegis"] .m-queen-kpi strong,
+    :root[data-skin="aegis"] .m-tok-kpi strong,
+    :root[data-skin="aegis"] .workspace-worker-kicker,
+    :root[data-skin="aegis"] .tab {
+      font-family: var(--ac-mono);
+      letter-spacing: 0.02em;
+    }
+    :root[data-skin="aegis"] .goal-kpi,
+    :root[data-skin="aegis"] .q-metric-kpi {
+      letter-spacing: -0.03em;
+    }
+    /* 3px Sharp Armored Hulls + 4-Corner Optical Lock Reticles (Zero Popover Clipping!) */
+    :root[data-skin="aegis"] .card,
+    :root[data-skin="aegis"] .ov-goal-wrap > .goal-card,
+    :root[data-skin="aegis"] #tab-overview > .quota-card,
+    :root[data-skin="aegis"] .ov-workspace,
+    :root[data-skin="aegis"] .q-deck-card > .q-tile,
+    :root[data-skin="aegis"] .workspace-worker,
+    :root[data-skin="aegis"] .nest-shell,
+    :root[data-skin="aegis"] .nest-detail,
+    :root[data-skin="aegis"] .nest-toolbar,
+    :root[data-skin="aegis"] .nest-player,
+    :root[data-skin="aegis"] .board-toolbar,
+    :root[data-skin="aegis"] .members-toolbar,
+    :root[data-skin="aegis"] .incident-log-card,
+    :root[data-skin="aegis"] .cfg-table tbody tr,
+    :root[data-skin="aegis"] .cfg-card,
+    :root[data-skin="aegis"] .cfg-top-bar,
+    :root[data-skin="aegis"] .cfg-options-row,
+    :root[data-skin="aegis"] .standby-hero,
+    :root[data-skin="aegis"] .standby-item,
+    :root[data-skin="aegis"] .skin-gallery-popover {
+      border-radius: 3px;
+      border: 1px solid var(--ac-card-border);
+      background-color: var(--ac-card);
+      background-image:
+        linear-gradient(var(--aegis-reticle), var(--aegis-reticle)),
+        linear-gradient(var(--aegis-reticle), var(--aegis-reticle)),
+        linear-gradient(var(--aegis-reticle), var(--aegis-reticle)),
+        linear-gradient(var(--aegis-reticle), var(--aegis-reticle)),
+        linear-gradient(var(--aegis-reticle-alt), var(--aegis-reticle-alt)),
+        linear-gradient(var(--aegis-reticle-alt), var(--aegis-reticle-alt)),
+        linear-gradient(var(--aegis-reticle), var(--aegis-reticle)),
+        linear-gradient(var(--aegis-reticle), var(--aegis-reticle));
+      background-size:
+        11px 2px, 2px 11px,
+        11px 2px, 2px 11px,
+        11px 2px, 2px 11px,
+        11px 2px, 2px 11px;
+      background-position:
+        top left, top left,
+        top right, top right,
+        bottom left, bottom left,
+        bottom right, bottom right;
+      background-repeat: no-repeat;
+    }
+    :root[data-skin="aegis"] .q-deck-card > .q-tile,
+    :root[data-skin="aegis"] .workspace-worker {
+      background-color: var(--ov-deck-front);
+    }
+    :root[data-skin="aegis"] .m-row,
+    :root[data-skin="aegis"] .msg-row {
+      border-radius: 3px;
+      background-image:
+        linear-gradient(var(--aegis-reticle), var(--aegis-reticle)),
+        linear-gradient(var(--aegis-reticle), var(--aegis-reticle)),
+        linear-gradient(var(--aegis-reticle), var(--aegis-reticle)),
+        linear-gradient(var(--aegis-reticle), var(--aegis-reticle)),
+        linear-gradient(var(--aegis-reticle-alt), var(--aegis-reticle-alt)),
+        linear-gradient(var(--aegis-reticle-alt), var(--aegis-reticle-alt)),
+        linear-gradient(var(--aegis-reticle), var(--aegis-reticle)),
+        linear-gradient(var(--aegis-reticle), var(--aegis-reticle)),
+        linear-gradient(
+          135deg,
+          color-mix(in srgb, var(--m-eng-color, var(--msg-eng-color, var(--ac-lime))) 16%, var(--ac-glass)) 0%,
+          color-mix(in srgb, var(--m-eng-color, var(--msg-eng-color, var(--ac-lime))) 5%, var(--ac-glass)) 52%,
+          var(--ac-glass) 100%
+        );
+      background-size:
+        10px 2px, 2px 10px,
+        10px 2px, 2px 10px,
+        10px 2px, 2px 10px,
+        10px 2px, 2px 10px,
+        100% 100%;
+      background-position:
+        top left, top left,
+        top right, top right,
+        bottom left, bottom left,
+        bottom right, bottom right,
+        top left;
+      background-repeat: no-repeat;
+    }
+    /* Tactical Sector Hull Plaques */
+    :root[data-skin="aegis"] .ov-goal-wrap > .goal-card::before,
+    :root[data-skin="aegis"] #tab-overview > .quota-card::before,
+    :root[data-skin="aegis"] .ov-workspace::before {
+      align-self: flex-start;
+      display: inline-flex;
+      align-items: center;
+      height: 18px;
+      padding: 0 9px;
+      margin-bottom: -4px;
+      font-family: var(--ac-mono);
+      font-size: 9.5px;
+      font-weight: 750;
+      letter-spacing: 0.11em;
+      color: var(--ac-lime);
+      background: var(--ac-lime-tint);
+      border: 1px solid var(--ac-lime-border);
+      clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%);
+    }
+    :root[data-skin="aegis"] .ov-goal-wrap > .goal-card::before { content: "SECTOR // 01 · MISSION"; }
+    :root[data-skin="aegis"] #tab-overview > .quota-card::before { content: "SECTOR // 02 · REACTOR"; }
+    :root[data-skin="aegis"] .ov-workspace::before { content: "SECTOR // 03 · OPS DECK"; }
+
+    /* Working Ant Vertical Holographic Scan Beam */
+    :root[data-skin="aegis"] .m-row.st-working::after {
+      inset: 0;
+      width: 100%;
+      height: 56%;
+      background: linear-gradient(180deg, transparent 0%, color-mix(in srgb, var(--ac-lime) 14%, transparent) 52%, transparent 100%);
+      animation: aegis-holo-scan 3.2s linear infinite;
+    }
+
+    /* Octagonal Chamfered Bridge Console Controls */
+    :root[data-skin="aegis"] .workspace-channel-stack,
+    :root[data-skin="aegis"] .ov-workspace .workspace-channel-stack:nth-child(1),
+    :root[data-skin="aegis"] .ov-workspace .workspace-channel-stack:nth-child(2),
+    :root[data-skin="aegis"] .ov-workspace .workspace-channel-stack:nth-child(3) {
+      --channel-tilt: 0deg;
+      --channel-back-tilt: 0deg;
+      margin: 0;
+    }
+    :root[data-skin="aegis"] .ov-workspace .workspace-channel-stack + .workspace-channel-stack {
+      margin-top: 6px;
+    }
+    :root[data-skin="aegis"] .workspace-channel-stack::before {
+      display: none;
+    }
+    :root[data-skin="aegis"] .workspace-channel {
+      border-radius: 2px;
+      clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
+    }
+    :root[data-skin="aegis"] .cfg-btn-primary,
+    :root[data-skin="aegis"] .standby-cmd-btn {
+      border-radius: 2px;
+      font-family: var(--ac-mono);
+      letter-spacing: 0.04em;
+      clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
+    }
+    :root[data-skin="aegis"] .tabs {
+      border-radius: 4px;
+      border: 1.5px solid var(--ac-glass-line);
+      background: var(--ac-glass-strong);
+      clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 14px, 100% calc(100% - 14px), calc(100% - 14px) 100%, 14px 100%, 0 calc(100% - 14px), 0 14px);
+    }
+    :root[data-skin="aegis"] .tab.active .tab-tooltip {
+      display: none;
+    }
+    :root[data-skin="aegis"] .tab.tab-hub {
+      border-radius: 4px;
+      border: 1.5px solid var(--aegis-reticle-alt);
+      clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px);
+    }
+    :root[data-skin="aegis"] #tabsIndicator {
+      border-radius: 3px;
+    }
+    :root[data-skin="aegis"] .goal-ring .aegis-radar-sweep {
+      transform-origin: 37px 37px;
+      animation: aegis-radar-spin 4.2s linear infinite;
+    }
+    /* 10-Segment Discrete Plasma Reactor Fuel Cell (.q-tube) */
+    :root[data-skin="aegis"] .q-tube-rack {
+      border-radius: 3px;
+    }
+    :root[data-skin="aegis"] .q-tube {
+      width: 34px;
+      height: 84px;
+      border-radius: 3px;
+      border: 1.5px solid var(--ac-card-border);
+      background: color-mix(in srgb, var(--ac-field) 88%, transparent);
+      box-shadow: inset 0 0 10px rgba(0, 229, 255, 0.10);
+    }
+    :root[data-skin="aegis"] .q-tube::before {
+      left: auto;
+      right: 2px;
+      top: 4px;
+      bottom: 4px;
+      width: 4px;
+      height: auto;
+      background: repeating-linear-gradient(180deg, var(--ac-lime) 0 1px, transparent 1px 7.6px);
+      opacity: 0.72;
+    }
+    :root[data-skin="aegis"] .q-tube::after {
+      display: none;
+    }
+    :root[data-skin="aegis"] .q-tube-chamber {
+      inset: 3px 8px 3px 3px;
+      border-radius: 1px;
+    }
+    :root[data-skin="aegis"] .q-tube-liquid {
+      border-radius: 1px;
+      -webkit-mask-image: repeating-linear-gradient(0deg, #000 0 6px, transparent 6px 7.8px);
+      mask-image: repeating-linear-gradient(0deg, #000 0 6px, transparent 6px 7.8px);
+    }
+    :root[data-skin="aegis"] .q-tube-liquid::before {
+      display: none;
+    }
+
+    /* --- Flagship C: Mochi Diorama (可爱 UI) --- */
+    @keyframes mochi-boba-float {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-2.5px); }
+    }
+    @keyframes mochi-zzz-drift {
+      0%, 100% { transform: translate(0, 0) scale(0.95); opacity: 0.65; }
+      50% { transform: translate(1.2px, -2.2px) scale(1.06); opacity: 1; }
+    }
+    :root[data-skin="mochi"] .header {
+      background: var(--ac-glass);
+      border-bottom: 2.5px solid var(--ac-card-border);
+      box-shadow: 0 5px 0 rgba(92, 61, 46, 0.14);
+    }
+    :root[data-skin="mochi"][data-theme="dark"]:not([data-theme-mode="light"]) .header,
+    :root[data-skin="mochi"][data-theme-mode="dark"] .header {
+      box-shadow: 0 5px 0 #110B17;
+    }
+    :root[data-skin="mochi"] .brand-logo {
+      width: 30px;
+      height: 30px;
+      padding: 4px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #FCE7F3 0%, #FEF3C7 100%);
+      border: 2.5px solid var(--ac-card-border);
+      color: var(--ac-lime);
+      box-shadow: 0 3px 0 rgba(92, 61, 46, 0.22);
+      filter: none;
+    }
+    :root[data-skin="mochi"][data-theme="dark"]:not([data-theme-mode="light"]) .brand-logo,
+    :root[data-skin="mochi"][data-theme-mode="dark"] .brand-logo {
+      background: linear-gradient(135deg, #4A2848 0%, #3B2848 100%);
+      box-shadow: 0 3px 0 #110B17;
+    }
+    /* Cloud Puffy Cream Cards + Handmade Dashed Sewing Inner Rim */
+    :root[data-skin="mochi"] .card,
+    :root[data-skin="mochi"] .ov-goal-wrap > .goal-card,
+    :root[data-skin="mochi"] #tab-overview > .quota-card,
+    :root[data-skin="mochi"] .ov-workspace,
+    :root[data-skin="mochi"] .q-deck-card > .q-tile,
+    :root[data-skin="mochi"] .workspace-worker,
+    :root[data-skin="mochi"] .workspace-channel,
+    :root[data-skin="mochi"] .nest-shell,
+    :root[data-skin="mochi"] .nest-detail,
+    :root[data-skin="mochi"] .board-toolbar,
+    :root[data-skin="mochi"] .members-toolbar,
+    :root[data-skin="mochi"] .incident-log-card,
+    :root[data-skin="mochi"] .cfg-card,
+    :root[data-skin="mochi"] .standby-hero,
+    :root[data-skin="mochi"] .standby-item {
+      border-radius: 32px;
+      border: 2.5px solid var(--ac-card-border);
+      background: var(--ac-card);
+      box-shadow: var(--ov-card-shadow);
+    }
+    :root[data-skin="mochi"] .skin-gallery-popover {
+      position: fixed;
+      border-radius: 26px;
+      border: 2.5px solid var(--ac-card-border);
+      background: var(--ac-elevated);
+      box-shadow: var(--ac-shadow-lg);
+    }
+    :root[data-skin="mochi"] .q-deck-card > .q-tile,
+    :root[data-skin="mochi"] .workspace-worker {
+      background: var(--ov-deck-front);
+    }
+    :root[data-skin="mochi"] .ov-goal-wrap > .goal-card,
+    :root[data-skin="mochi"] #tab-overview > .quota-card,
+    :root[data-skin="mochi"] .ov-workspace,
+    :root[data-skin="mochi"] .workspace-worker,
+    :root[data-skin="mochi"] .nest-shell,
+    :root[data-skin="mochi"] .standby-hero,
+    :root[data-skin="mochi"] .incident-log-card {
+      position: relative;
+    }
+    :root[data-skin="mochi"] .ov-goal-wrap > .goal-card::after,
+    :root[data-skin="mochi"] #tab-overview > .quota-card::after,
+    :root[data-skin="mochi"] .ov-workspace::after,
+    :root[data-skin="mochi"] .workspace-worker::after,
+    :root[data-skin="mochi"] .nest-shell::after,
+    :root[data-skin="mochi"] .standby-hero::after,
+    :root[data-skin="mochi"] .incident-log-card::after {
+      content: "";
+      position: absolute;
+      inset: 7px;
+      border-radius: 25px;
+      border: 1.5px dashed var(--mochi-stitch);
+      pointer-events: none;
+    }
+    :root[data-skin="mochi"] .m-row,
+    :root[data-skin="mochi"] .msg-row {
+      border-radius: 28px;
+      border: 2.5px solid var(--ac-card-border);
+      box-shadow: var(--ov-card-shadow);
+    }
+    :root[data-skin="mochi"] .pill-btn,
+    :root[data-skin="mochi"] .skin-gallery-trigger,
+    :root[data-skin="mochi"] .theme-switcher,
+    :root[data-skin="mochi"] .hdr-chip,
+    :root[data-skin="mochi"] .q-deck-expand-btn,
+    :root[data-skin="mochi"] .goal-recap-btn {
+      border: 2px solid var(--ac-card-border);
+      border-radius: 999px;
+      box-shadow: var(--ac-shadow-sm);
+    }
+    :root[data-skin="mochi"] .cfg-btn-primary,
+    :root[data-skin="mochi"] .standby-cmd-btn {
+      border-radius: 999px;
+      border: 2.5px solid var(--ac-card-border);
+      box-shadow: var(--ac-shadow-sm);
+    }
+    /* Tactile Toy Keycap Bottom Dock */
+    :root[data-skin="mochi"] .tabs {
+      border-radius: 999px;
+      border: 2.5px solid var(--ac-card-border);
+      background: var(--ac-glass-strong);
+      box-shadow: var(--ac-shadow-lg);
+    }
+    :root[data-skin="mochi"] .tab.tab-hub {
+      border: 2.5px solid var(--ac-card-border);
+      box-shadow: var(--ov-hub-shadow);
+    }
+    @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+      :root[data-skin="mochi"] .m-row:hover,
+      :root[data-skin="mochi"] .msg-row:hover,
+      :root[data-skin="mochi"] .cfg-btn-primary:hover,
+      :root[data-skin="mochi"] .standby-cmd-btn:hover {
+        transform: translateY(-3px) scale(1.01);
+      }
+    }
+    /* Boba Milk-Tea / Honey Cup Quota Tube (.q-tube) */
+    :root[data-skin="mochi"] .q-tube-rack {
+      padding-top: 22px;
+      border-radius: 24px;
+      border: 2px dashed var(--mochi-stitch);
+      background: color-mix(in srgb, var(--ac-surface-1) 75%, transparent);
+    }
+    :root[data-skin="mochi"] .q-tube {
+      overflow: visible;
+      margin-top: 14px;
+      width: 38px;
+      height: 80px;
+      border-radius: 10px 10px 20px 20px;
+      border: 2.5px solid var(--ac-card-border);
+      background: linear-gradient(90deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 248, 240, 0.35) 55%, rgba(255, 255, 255, 0.5) 100%);
+      box-shadow: var(--ac-shadow-sm), inset 0 -4px 8px rgba(92, 61, 46, 0.08);
+    }
+    :root[data-skin="mochi"][data-theme="dark"]:not([data-theme-mode="light"]) .q-tube,
+    :root[data-skin="mochi"][data-theme-mode="dark"] .q-tube {
+      background: linear-gradient(90deg, rgba(255, 240, 250, 0.16) 0%, rgba(40, 30, 52, 0.55) 58%, rgba(255, 240, 250, 0.12) 100%);
+    }
+    /* Diagonal Pink-White Striped Straw + Domed Boba Cup Lid */
+    :root[data-skin="mochi"] .q-tube::before {
+      top: -17px;
+      left: 19px;
+      right: auto;
+      width: 6px;
+      height: 23px;
+      border-radius: 3px;
+      border: 1.8px solid var(--ac-card-border);
+      background: repeating-linear-gradient(-38deg, #FFFFFF 0 3px, #F472B6 3px 6px);
+      transform: rotate(18deg);
+      z-index: 2;
+    }
+    :root[data-skin="mochi"] .q-tube::after {
+      top: -9px;
+      bottom: auto;
+      left: -3px;
+      width: calc(100% + 6px);
+      height: 10px;
+      border-radius: 14px 14px 4px 4px;
+      border: 2px solid var(--ac-card-border);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(253, 232, 215, 0.78));
+      z-index: 3;
+    }
+    :root[data-skin="mochi"][data-theme="dark"]:not([data-theme-mode="light"]) .q-tube::after,
+    :root[data-skin="mochi"][data-theme-mode="dark"] .q-tube::after {
+      background: linear-gradient(180deg, rgba(74, 54, 92, 0.92), rgba(49, 36, 63, 0.85));
+    }
+    :root[data-skin="mochi"] .q-tube-chamber {
+      inset: 3px;
+      border-radius: 7px 7px 17px 17px;
+    }
+    /* Creamy White Cheese-Foam Meniscus Rim */
+    :root[data-skin="mochi"] .q-tube-liquid::before {
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 6px;
+      border-radius: 4px 4px 2px 2px;
+      background: #FFFDF9;
+      border-bottom: 1.5px dotted rgba(92, 61, 46, 0.28);
+    }
+    /* Floating Brown-Sugar Tapioca Boba Pearls (.q-tube-fx) */
+    :root[data-skin="mochi"] .q-tube-fx {
+      position: absolute;
+      left: 3px;
+      right: 3px;
+      bottom: 3px;
+      height: 15px;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 35% 32%, #9A6B56 0 1.2px, #4A2C1D 1.6px 4.2px, transparent 4.5px) 1px 6px / 10px 10px no-repeat,
+        radial-gradient(circle at 35% 32%, #9A6B56 0 1.2px, #4A2C1D 1.6px 4.4px, transparent 4.7px) 9px 7px / 10px 10px no-repeat,
+        radial-gradient(circle at 35% 32%, #9A6B56 0 1.1px, #4A2C1D 1.5px 4px, transparent 4.3px) 18px 5px / 10px 10px no-repeat,
+        radial-gradient(circle at 35% 32%, #9A6B56 0 1px, #4A2C1D 1.4px 3.6px, transparent 4px) 5px 1px / 9px 9px no-repeat,
+        radial-gradient(circle at 35% 32%, #9A6B56 0 1px, #4A2C1D 1.4px 3.6px, transparent 4px) 14px 1px / 9px 9px no-repeat;
+      animation: mochi-boba-float 2.4s ease-in-out infinite;
+    }
+    .ant-svg .mochi-zzz {
+      animation: mochi-zzz-drift 2.2s ease-in-out infinite;
+    }
 
     /* =========================================================================
        Cross-Genre 2.5D Morphological Skin Overrides (tokusatsu / meadow / avengers)
@@ -8273,9 +9859,61 @@
       }
     }
 
+    @media (max-width: 480px) {
+      :root { --pad-x: 11px; }
+      .header { padding: 7px var(--inline) 6px; gap: 5px; }
+      :root[data-skin="lumina"] .header {
+        margin-top: 6px;
+        width: calc(100% - 14px);
+        padding: 6px 12px;
+      }
+      .header-row { gap: 4px; flex-wrap: nowrap; }
+      .brand-logo { width: 26px; height: 26px; border-radius: 8px; }
+      .brand-logo svg { width: 17px; height: 14px; }
+      .brand-title { font-size: 14.5px; letter-spacing: -0.02em; }
+      .header-actions { gap: 3px; margin-left: auto; flex-wrap: nowrap; }
+      .skin-gallery-trigger { padding: 0 7px; height: 26px; font-size: 11px; gap: 4px; }
+      .theme-switcher { padding: 2px; height: 26px; }
+      .theme-btn { width: 23px; min-width: 23px; height: 22px; padding: 0; }
+      .icon-btn { width: 26px; height: 26px; min-width: 26px; min-height: 26px; }
+      .header-right-grp { gap: 3px; flex-shrink: 0; }
+      .theme-btn-lbl,
+      #skinTrigger25d,
+      #autoRefreshLabel {
+        display: none !important;
+      }
+      #autoRefreshBtn,
+      #autoRefreshBtn.on {
+        min-width: 24px;
+        width: 24px;
+        min-height: 24px;
+        height: 24px;
+        padding: 0;
+        border: 1px solid var(--ac-line);
+        background: var(--ac-surface-1);
+      }
+      .header-version-pill {
+        padding: 0 6px;
+        height: 24px;
+        font-size: 9.5px;
+      }
+      .tabs {
+        width: calc(100% - 14px);
+        padding-inline: 10px;
+        gap: 2px;
+      }
+      .tab { font-size: 11px; }
+      .tab-count.tab-badge-warn {
+        max-width: 54px;
+        right: -5px;
+        padding: 1px 5px;
+      }
+    }
+
     @media (max-width: 440px) {
       :root { --pad-x: 11px; }
       .header { padding-top: 8px; }
+      .brand-title { display: none; }
       .header-actions { margin-left: auto; }
       .tabs { padding-inline: 10px; }
       .tab { font-size: 11px; }
@@ -8326,8 +9964,86 @@
 </head>
 <body class="is-standby">
   <div id="parallaxStage" class="parallax-stage" aria-hidden="true">
-    <div class="plx-layer plx-scene" data-plx-depth="0.35"></div>
+    <div class="plx-layer plx-scene" data-plx-depth="0.35">
+      <svg class="plx-scene-svg plx-scene-lumina" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" fill="none">
+        <defs>
+          <radialGradient id="plxLumOrbA" cx="22%" cy="18%" r="46%">
+            <stop offset="0%" stop-color="#A2496B" stop-opacity="0.22"/>
+            <stop offset="58%" stop-color="#C084FC" stop-opacity="0.09"/>
+            <stop offset="100%" stop-color="#FAF7F2" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="plxLumOrbB" cx="82%" cy="24%" r="44%">
+            <stop offset="0%" stop-color="#F0CFA0" stop-opacity="0.26"/>
+            <stop offset="62%" stop-color="#D4A373" stop-opacity="0.08"/>
+            <stop offset="100%" stop-color="#FAF7F2" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <rect width="1200" height="800" fill="url(#plxLumOrbA)"/>
+        <rect width="1200" height="800" fill="url(#plxLumOrbB)"/>
+        <ellipse cx="610" cy="690" rx="520" ry="180" fill="#F0CFA0" fill-opacity="0.10"/>
+      </svg>
+      <svg class="plx-scene-svg plx-scene-aegis" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" fill="none">
+        <defs>
+          <radialGradient id="plxAegHorizon" cx="50%" cy="108%" r="68%">
+            <stop offset="0%" stop-color="#00E5FF" stop-opacity="0.22"/>
+            <stop offset="48%" stop-color="#0284C7" stop-opacity="0.08"/>
+            <stop offset="100%" stop-color="#050911" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <rect width="1200" height="800" fill="url(#plxAegHorizon)"/>
+        <path d="M-120 710 Q 600 540 1320 710" stroke="#00E5FF" stroke-opacity="0.28" stroke-width="1.5"/>
+        <path d="M-120 742 Q 600 582 1320 742" stroke="#F59E0B" stroke-opacity="0.18" stroke-width="1" stroke-dasharray="12 8"/>
+      </svg>
+      <svg class="plx-scene-svg plx-scene-mochi" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" fill="none">
+        <circle cx="190" cy="150" r="140" fill="#F9A8D4" fill-opacity="0.16"/>
+        <circle cx="1010" cy="180" r="160" fill="#FDE68A" fill-opacity="0.20"/>
+        <path d="M-60 720 C 220 620, 480 760, 760 660 C 960 590, 1120 670, 1260 640 L 1260 840 L -60 840 Z" fill="#FBCFE8" fill-opacity="0.18"/>
+      </svg>
+    </div>
     <div class="plx-layer plx-mid" data-plx-depth="1.0">
+      <svg class="plx-mid-svg plx-mid-lumina" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" fill="none">
+        <defs>
+          <linearGradient id="plxSilkA" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#A2496B" stop-opacity="0.04"/>
+            <stop offset="48%" stop-color="#F0CFA0" stop-opacity="0.34"/>
+            <stop offset="100%" stop-color="#C084FC" stop-opacity="0.06"/>
+          </linearGradient>
+          <linearGradient id="plxSilkB" x1="100%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#F0CFA0" stop-opacity="0.05"/>
+            <stop offset="52%" stop-color="#A2496B" stop-opacity="0.24"/>
+            <stop offset="100%" stop-color="#F0CFA0" stop-opacity="0.04"/>
+          </linearGradient>
+        </defs>
+        <path d="M-80 540 C 220 320, 520 670, 850 380 C 1030 220, 1150 300, 1280 190" stroke="url(#plxSilkA)" stroke-width="46" stroke-linecap="round"/>
+        <path d="M-60 250 C 260 440, 580 120, 920 340 C 1070 430, 1170 370, 1270 420" stroke="url(#plxSilkB)" stroke-width="28" stroke-linecap="round"/>
+        <path d="M-40 420 C 310 250, 630 530, 980 280 C 1100 195, 1180 230, 1260 175" stroke="#F0CFA0" stroke-opacity="0.36" stroke-width="1.4"/>
+        <g fill="#F0CFA0" fill-opacity="0.62">
+          <path d="M240 190 l4 11 11 4 -11 4 -4 11 -4 -11 -11 -4 11 -4 z"/>
+          <path d="M950 220 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3 z"/>
+          <path d="M740 540 l3.5 9 9 3.5 -9 3.5 -3.5 9 -3.5 -9 -9 -3.5 9 -3.5 z"/>
+        </g>
+      </svg>
+      <svg class="plx-mid-svg plx-mid-aegis" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" fill="none">
+        <g stroke="#00E5FF" stroke-opacity="0.26">
+          <circle cx="600" cy="400" r="190" stroke-width="1.2" stroke-dasharray="6 8"/>
+          <circle cx="600" cy="400" r="285" stroke-width="1" stroke-dasharray="38 14 4 14"/>
+          <circle cx="600" cy="400" r="365" stroke="#F59E0B" stroke-opacity="0.24" stroke-width="1.2" stroke-dasharray="72 28"/>
+          <path d="M210 400h110M880 400h110M600 30v95M600 675v95" stroke-width="1.1"/>
+          <polygon points="600,102 608,118 592,118" fill="#00E5FF" fill-opacity="0.34" stroke="none"/>
+        </g>
+      </svg>
+      <svg class="plx-mid-svg plx-mid-mochi" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" fill="none">
+        <g fill="#FFFFFF" fill-opacity="0.72" stroke="#E5C7B5" stroke-width="2">
+          <path d="M110 210c0-26 22-46 49-46 16 0 30 7 39 18 7-4 16-7 25-7 25 0 45 19 45 43 0 2-0.2 4-0.5 6H112c-1.3-4-2-9-2-14z"/>
+          <path d="M860 175c0-24 20-42 45-42 14 0 27 6 35 16 7-3 14-6 22-6 23 0 41 17 41 38 0 2-0.2 4-0.4 6H862c-1.3-3-2-7-2-12z"/>
+        </g>
+        <g fill="#FBBF24" fill-opacity="0.58">
+          <path d="M320 140 l5 10 11 1.6 -8 7.8 1.9 11 -9.9 -5.2 -9.9 5.2 1.9 -11 -8 -7.8 11 -1.6 z"/>
+          <path d="M790 290 l4 8 9 1.3 -6.5 6.3 1.5 9 -8 -4.2 -8 4.2 1.5 -9 -6.5 -6.3 9 -1.3 z"/>
+          <circle cx="480" cy="210" r="6" fill="#F472B6" fill-opacity="0.42"/>
+          <circle cx="960" cy="360" r="7" fill="#F472B6" fill-opacity="0.38"/>
+        </g>
+      </svg>
       <svg class="plx-mid-svg plx-mid-tokusatsu" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" fill="none">
         <defs>
           <radialGradient id="plxTokuGlow" cx="50%" cy="46%" r="48%">
@@ -8365,7 +10081,25 @@
         </g>
       </svg>
     </div>
-    <div class="plx-layer plx-near" data-plx-depth="2.2"></div>
+    <div class="plx-layer plx-near" data-plx-depth="2.2">
+      <svg class="plx-near-svg plx-near-lumina" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" fill="none">
+        <g stroke="#F0CFA0" stroke-opacity="0.38" stroke-width="1.2" fill="#FFFFFF" fill-opacity="0.14">
+          <polygon points="145,620 165,592 185,620 165,656"/>
+          <polygon points="1045,560 1062,536 1079,560 1062,590"/>
+        </g>
+      </svg>
+      <svg class="plx-near-svg plx-near-aegis" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" fill="none">
+        <g stroke="#00E5FF" stroke-opacity="0.22" stroke-width="1.2">
+          <path d="M42 96V54h42M1158 96V54h-42M42 704v42h42M1158 704v42h-42"/>
+        </g>
+      </svg>
+      <svg class="plx-near-svg plx-near-mochi" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" fill="none">
+        <g fill="#4ADE80" fill-opacity="0.46">
+          <circle cx="132" cy="654" r="9"/><circle cx="146" cy="654" r="9"/><circle cx="139" cy="645" r="9"/><circle cx="139" cy="663" r="9"/>
+          <circle cx="1056" cy="634" r="8"/><circle cx="1068" cy="634" r="8"/><circle cx="1062" cy="626" r="8"/><circle cx="1062" cy="642" r="8"/>
+        </g>
+      </svg>
+    </div>
   </div>
   <div class="app-glass-sheet" aria-hidden="true"></div>
   <!-- Sticky Top Header -->
@@ -8397,11 +10131,13 @@
           </button>
           <div id="skinGalleryPopover" class="skin-gallery-popover" role="dialog" aria-label="风格画廊">
             <div class="skin-gallery-head">
-              <span class="skin-gallery-title">风格画廊 · 6 套视觉主题</span>
-              <span class="skin-gallery-sub">支持明暗双色与 2.5D 视差</span>
+              <span class="skin-gallery-title">风格画廊 · 9 套多模态视觉主题</span>
+              <span class="skin-gallery-sub">3 款重构旗舰 UI + 6 款经典/2.5D</span>
             </div>
             <div class="skin-gallery-grid">
-              <button type="button" class="skin-gallery-card active" data-skin-set="frosted" aria-pressed="true" title="毛玻璃皮肤 (Frosted)">
+              <div class="skin-gallery-sec-hdr is-flagship">✦ 全新重构旗舰 UI · 唯美 / 科技 / 可爱</div>
+              <div class="skin-gallery-sec-hdr is-classic">经典质感与 2.5D 剧场皮肤</div>
+              <button type="button" class="skin-gallery-card sg-card-frosted active" data-skin-set="frosted" aria-pressed="true" title="毛玻璃皮肤 (Frosted)">
                 <span class="skin-card-thumb th-frosted" aria-hidden="true">
                   <span class="skin-card-badge">经典</span>
                 </span>
@@ -8413,7 +10149,43 @@
                   <span class="skin-card-desc">通透雾面玻璃质感</span>
                 </span>
               </button>
-              <button type="button" class="skin-gallery-card" data-skin-set="tactile" aria-pressed="false" title="手账硬边皮肤 (Tactile Ink)">
+              <button type="button" class="skin-gallery-card sg-card-lumina" data-skin-set="lumina" aria-pressed="false" title="流光艺境 · Silk Aurora Atelier (唯美旗舰重构 UI)">
+                <span class="skin-card-thumb th-lumina" aria-hidden="true">
+                  <span class="skin-card-badge is-lumina">唯美 UI</span>
+                </span>
+                <span class="skin-card-meta">
+                  <span class="skin-card-head-row">
+                    <span class="skin-card-name"><span class="skin-swatch sw-lumina" aria-hidden="true"></span>流光艺境</span>
+                    <span class="skin-card-check" aria-hidden="true">✓</span>
+                  </span>
+                  <span class="skin-card-desc">丝绸极光与高定水晶画廊</span>
+                </span>
+              </button>
+              <button type="button" class="skin-gallery-card sg-card-aegis" data-skin-set="aegis" aria-pressed="false" title="星舰战术舱 · Orbital Command Deck (科技旗舰重构 UI)">
+                <span class="skin-card-thumb th-aegis" aria-hidden="true">
+                  <span class="skin-card-badge is-aegis">科技 UI</span>
+                </span>
+                <span class="skin-card-meta">
+                  <span class="skin-card-head-row">
+                    <span class="skin-card-name"><span class="skin-swatch sw-aegis" aria-hidden="true"></span>星舰战术舱</span>
+                    <span class="skin-card-check" aria-hidden="true">✓</span>
+                  </span>
+                  <span class="skin-card-desc">轨道战情室与实时遥测舱</span>
+                </span>
+              </button>
+              <button type="button" class="skin-gallery-card sg-card-mochi" data-skin-set="mochi" aria-pressed="false" title="蜜糖蚁国 · Honey Mochi Diorama (可爱旗舰重构 UI)">
+                <span class="skin-card-thumb th-mochi" aria-hidden="true">
+                  <span class="skin-card-badge is-mochi">可爱 UI</span>
+                </span>
+                <span class="skin-card-meta">
+                  <span class="skin-card-head-row">
+                    <span class="skin-card-name"><span class="skin-swatch sw-mochi" aria-hidden="true"></span>蜜糖蚁国</span>
+                    <span class="skin-card-check" aria-hidden="true">✓</span>
+                  </span>
+                  <span class="skin-card-desc">Q版麻薯团子与波霸奶茶屋</span>
+                </span>
+              </button>
+              <button type="button" class="skin-gallery-card sg-card-tactile" data-skin-set="tactile" aria-pressed="false" title="手账硬边皮肤 (Tactile Ink)">
                 <span class="skin-card-thumb th-tactile" aria-hidden="true">
                   <span class="skin-card-badge">经典</span>
                 </span>
@@ -8425,7 +10197,7 @@
                   <span class="skin-card-desc">暖纸硬描印刷质感</span>
                 </span>
               </button>
-              <button type="button" class="skin-gallery-card" data-skin-set="cyber" aria-pressed="false" title="生物荧光皮肤 (Cyber Amber)">
+              <button type="button" class="skin-gallery-card sg-card-cyber" data-skin-set="cyber" aria-pressed="false" title="生物荧光皮肤 (Cyber Amber)">
                 <span class="skin-card-thumb th-cyber" aria-hidden="true">
                   <span class="skin-card-badge">经典</span>
                 </span>
@@ -8437,7 +10209,7 @@
                   <span class="skin-card-desc">琥珀遥测赛博夜光</span>
                 </span>
               </button>
-              <button type="button" class="skin-gallery-card" data-skin-set="tokusatsu" aria-pressed="false" title="光之巨人皮肤 (Tokusatsu)">
+              <button type="button" class="skin-gallery-card sg-card-tokusatsu" data-skin-set="tokusatsu" aria-pressed="false" title="光之巨人皮肤 (Tokusatsu)">
                 <span class="skin-card-thumb th-tokusatsu" aria-hidden="true">
                   <span class="skin-card-badge is-25d">2.5D</span>
                 </span>
@@ -8449,7 +10221,7 @@
                   <span class="skin-card-desc">机甲装甲与能量计时核</span>
                 </span>
               </button>
-              <button type="button" class="skin-gallery-card" data-skin-set="meadow" aria-pressed="false" title="青青草原皮肤 (Meadow)">
+              <button type="button" class="skin-gallery-card sg-card-meadow" data-skin-set="meadow" aria-pressed="false" title="青青草原皮肤 (Meadow)">
                 <span class="skin-card-thumb th-meadow" aria-hidden="true">
                   <span class="skin-card-badge is-25d">2.5D</span>
                 </span>
@@ -8461,7 +10233,7 @@
                   <span class="skin-card-desc">童话绘本气泡手绘风</span>
                 </span>
               </button>
-              <button type="button" class="skin-gallery-card" data-skin-set="avengers" aria-pressed="false" title="复仇者战术皮肤 (Avengers)">
+              <button type="button" class="skin-gallery-card sg-card-avengers" data-skin-set="avengers" aria-pressed="false" title="复仇者战术皮肤 (Avengers)">
                 <span class="skin-card-thumb th-avengers" aria-hidden="true">
                   <span class="skin-card-badge is-25d">2.5D</span>
                 </span>
@@ -8513,9 +10285,23 @@
         </button>
       </div>
       <div class="header-right-grp">
-        <span id="pluginVersionTag" class="hdr-chip version-chip header-version-pill" title="当前 Ant Colony 插件版本">v1.4.0</span>
+        <span id="pluginVersionTag" class="hdr-chip version-chip header-version-pill" title="当前 Ant Colony 插件版本">v1.5.0</span>
         <button type="button" class="icon-btn header-menu-toggle" id="headerMenuToggle" popovertarget="headerMenu"
           aria-label="蚁群与版本菜单">⋯</button>
+      </div>
+    </div>
+    <div id="tacticalTelemetryBar" class="tactical-telemetry-bar" aria-label="星舰战术实时遥测栏">
+      <div class="tt-group">
+        <span class="tt-seg"><span class="tt-lbl">SYS.UTC</span><span id="ttUtcClock" class="tt-val">--:--:--</span></span>
+        <span class="tt-sep">//</span>
+        <span id="ttLinkSeg" class="tt-seg tt-seg-link"><i class="tt-dot" aria-hidden="true"></i><span id="ttLinkMode" class="tt-val">LINK · POLL</span></span>
+        <span class="tt-sep tt-sep-head">//</span>
+        <span class="tt-seg tt-seg-head"><span class="tt-lbl">HEAD</span><span id="ttHeadSeq" class="tt-val">#0000</span></span>
+        <span class="tt-sep tt-sep-cache">//</span>
+        <span class="tt-seg tt-seg-cache"><span class="tt-lbl">CACHE.HIT</span><span id="ttCacheHit" class="tt-val">--%</span></span>
+      </div>
+      <div class="tt-group">
+        <span class="tt-seg"><span class="tt-lbl">ENG.LOAD</span><span id="ttLoadWave" class="tt-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span id="ttLoadLabel" class="tt-val">0 ACT</span></span>
       </div>
     </div>
     <div id="headerMenu" class="glass-popover" popover aria-label="蚁群与版本">
@@ -8525,6 +10311,12 @@
         </select>
       </div>
       <div class="version-controls">
+        <button id="copyRecapMenuBtn" class="hdr-chip" type="button" data-copy-colony-recap title="汇总当前蚁群目标、专家执行明细与结论复制为 Markdown">
+          <svg class="menu-btn-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="4" y="3" width="9" height="11" rx="1.8"/><path d="M6.5 6.5h4M6.5 9.2h4M6.5 11.8h2.5"/>
+          </svg>
+          <span data-recap-btn-label>📋 复制复盘摘要</span>
+        </button>
         <button id="checkUpdateBtn" class="hdr-chip" type="button" title="检查 GitHub 最新版本">
           <svg class="menu-btn-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M13.5 8a5.5 5.5 0 1 1-1.35-3.6M13.5 2.5v2.8h-2.8"/>
@@ -8689,6 +10481,7 @@
             <input id="boardSearch" type="search" placeholder="筛选消息、工蚁名或 #编号…" />
           </label>
           <button id="clearAntFilterBtn" class="filter-chip hidden" type="button"></button>
+          <button id="deliverablesOnlyBtn" class="board-deliv-btn" type="button" aria-pressed="false" title="仅看 done / plan / review 核心交付产出消息">★ 仅看交付</button>
           <label class="switch-lbl" title="有新消息时自动滚动到底部">
             <input id="followBottomToggle" type="checkbox" checked />
             <span class="switch-track"></span>
@@ -8774,6 +10567,7 @@
 
       const POLL_MS = 2500;
       const IDLE_POLL_MS = 3500;
+      const SSE_FALLBACK_POLL_MS = 12000;
       const API_TIMEOUT_MS = 8000;
       const COMPACT_CHARS = 240;
       const COMPACT_LINES = 5;
@@ -8791,7 +10585,17 @@
       }
 
       function isBoardHidden() {
-        return Boolean(document.hidden || window.innerWidth === 0 || window.innerHeight === 0);
+        return Boolean(document.hidden || (window.innerWidth || 0) < 16 || window.innerHeight === 0);
+      }
+
+      function syncBoardPausedState() {
+        const paused = isBoardHidden();
+        if (paused) {
+          document.documentElement.setAttribute("data-paused", "1");
+        } else {
+          document.documentElement.removeAttribute("data-paused");
+        }
+        return paused;
       }
 
       const ui = {
@@ -8825,8 +10629,17 @@
         messages: [],
         msgBySeq: new Map(),
         msgNodeBySeq: new Map(),
+        msgHayBySeq: new Map(),
         maxSeq: 0,
         lastHead: 0,
+        lastStateRev: "",
+        lastStaticRev: "",
+        staticBundle: null,
+        sse: null,
+        sseUrl: "",
+        sseConnected: false,
+        sseDebounceTimer: null,
+        liveStartByAnt: new Map(),
         lastOverviewSig: "",
         lastMembersSig: "",
         lastColoniesSig: "",
@@ -8851,6 +10664,7 @@
         activeChannel: "all",
         selectedAnt: "",
         searchQuery: "",
+        boardDeliverablesOnly: false,
         followBottom: true,
         defaultExpanded: false,
         expandedSeqs: new Set(),
@@ -8885,7 +10699,7 @@
         nestReplayTimer: null,
         nestReplaySpeed: 1,
         nestExpandAll: false,
-        pluginVersion: "1.4.0",
+        pluginVersion: "1.5.0",
         autoUpdateEnabled: false,
         autoUpdateToggling: false,
         updateChecking: false,
@@ -8971,6 +10785,7 @@
         channelTabs: $("channelTabs"),
         boardSearch: $("boardSearch"),
         clearAntFilterBtn: $("clearAntFilterBtn"),
+        deliverablesOnlyBtn: $("deliverablesOnlyBtn"),
         followBottomToggle: $("followBottomToggle"),
         toggleAllExpandBtn: $("toggleAllExpandBtn"),
         boardEmpty: $("boardEmpty"),
@@ -8980,6 +10795,14 @@
         membersContainer: $("membersContainer"),
         configContainer: $("configContainer"),
         cfgDropdownPortal: $("cfgDropdownPortal"),
+        tacticalTelemetryBar: $("tacticalTelemetryBar"),
+        ttUtcClock: $("ttUtcClock"),
+        ttLinkSeg: $("ttLinkSeg"),
+        ttLinkMode: $("ttLinkMode"),
+        ttHeadSeq: $("ttHeadSeq"),
+        ttCacheHit: $("ttCacheHit"),
+        ttLoadWave: $("ttLoadWave"),
+        ttLoadLabel: $("ttLoadLabel"),
         footerSummary: $("footerSummary"),
         footerSync: $("footerSync")
       };
@@ -8990,15 +10813,23 @@
       const THEME_STORAGE_KEY = "ant-colony-theme-mode";
       const VALID_THEME_MODES = new Set(["auto", "light", "dark"]);
       const SKIN_STORAGE_KEY = "ant-colony-skin";
-      const VALID_SKINS = new Set(["frosted", "tactile", "cyber", "tokusatsu", "meadow", "avengers"]);
-      const PARALLAX_SKINS = new Set(["tokusatsu", "meadow", "avengers"]);
+      const VALID_SKINS = new Set(["frosted", "lumina", "aegis", "mochi", "tactile", "cyber", "tokusatsu", "meadow", "avengers"]);
+      const PARALLAX_SKINS = new Set(["lumina", "aegis", "mochi", "tokusatsu", "meadow", "avengers"]);
+      const SKIN_UI_ARCH = {
+        lumina: "editorial",
+        aegis: "tactical",
+        mochi: "kawaii"
+      };
       const SKIN_META = {
-        frosted: { label: "毛玻璃", is25d: false },
-        tactile: { label: "手账硬边", is25d: false },
-        cyber: { label: "生物荧光", is25d: false },
-        tokusatsu: { label: "光之巨人", is25d: true },
-        meadow: { label: "青青草原", is25d: true },
-        avengers: { label: "复仇者战术", is25d: true }
+        frosted: { label: "毛玻璃", is25d: false, chip: "" },
+        lumina: { label: "流光艺境", is25d: true, chip: "唯美" },
+        aegis: { label: "星舰战术舱", is25d: true, chip: "科技" },
+        mochi: { label: "蜜糖蚁国", is25d: true, chip: "可爱" },
+        tactile: { label: "手账硬边", is25d: false, chip: "" },
+        cyber: { label: "生物荧光", is25d: false, chip: "" },
+        tokusatsu: { label: "光之巨人", is25d: true, chip: "2.5D" },
+        meadow: { label: "青青草原", is25d: true, chip: "2.5D" },
+        avengers: { label: "复仇者战术", is25d: true, chip: "2.5D" }
       };
 
       function loadInitialSkin() {
@@ -9022,14 +10853,18 @@
         const vw = window.innerWidth || document.documentElement.clientWidth || 360;
         const margin = 12;
         const rect = trig.getBoundingClientRect();
-        const popW = Math.min(360, Math.max(220, vw - margin * 2));
+        const popW = Math.min(416, Math.max(236, vw - margin * 2));
         pop.style.width = `${popW}px`;
-        const desiredRight = Math.max(margin, vw - rect.right);
-        const clampedRight = Math.min(desiredRight, Math.max(margin, vw - popW - margin));
-        const top = Math.max(8, Math.round(rect.bottom + 8));
-        pop.style.top = `${top}px`;
-        pop.style.right = `${Math.round(clampedRight)}px`;
-        pop.style.left = "auto";
+        // Compensate for any ancestor CSS containing block (e.g. .header with backdrop-filter)
+        pop.style.left = "0px";
+        pop.style.top = "0px";
+        pop.style.right = "auto";
+        const zeroRect = pop.getBoundingClientRect();
+        const desiredLeft = Math.max(margin, Math.min(rect.left, vw - popW - margin));
+        const desiredTop = Math.max(8, Math.round(rect.bottom + 8));
+        pop.style.left = `${Math.round(desiredLeft - zeroRect.left)}px`;
+        pop.style.top = `${Math.round(desiredTop - zeroRect.top)}px`;
+        pop.style.right = "auto";
       }
 
       function setSkinGalleryOpen(open, { restoreFocus = false } = {}) {
@@ -9040,8 +10875,11 @@
         el.header?.classList.toggle("has-skin-gallery-open", next);
         if (next) {
           positionSkinGallery();
-        } else if (restoreFocus) {
-          el.skinGalleryTrigger?.focus?.();
+        } else {
+          syncHeaderHeight();
+          if (restoreFocus) {
+            el.skinGalleryTrigger?.focus?.();
+          }
         }
       }
 
@@ -9061,6 +10899,7 @@
           el.skinTriggerLabel.textContent = meta.label;
         }
         if (el.skinTrigger25d) {
+          el.skinTrigger25d.textContent = meta.chip || "2.5D";
           el.skinTrigger25d.classList.toggle("hidden", !meta.is25d);
         }
       }
@@ -9169,7 +11008,7 @@
       function syncParallaxEngine() {
         ensureParallaxLayerRefs();
         const isReduced = Boolean(plxState.reducedMq && plxState.reducedMq.matches);
-        const shouldRun = PARALLAX_SKINS.has(ui.skin) && !isReduced && !document.hidden;
+        const shouldRun = PARALLAX_SKINS.has(ui.skin) && !isReduced && !isBoardHidden();
         if (shouldRun === plxState.active) return;
         plxState.active = shouldRun;
         if (shouldRun) {
@@ -9188,13 +11027,47 @@
       }
       document.addEventListener("visibilitychange", syncParallaxEngine);
 
+      function refreshBoardAvatarSvgs() {
+        if (!ui.msgNodeBySeq || ui.msgNodeBySeq.size === 0) return;
+        for (const [seq, node] of ui.msgNodeBySeq.entries()) {
+          const m = ui.msgBySeq.get(seq);
+          const av = node?.querySelector?.(".msg-av");
+          if (!m || !av) continue;
+          const senderAnt = findAnt(m.sender);
+          av.innerHTML = antSvgHtml({
+            name: m.sender,
+            role: senderAnt?.role || "",
+            engine: m.sender_engine || senderAnt?.engine,
+            model: m.sender_model || senderAnt?.model,
+            state: m.sender === "coordinator" ? "idle" : m.kind === "done" ? "done" : m.kind === "error" ? "error" : "idle",
+            width: 26,
+            height: 20
+          });
+        }
+      }
+
+      let _skinBootReady = false;
       function applySkin() {
         const skin = VALID_SKINS.has(ui.skin) ? ui.skin : "frosted";
         ui.skin = skin;
         document.documentElement.setAttribute("data-skin", skin);
+        document.documentElement.dataset.uiArch = SKIN_UI_ARCH[skin] || "classic";
         applyCanvasThemeOverride();
         syncSkinSwitcherUi();
         syncParallaxEngine();
+        syncHeaderHeight();
+        if (_skinBootReady) {
+          refreshBoardAvatarSvgs();
+          updateTacticalTelemetryBar(ui.state);
+          if (!ui.state || !ui.state.colony) {
+            renderStandbyScreen(ui.state, true);
+          } else {
+            if (ui.activeTab === "overview") renderOverview(ui.state, true);
+            else if (ui.activeTab === "members") renderMembers(ui.state, true);
+            else if (ui.activeTab === "nest") drawNest(true);
+          }
+          requestAnimationFrame(() => syncTabIndicator({ immediate: true }));
+        }
       }
 
       function setSkin(nextSkin, { persist = true } = {}) {
@@ -9422,6 +11295,138 @@
         if (v < 1000) return `${v} tok`;
         if (v < 1000000) return `${(v / 1000).toFixed(1)}k tok`;
         return `${(v / 1000000).toFixed(2)}M tok`;
+      }
+
+      function fmtTokensCompact(n) {
+        const v = Number(n || 0);
+        if (!Number.isFinite(v) || v <= 0) return "0";
+        if (v < 1000) return String(Math.round(v));
+        if (v < 1000000) return `${(v / 1000).toFixed(1)}k`;
+        return `${(v / 1000000).toFixed(2)}M`;
+      }
+
+      function fmtStopwatch(elapsedMs) {
+        const totalSec = Math.max(0, Math.floor((Number(elapsedMs) || 0) / 1000));
+        const hrs = Math.floor(totalSec / 3600);
+        const mins = Math.floor((totalSec % 3600) / 60);
+        const secs = totalSec % 60;
+        const mm = String(mins).padStart(2, "0");
+        const ss = String(secs).padStart(2, "0");
+        return hrs > 0 ? `${hrs}:${mm}:${ss}` : `${mm}:${ss}`;
+      }
+
+      function parseEpochMs(raw) {
+        if (!raw) return 0;
+        if (typeof raw === "number") return raw < 1e12 ? raw * 1000 : raw;
+        const s = String(raw).trim();
+        if (/^\d+$/.test(s)) {
+          const n = Number(s);
+          return n < 1e12 ? n * 1000 : n;
+        }
+        const parsed = Date.parse(s);
+        return Number.isNaN(parsed) ? 0 : parsed;
+      }
+
+      function resolveAntLiveStartMs(state, ant) {
+        if (!ant || ant.name === "coordinator") return 0;
+        const safeSt = safeStateClass(ant.state);
+        const colId = state?.colony?.id || "col";
+        const keyPrefix = `${colId}:${ant.name}:`;
+        if (safeSt !== "working" && safeSt !== "queued") {
+          for (const k of ui.liveStartByAnt.keys()) {
+            if (k.startsWith(keyPrefix)) ui.liveStartByAnt.delete(k);
+          }
+          return 0;
+        }
+        const turnKey = `${colId}:${ant.name}:${safeSt}:${Number(ant.turns || 0)}`;
+        const cached = ui.liveStartByAnt.get(turnKey);
+        if (cached) return cached;
+        for (const k of ui.liveStartByAnt.keys()) {
+          if (k.startsWith(keyPrefix)) ui.liveStartByAnt.delete(k);
+        }
+        const now = Date.now();
+        const tasks = Array.isArray(state?.tasks) ? state.tasks : [];
+        const activeTask = tasks.find((t) => t.assignee === ant.name && safeStateClass(t.status) === safeSt)
+          || tasks.find((t) => t.assignee === ant.name && (safeStateClass(t.status) === "working" || safeStateClass(t.status) === "queued"));
+        let startMs = parseEpochMs(activeTask?.started_at || activeTask?.updated_at || activeTask?.created_at)
+          || parseEpochMs(ant.started_at || ant.updated_at || ant.created_at)
+          || now;
+        if (startMs > now || now - startMs > 24 * 3600 * 1000) startMs = now;
+        ui.liveStartByAnt.set(turnKey, startMs);
+        return startMs;
+      }
+
+      function renderLiveStopwatchHtml(state, ant) {
+        if (!ant || ant.name === "coordinator") return "";
+        const safeSt = safeStateClass(ant.state);
+        if (safeSt !== "working" && safeSt !== "queued") return "";
+        const sinceMs = resolveAntLiveStartMs(state, ant);
+        if (!sinceMs) return "";
+        const label = fmtStopwatch(Date.now() - sinceMs);
+        const tip = safeSt === "queued" ? "当前排队等待实时读秒" : "本轮任务实时执行读秒";
+        return `<span class="live-stopwatch${safeSt === "queued" ? " is-queued" : ""}" data-live-elapsed-since="${sinceMs}" title="${tip}">⏱ ${label}</span>`;
+      }
+
+      function formatCacheHitBadgeHtml(inputTokens, cachedInputTokens, reasoningTokens = 0) {
+        const hitPct = computeCacheHitPct(inputTokens, cachedInputTokens);
+        if (hitPct === null) return "";
+        const cached = Math.max(0, Number(cachedInputTokens || 0) || 0);
+        const inp = Math.max(0, Number(inputTokens || 0) || 0);
+        const reason = Math.max(0, Number(reasoningTokens || 0) || 0);
+        const label = cached > 0
+          ? `⚡ 省 ${fmtTokensCompact(cached)} · 缓存 ${hitPct}%`
+          : `⚡ 缓存命中 ${hitPct}%`;
+        const tip = `Prompt Cache 缓存命中 ${hitPct}%：已省下 ${fmtTokens(cached)} / 输入 ${fmtTokens(inp)}${reason > 0 ? ` · 推理 ${fmtTokens(reason)}` : ""}`;
+        return `<span class="cache-hit-pill" title="${esc(tip)}">${esc(label)}</span>`;
+      }
+
+      function updateTacticalTelemetryBar(state) {
+        if (!el.tacticalTelemetryBar) return;
+        const d = new Date();
+        const utc = `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}:${String(d.getUTCSeconds()).padStart(2, "0")}Z`;
+        if (el.ttUtcClock) el.ttUtcClock.textContent = utc;
+        const isSse = Boolean(ui.sseConnected && ui.autoRefresh);
+        if (el.ttLinkSeg) el.ttLinkSeg.classList.toggle("is-sse", isSse);
+        if (el.ttLinkMode) el.ttLinkMode.textContent = !ui.autoRefresh ? "LINK // HOLD" : isSse ? "LINK // SSE" : "LINK // POLL";
+        const headNum = Math.max(0, Number(state?.head ?? ui.lastHead ?? 0) || 0);
+        if (el.ttHeadSeq) el.ttHeadSeq.textContent = `#${String(headNum).padStart(4, "0")}`;
+        const cStats = resolveStateCacheStats(state || {});
+        if (el.ttCacheHit) el.ttCacheHit.textContent = cStats.hitRatePct !== null ? `${cStats.hitRatePct}%` : "--%";
+        const ants = Array.isArray(state?.ants) ? state.ants : [];
+        const workingCnt = ants.filter((a) => a.name !== "coordinator" && a.state === "working").length;
+        const queuedCnt = ants.filter((a) => a.name !== "coordinator" && a.state === "queued").length;
+        const activeLoad = workingCnt + queuedCnt;
+        if (el.ttLoadLabel) el.ttLoadLabel.textContent = `${workingCnt} ACT${queuedCnt > 0 ? `+${queuedCnt}Q` : ""}`;
+        if (el.ttLoadWave) {
+          const bars = el.ttLoadWave.querySelectorAll("i");
+          const litBars = activeLoad === 0 ? 0 : Math.min(10, Math.max(2, workingCnt * 2 + queuedCnt));
+          const tickPhase = d.getUTCSeconds() % 4;
+          bars.forEach((bar, idx) => {
+            const lit = idx < litBars;
+            const hot = lit && idx >= 7;
+            const baseH = lit
+              ? Math.min(100, 34 + idx * 6 + (((idx + tickPhase) % 3) * 8))
+              : 22;
+            bar.style.setProperty("--bar-h", `${baseH}%`);
+            bar.classList.toggle("is-lit", lit && !hot);
+            bar.classList.toggle("is-hot", hot);
+          });
+        }
+      }
+
+      function tickLiveStopwatchesAndTelemetry() {
+        if (syncBoardPausedState()) return;
+        const now = Date.now();
+        document.querySelectorAll(".live-stopwatch[data-live-elapsed-since]").forEach((node) => {
+          const since = Number(node.getAttribute("data-live-elapsed-since") || 0);
+          if (since > 0) {
+            const nextTxt = `⏱ ${fmtStopwatch(now - since)}`;
+            if (node.textContent !== nextTxt) node.textContent = nextTxt;
+          }
+        });
+        if (ui.skin === "aegis") {
+          updateTacticalTelemetryBar(ui.state);
+        }
       }
 
       function fmtCountdown(resetAt) {
@@ -9708,12 +11713,241 @@
         return { ...shades[shift + 1], isQueen: false };
       }
 
-      function antSvgHtml({ name = "ant", engine = "native", model = "", state = "idle", width = 34, height = 26, showBadge = false }) {
+      function antSvgLuminaHtml({ pal, st, sleeping }) {
+        const gold = "#D4A373";
+        const goldBright = "#F5DEC0";
+        const crown = pal.isQueen
+          ? `<g class="ant-crown">
+               <path d="M5.4 8.6 L6.8 4.0 L9.6 7.0 L11.2 3.0 L12.8 7.0 L15.4 4.2 L14.4 8.8 Z" fill="none" stroke="${goldBright}" stroke-width="0.95" stroke-linejoin="round"/>
+               <path d="M11.2 1.2 L12.0 2.8 L13.6 3.5 L12.0 4.2 L11.2 5.8 L10.4 4.2 L8.8 3.5 L10.4 2.8 Z" fill="${goldBright}"/>
+             </g>`
+          : "";
+        const eye = sleeping
+          ? `<path d="M7.6 12.6 Q9.0 13.5 10.3 12.5" stroke="${goldBright}" stroke-width="0.95" fill="none" stroke-linecap="round"/>`
+          : `<path d="M7.6 12.1 Q9.1 10.8 10.6 12.1 Q9.1 13.2 7.6 12.1 Z" fill="#FFFDF9"/><circle cx="9.0" cy="12.0" r="0.65" fill="${pal.head}"/>`;
+        return `<g class="ant-body-group">
+          <g class="ant-legs-b" fill="none" stroke="${gold}" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round" opacity="0.78">
+            <path d="M14.6 16.0 L11.6 20.2 L9.2 23.4"/>
+            <path d="M17.6 16.4 L18.4 21.0 L17.2 24.4"/>
+            <path d="M20.4 16.0 L23.6 20.4 L26.2 23.4"/>
+          </g>
+          <g class="ant-legs-a" fill="none" stroke="${goldBright}" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14.0 15.8 L10.6 19.4 L7.8 22.0"/>
+            <path d="M17.0 16.2 L16.2 21.2 L14.8 24.6"/>
+            <path d="M19.8 16.0 L22.8 21.0 L24.8 24.4"/>
+          </g>
+          <path class="ant-ant-l" d="M8.0 10.0 Q5.2 6.2 2.8 5.8" fill="none" stroke="${gold}" stroke-width="1.05" stroke-linecap="round"/>
+          <circle cx="2.8" cy="5.8" r="1.0" fill="${goldBright}"/>
+          <path class="ant-ant-r" d="M10.2 9.4 Q9.2 5.2 6.8 3.8" fill="none" stroke="${gold}" stroke-width="1.05" stroke-linecap="round"/>
+          <circle cx="6.8" cy="3.8" r="1.0" fill="${goldBright}"/>
+          <polygon points="20.6,15.2 24.2,10.4 30.8,11.6 33.4,15.5 30.6,19.6 24.0,20.4" fill="${pal.abdomen}" stroke="${goldBright}" stroke-width="0.85" stroke-linejoin="round"/>
+          <polygon points="20.8,15.2 24.2,10.6 27.6,14.8 24.0,16.2" fill="#FFFFFF" opacity="0.28"/>
+          <path d="M20.8 15.2 L33.2 15.5 M24.2 10.6 L27.2 20.0" stroke="${goldBright}" stroke-width="0.65" opacity="0.72"/>
+          <polygon points="13.0,14.8 15.8,11.4 19.6,12.2 20.8,15.2 18.8,17.8 14.8,17.6" fill="${pal.body}" stroke="${gold}" stroke-width="0.8" stroke-linejoin="round"/>
+          <polygon points="5.8,13.2 8.4,9.2 12.6,9.8 13.6,13.0 11.4,16.0 7.4,15.6" fill="${pal.head}" stroke="${goldBright}" stroke-width="0.85" stroke-linejoin="round"/>
+          ${eye}
+          ${crown}
+        </g>`;
+      }
+
+      function antSvgAegisHtml({ pal, st, sleeping }) {
+        const visorColor = st === "error" ? "#FB7185" : pal.isQueen ? "#F59E0B" : "#00E5FF";
+        const hullStroke = pal.isQueen ? "#F59E0B" : "#38BDF8";
+        const queenHalo = pal.isQueen
+          ? `<g class="ant-crown">
+               <ellipse cx="10.2" cy="5.6" rx="5.2" ry="1.7" fill="none" stroke="#00E5FF" stroke-width="0.95" stroke-dasharray="3.2 1.6"/>
+               <polygon points="10.2,2.2 11.4,4.4 9.0,4.4" fill="#F59E0B"/>
+             </g>`
+          : "";
+        const thruster = st === "working"
+          ? `<polygon points="33.0,14.0 35.8,15.4 33.0,16.8" fill="#00E5FF" opacity="0.88"/>`
+          : "";
+        return `<g class="ant-body-group">
+          <g class="ant-legs-b" fill="none" stroke="${pal.leg}" stroke-width="1.3" stroke-linecap="square" stroke-linejoin="miter" opacity="0.78">
+            <path d="M14.4 16.2 L11.4 19.2 L9.4 23.4"/>
+            <path d="M17.6 16.6 L18.4 20.4 L17.4 24.4"/>
+            <path d="M20.4 16.2 L23.8 19.6 L26.0 23.4"/>
+          </g>
+          <g class="ant-legs-a" fill="none" stroke="${hullStroke}" stroke-width="1.25" stroke-linecap="square" stroke-linejoin="miter">
+            <path d="M13.8 15.8 L10.2 18.8 L7.8 22.2"/>
+            <path d="M16.8 16.4 L15.8 20.6 L14.8 24.6"/>
+            <path d="M19.8 16.0 L22.8 19.8 L24.6 24.4"/>
+          </g>
+          <path class="ant-ant-l" d="M8.8 9.6 L12.8 5.2 L16.2 4.6" fill="none" stroke="${hullStroke}" stroke-width="1.15" stroke-linecap="square"/>
+          <path class="ant-ant-r" d="M10.8 9.4 L15.2 4.6 L18.8 4.0" fill="none" stroke="${visorColor}" stroke-width="1.15" stroke-linecap="square"/>
+          ${thruster}
+          <polygon points="20.8,13.0 23.6,10.4 31.4,10.8 33.2,13.6 33.2,17.2 31.0,20.0 23.4,20.2 20.8,17.4" fill="${pal.abdomen}" stroke="${hullStroke}" stroke-width="0.95" stroke-linejoin="miter"/>
+          <path d="M24.0 13.0 L29.8 13.0 M24.0 15.4 L30.6 15.4 M24.0 17.8 L29.4 17.8" stroke="${visorColor}" stroke-width="0.9" opacity="0.82"/>
+          <polygon points="13.4,12.6 15.6,10.8 19.4,10.8 21.0,13.0 21.0,17.0 19.2,18.6 15.4,18.6 13.4,16.8" fill="${pal.body}" stroke="${hullStroke}" stroke-width="0.9"/>
+          <polygon points="5.2,12.2 7.6,9.2 12.6,9.2 14.0,11.8 13.4,15.6 9.8,16.6 6.0,15.4" fill="${pal.head}" stroke="${hullStroke}" stroke-width="0.95"/>
+          <rect x="6.2" y="11.8" width="5.8" height="${sleeping ? "0.9" : "1.9"}" rx="0.5" fill="${visorColor}" opacity="${sleeping ? "0.45" : "0.98"}"/>
+          ${queenHalo}
+        </g>`;
+      }
+
+      function antSvgMochiHtml({ name, role, pal, st }) {
+        const cocoa = "#5C3D2E";
+        const hay = `${String(role || "").toLowerCase()} ${String(name || "").toLowerCase()}`;
+        const isInspector = st === "working" && /verif|plan|arch|review|audit|qa|审查|规划|架构|终审/.test(hay);
+        let propSvg = "";
+        let faceSvg = "";
+        if (pal.isQueen) {
+          propSvg = `<g class="ant-crown">
+              <path d="M8.4 7.8 L9.4 3.4 L11.8 6.0 L13.6 2.4 L15.4 6.0 L17.8 3.4 L18.6 7.8 Z" fill="#FBBF24" stroke="${cocoa}" stroke-width="0.95" stroke-linejoin="round"/>
+              <path d="M13.6 4.8 C13.0 4.0 12.0 4.4 12.4 5.4 L13.6 6.6 L14.8 5.4 C15.2 4.4 14.2 4.0 13.6 4.8 Z" fill="#EC4899"/>
+              <line x1="5.2" y1="18.6" x2="2.4" y2="13.8" stroke="#F59E0B" stroke-width="1.2" stroke-linecap="round"/>
+              <path d="M2.4 11.4 L3.1 12.9 L4.6 13.5 L3.1 14.1 L2.4 15.6 L1.7 14.1 L0.2 13.5 L1.7 12.9 Z" fill="#FDE047" stroke="${cocoa}" stroke-width="0.55"/>
+            </g>`;
+          faceSvg = `<path d="M9.8 12.2 L10.4 13.5 L11.7 14.1 L10.4 14.7 L9.8 16.0 L9.2 14.7 L7.9 14.1 L9.2 13.5 Z" fill="${cocoa}"/>
+            <path d="M15.8 12.2 L16.4 13.5 L17.7 14.1 L16.4 14.7 L15.8 16.0 L15.2 14.7 L13.9 14.1 L15.2 13.5 Z" fill="${cocoa}"/>
+            <circle cx="9.8" cy="14.1" r="0.7" fill="#FFFDF9"/><circle cx="15.8" cy="14.1" r="0.7" fill="#FFFDF9"/>
+            <path d="M11.6 16.4 Q12.8 17.8 14.0 16.4" fill="none" stroke="${cocoa}" stroke-width="1.05" stroke-linecap="round"/>`;
+        } else if (isInspector) {
+          propSvg = `<g>
+              <circle cx="9.8" cy="14.2" r="2.5" fill="#E0F2FE" fill-opacity="0.45" stroke="${cocoa}" stroke-width="1.0"/>
+              <circle cx="15.8" cy="14.2" r="2.5" fill="#E0F2FE" fill-opacity="0.45" stroke="${cocoa}" stroke-width="1.0"/>
+              <line x1="12.3" y1="14.2" x2="13.3" y2="14.2" stroke="${cocoa}" stroke-width="1.0"/>
+              <circle cx="3.8" cy="17.2" r="2.1" fill="#BAE6FD" fill-opacity="0.7" stroke="${cocoa}" stroke-width="0.95"/>
+              <line x1="5.2" y1="18.8" x2="7.0" y2="20.6" stroke="${cocoa}" stroke-width="1.2" stroke-linecap="round"/>
+            </g>`;
+          faceSvg = `<circle cx="9.8" cy="14.2" r="1.05" fill="${cocoa}"/><circle cx="15.8" cy="14.2" r="1.05" fill="${cocoa}"/>
+            <path d="M11.7 16.8 Q12.4 17.4 12.8 16.7 Q13.2 17.4 13.9 16.8" fill="none" stroke="${cocoa}" stroke-width="0.95" stroke-linecap="round"/>`;
+        } else if (st === "working") {
+          propSvg = `<g>
+              <path d="M7.0 9.6 C7.4 5.2 18.4 5.2 18.8 9.6 Z" fill="#FACC15" stroke="${cocoa}" stroke-width="1.05" stroke-linejoin="round"/>
+              <rect x="6.2" y="9.0" width="13.4" height="1.8" rx="0.9" fill="#FEF08A" stroke="${cocoa}" stroke-width="0.85"/>
+              <path d="M3.2 7.8 L3.9 9.4 L5.5 10.1 L3.9 10.8 L3.2 12.4 L2.5 10.8 L0.9 10.1 L2.5 9.4 Z" fill="#F472B6"/>
+            </g>`;
+          faceSvg = `<circle cx="9.8" cy="14.3" r="1.3" fill="${cocoa}"/><circle cx="9.4" cy="13.8" r="0.5" fill="#FFFFFF"/>
+            <circle cx="15.8" cy="14.3" r="1.3" fill="${cocoa}"/><circle cx="15.4" cy="13.8" r="0.5" fill="#FFFFFF"/>
+            <path d="M11.6 16.7 Q12.8 17.7 14.0 16.7" fill="none" stroke="${cocoa}" stroke-width="1.0" stroke-linecap="round"/>`;
+        } else if (st === "queued") {
+          propSvg = `<path d="M13.2 2.0 C14.8 4.2 15.6 5.4 15.6 6.6 A2.4 2.4 0 1 1 10.8 6.6 C10.8 5.4 11.6 4.2 13.2 2.0 Z" fill="#FBBF24" stroke="${cocoa}" stroke-width="0.9"/>`;
+          faceSvg = `<circle cx="9.8" cy="14.2" r="1.65" fill="${cocoa}"/><circle cx="9.3" cy="13.6" r="0.65" fill="#FFFFFF"/><circle cx="10.4" cy="14.7" r="0.35" fill="#FFFFFF"/>
+            <circle cx="15.8" cy="14.2" r="1.65" fill="${cocoa}"/><circle cx="15.3" cy="13.6" r="0.65" fill="#FFFFFF"/><circle cx="16.4" cy="14.7" r="0.35" fill="#FFFFFF"/>
+            <circle cx="12.8" cy="16.9" r="0.95" fill="#F472B6"/>`;
+        } else if (st === "done") {
+          propSvg = `<g>
+              <path d="M13.2 8.2 Q13.4 5.4 14.8 4.2" fill="none" stroke="#15803D" stroke-width="1.1" stroke-linecap="round"/>
+              <circle cx="13.4" cy="3.8" r="1.7" fill="#4ADE80" stroke="${cocoa}" stroke-width="0.7"/>
+              <circle cx="16.0" cy="4.0" r="1.7" fill="#4ADE80" stroke="${cocoa}" stroke-width="0.7"/>
+              <circle cx="14.7" cy="2.3" r="1.6" fill="#86EFAC" stroke="${cocoa}" stroke-width="0.7"/>
+            </g>`;
+          faceSvg = `<path d="M8.3 14.6 Q9.8 12.6 11.3 14.6" fill="none" stroke="${cocoa}" stroke-width="1.2" stroke-linecap="round"/>
+            <path d="M14.3 14.6 Q15.8 12.6 17.3 14.6" fill="none" stroke="${cocoa}" stroke-width="1.2" stroke-linecap="round"/>
+            <path d="M11.2 16.2 Q12.8 18.0 14.4 16.2" fill="none" stroke="${cocoa}" stroke-width="1.05" stroke-linecap="round"/>`;
+        } else if (st === "error") {
+          propSvg = `<g transform="rotate(-16 17.2 10.6)">
+              <rect x="14.4" y="9.4" width="5.4" height="2.4" rx="1.1" fill="#FBCFE8" stroke="${cocoa}" stroke-width="0.75"/>
+              <line x1="16.4" y1="9.6" x2="16.4" y2="11.6" stroke="#EC4899" stroke-width="0.7"/>
+              <line x1="17.8" y1="9.6" x2="17.8" y2="11.6" stroke="#EC4899" stroke-width="0.7"/>
+            </g>`;
+          faceSvg = `<circle cx="9.8" cy="14.2" r="1.6" fill="none" stroke="${cocoa}" stroke-width="0.95" stroke-dasharray="3.2 1.2"/>
+            <circle cx="9.8" cy="14.2" r="0.55" fill="${cocoa}"/>
+            <circle cx="15.8" cy="14.2" r="1.6" fill="none" stroke="${cocoa}" stroke-width="0.95" stroke-dasharray="3.2 1.2"/>
+            <circle cx="15.8" cy="14.2" r="0.55" fill="${cocoa}"/>
+            <path d="M11.2 17.2 Q12.0 16.3 12.8 17.2 Q13.6 18.0 14.4 17.0" fill="none" stroke="${cocoa}" stroke-width="0.95" stroke-linecap="round"/>`;
+        } else {
+          propSvg = `<g>
+              <circle cx="17.8" cy="15.8" r="2.2" fill="#BAE6FD" fill-opacity="0.78" stroke="${cocoa}" stroke-width="0.75"/>
+              <circle cx="17.2" cy="15.1" r="0.6" fill="#FFFFFF"/>
+              <text class="mochi-zzz" x="19.5" y="7.2" fill="#EC4899" font-size="5.4" font-weight="800" font-family="sans-serif">Zzz</text>
+            </g>`;
+          faceSvg = `<path d="M8.4 14.2 Q9.8 15.6 11.2 14.2" fill="none" stroke="${cocoa}" stroke-width="1.1" stroke-linecap="round"/>
+            <path d="M14.4 14.2 Q15.8 15.6 17.2 14.2" fill="none" stroke="${cocoa}" stroke-width="1.1" stroke-linecap="round"/>
+            <path d="M11.7 16.6 Q12.3 17.3 12.8 16.6 Q13.3 17.3 13.9 16.6" fill="none" stroke="${cocoa}" stroke-width="0.9" stroke-linecap="round"/>`;
+        }
+
+        return `<g class="ant-body-group">
+          <g class="ant-legs-b" fill="none" stroke="${cocoa}" stroke-width="1.8" stroke-linecap="round">
+            <path d="M21.0 19.6 L19.8 23.2"/><path d="M25.2 20.0 L25.6 23.6"/><path d="M29.0 19.4 L30.8 22.8"/>
+          </g>
+          <g class="ant-legs-a" fill="none" stroke="${cocoa}" stroke-width="1.9" stroke-linecap="round">
+            <path d="M11.0 19.4 L9.4 23.2"/><path d="M15.4 19.8 L15.2 23.6"/>
+          </g>
+          <g class="ant-ant-l">
+            <path d="M9.6 8.8 Q7.2 5.4 5.4 5.2" fill="none" stroke="${cocoa}" stroke-width="1.2" stroke-linecap="round"/>
+            <circle cx="5.2" cy="5.2" r="1.6" fill="${pal.abdomen}" stroke="${cocoa}" stroke-width="0.9"/>
+          </g>
+          <g class="ant-ant-r">
+            <path d="M15.2 8.6 Q16.8 5.0 18.8 4.8" fill="none" stroke="${cocoa}" stroke-width="1.2" stroke-linecap="round"/>
+            <circle cx="19.0" cy="4.8" r="1.6" fill="#F472B6" stroke="${cocoa}" stroke-width="0.9"/>
+          </g>
+          <ellipse cx="26.4" cy="16.8" rx="6.2" ry="4.8" fill="${pal.abdomen}" stroke="${cocoa}" stroke-width="1.25"/>
+          <ellipse cx="25.2" cy="14.6" rx="2.6" ry="1.0" fill="#FFFFFF" opacity="0.45"/>
+          <ellipse cx="19.8" cy="16.8" rx="3.4" ry="2.9" fill="${pal.body}" stroke="${cocoa}" stroke-width="1.2"/>
+          <ellipse cx="12.8" cy="14.4" rx="7.2" ry="6.1" fill="#FFFDF9" stroke="${cocoa}" stroke-width="1.3"/>
+          <ellipse cx="7.8" cy="15.8" rx="1.6" ry="0.95" fill="#F472B6" opacity="0.62"/>
+          <ellipse cx="17.8" cy="15.8" rx="1.6" ry="0.95" fill="#F472B6" opacity="0.62"/>
+          ${faceSvg}
+          ${propSvg}
+        </g>`;
+      }
+
+      function renderGoalRingOrnamentSvg(donePct, workingCount) {
+        if (ui.skin === "lumina") {
+          const deg = ((Math.max(0, Math.min(100, Number(donePct) || 0)) / 100) * 360).toFixed(1);
+          return `<g class="lumina-astrolabe" pointer-events="none">
+            <path d="M37 1.6 a35.4 35.4 0 1 1 -0.01 0 Z" fill="none" stroke="var(--ac-lime)" stroke-width="0.95" stroke-dasharray="1.2 4.6" opacity="0.58"/>
+            <path d="M37 12.2 a24.8 24.8 0 1 1 -0.01 0 Z" fill="none" stroke="var(--ac-lime)" stroke-width="0.65" opacity="0.32"/>
+            <g class="lumina-star-sat" style="transform:rotate(${deg}deg)">
+              <path d="M37 1.2 L38.5 4.5 L41.8 6.0 L38.5 7.5 L37 10.8 L35.5 7.5 L32.2 6.0 L35.5 4.5 Z" fill="var(--ac-lime)" stroke="#FFFDF9" stroke-width="0.65"/>
+            </g>
+          </g>`;
+        }
+        if (ui.skin === "aegis") {
+          const sweep = Number(workingCount) > 0
+            ? `<g class="aegis-radar-sweep"><path d="M37 37 L37 6 A31 31 0 0 1 63.8 21.5 Z" fill="var(--ac-lime)" fill-opacity="0.22"/><path d="M37 37 L37 6" stroke="var(--ac-lime)" stroke-width="1.25" opacity="0.9"/></g>`
+            : "";
+          return `<g class="aegis-azimuth" pointer-events="none">
+            <path d="M37 1.5 a35.5 35.5 0 1 1 -0.01 0 Z" fill="none" stroke="var(--ac-lime)" stroke-width="1.5" stroke-dasharray="1 5.19" opacity="0.65"/>
+            <path d="M37 4v5M37 65v5M4 37h5M65 37h5" stroke="var(--ac-lime)" stroke-width="1.1" opacity="0.65"/>
+            ${sweep}
+          </g>`;
+        }
+        if (ui.skin === "mochi") {
+          return `<g class="mochi-petal-ring" pointer-events="none">
+            <path d="M37 1.6 a35.4 35.4 0 1 1 -0.01 0 Z" fill="none" stroke="var(--mochi-stitch)" stroke-width="1.6" stroke-dasharray="3.6 3.4"/>
+            <g transform="translate(61 11)">
+              <path d="M0 3 Q1 6 2 8" fill="none" stroke="#5C3D2E" stroke-width="1.1" stroke-linecap="round"/>
+              <path d="M-3.2 0 a2.1 2.1 0 1 1 3.2 1.8 a2.1 2.1 0 1 1 3.2 -1.8 a2.1 2.1 0 1 1 -3.2 -1.8 a2.1 2.1 0 1 1 -3.2 1.8 Z" fill="#4ADE80" stroke="#5C3D2E" stroke-width="0.9"/>
+            </g>
+          </g>`;
+        }
+        return "";
+      }
+
+      function antSvgHtml({ name = "ant", role = "", engine = "native", model = "", state = "idle", width = 34, height = 26, showBadge = false }) {
         const em = engineMeta(engine, model, name);
         const engKey = safeEngineKey(em.key);
         const pal = antPalette(engKey, name);
         const st = safeStateClass(state);
         const sleeping = !pal.isQueen && (st === "waiting" || st === "killed");
+        const resolvedRole = role || findAnt(name)?.role || "";
+
+        let cornerHtml = "";
+        if (showBadge) {
+          if (st === "done") cornerHtml = `<span class="ant-corner done" title="已完成子任务">✓</span>`;
+          else if (st === "queued") cornerHtml = `<span class="ant-corner queued" title="排队中">⌛</span>`;
+          else if (st === "error") cornerHtml = `<span class="ant-corner error" title="执行异常">!</span>`;
+          else if (st === "working") cornerHtml = `<span class="ant-corner working" title="执行中"></span>`;
+        }
+
+        if (ui.skin === "lumina") {
+          return `<span class="ant-wrap st-${st}">
+            <svg class="ant-svg" viewBox="0 0 36 28" width="${width}" height="${height}" aria-hidden="true">${antSvgLuminaHtml({ pal, st, sleeping })}</svg>${cornerHtml}
+          </span>`;
+        }
+        if (ui.skin === "aegis") {
+          return `<span class="ant-wrap st-${st}">
+            <svg class="ant-svg" viewBox="0 0 36 28" width="${width}" height="${height}" aria-hidden="true">${antSvgAegisHtml({ pal, st, sleeping })}</svg>${cornerHtml}
+          </span>`;
+        }
+        if (ui.skin === "mochi") {
+          return `<span class="ant-wrap st-${st}">
+            <svg class="ant-svg" viewBox="0 0 36 28" width="${width}" height="${height}" aria-hidden="true">${antSvgMochiHtml({ name, role: resolvedRole, pal, st })}</svg>${cornerHtml}
+          </span>`;
+        }
 
         // Engine-specific abdomen markings
         let abdomenMark = "";
@@ -9740,14 +11974,6 @@
         const eyeSvg = sleeping
           ? `<path d="M7.2 12.6 Q8.4 13.4 9.5 12.6" stroke="#fff" stroke-width="1" fill="none" stroke-linecap="round" opacity="0.85"/>`
           : `<circle cx="8.4" cy="11.9" r="1.35" fill="#ffffff"/><circle cx="8.1" cy="11.9" r="0.65" fill="#111827"/>`;
-
-        let cornerHtml = "";
-        if (showBadge) {
-          if (st === "done") cornerHtml = `<span class="ant-corner done" title="已完成子任务">✓</span>`;
-          else if (st === "queued") cornerHtml = `<span class="ant-corner queued" title="排队中">⌛</span>`;
-          else if (st === "error") cornerHtml = `<span class="ant-corner error" title="执行异常">!</span>`;
-          else if (st === "working") cornerHtml = `<span class="ant-corner working" title="执行中"></span>`;
-        }
 
         return `<span class="ant-wrap st-${st}">
           <svg class="ant-svg" viewBox="0 0 36 28" width="${width}" height="${height}" aria-hidden="true">
@@ -9899,8 +12125,23 @@
         return parts
           .map((part) => {
             if (part.startsWith("```") && part.endsWith("```") && part.length >= 6) {
-              const inner = part.slice(3, -3).replace(/^[a-zA-Z0-9_+-]*\r?\n/, "");
-              return `<pre><code>${esc(inner)}</code></pre>`;
+              const bodyRaw = part.slice(3, -3);
+              const langMatch = bodyRaw.match(/^([a-zA-Z0-9_+-]*)\r?\n/);
+              const lang = (langMatch && langMatch[1] ? langMatch[1].trim() : "") || "code";
+              const inner = langMatch ? bodyRaw.slice(langMatch[0].length) : bodyRaw;
+              const lineCount = inner ? inner.split(/\r?\n/).length : 1;
+              const isLong = lineCount > 26;
+              return `<div class="code-block-wrap${isLong ? " is-collapsed" : ""}" data-code-lines="${lineCount}">
+                <div class="code-block-head">
+                  <span class="code-lang-tag">${esc(lang)} · ${lineCount} 行</span>
+                  <span class="code-head-actions">
+                    ${isLong ? `<button type="button" class="code-fold-btn" data-toggle-code-fold aria-expanded="false">展开 (${lineCount} 行)</button>` : ""}
+                    <button type="button" class="code-copy-btn" data-copy-code title="复制代码片段">复制代码</button>
+                  </span>
+                </div>
+                <pre><code>${esc(inner)}</code></pre>
+                ${isLong ? `<div class="code-fold-foot"><button type="button" class="code-fold-btn" data-toggle-code-fold aria-expanded="false">展开全部 ${lineCount} 行 ▾</button></div>` : ""}
+              </div>`;
             }
             let s = esc(part);
             s = s.replace(/`([^`\n]+)`/g, "<code>$1</code>");
@@ -9908,6 +12149,40 @@
             return highlightInline(s);
           })
           .join("");
+      }
+
+      function preparseMessageTargets(m) {
+        if (!m || typeof m !== "object") return m;
+        if (m._parsedTargets) return m;
+        const directList = [];
+        const refNums = [];
+        const rec = String(m.recipient || "").trim();
+        let isBroadcast = false;
+        if (rec === "all" || rec === "*") {
+          isBroadcast = true;
+        } else if (rec && rec !== m.sender) {
+          directList.push(rec);
+        }
+        const text = String(m.content || "");
+        const mentionRe = /(?:^|[\s(\[【,，:：])@([a-zA-Z0-9_-]{2,32})/g;
+        let mm;
+        while ((mm = mentionRe.exec(text))) {
+          const t = mm[1];
+          if (t === "all") isBroadcast = true;
+          else if (t !== m.sender) directList.push(t);
+        }
+        const rawRefs = Array.isArray(m.refs) ? m.refs.slice() : [];
+        const seqRe = /(?:^|[\s(\[【,，。:：;；])#(\d{1,6})(?![0-9a-zA-Z_-])/g;
+        let sm;
+        while ((sm = seqRe.exec(text))) rawRefs.push(sm[1]);
+        for (const r of rawRefs) {
+          const num = Number(String(r).replace(/^#/, ""));
+          if (Number.isInteger(num) && num > 0 && num !== m.seq) {
+            refNums.push(num);
+          }
+        }
+        m._parsedTargets = { directList, refNums, isBroadcast };
+        return m;
       }
 
       /* =======================================================================
@@ -9937,6 +12212,8 @@
           ui.messages = [];
           ui.msgBySeq.clear();
           ui.msgNodeBySeq.clear();
+          ui.msgHayBySeq.clear();
+          ui.liveStartByAnt.clear();
           ui.maxSeq = 0;
           ui.lastHead = 0;
           ui.catchUpCount = 0;
@@ -9945,6 +12222,11 @@
           ui.collapsedSeqs.clear();
           ui.activeChannel = "all";
           ui.selectedAnt = "";
+          ui.boardDeliverablesOnly = false;
+          if (el.deliverablesOnlyBtn) {
+            el.deliverablesOnlyBtn.classList.remove("on");
+            el.deliverablesOnlyBtn.setAttribute("aria-pressed", "false");
+          }
           if (prevColonyId !== nextColonyId) {
             ui.overviewChannel = "all";
             ui.overviewWorker = "";
@@ -9967,6 +12249,7 @@
         const newlyAdded = [];
         if (data.incremental && !switched) {
           for (const m of incoming) {
+            preparseMessageTargets(m);
             if (!ui.msgBySeq.has(m.seq)) {
               ui.msgBySeq.set(m.seq, m);
               ui.messages.push(m);
@@ -9976,6 +12259,7 @@
           }
         } else {
           for (const m of incoming) {
+            preparseMessageTargets(m);
             if (!ui.msgBySeq.has(m.seq)) {
               ui.msgBySeq.set(m.seq, m);
               ui.messages.push(m);
@@ -10174,7 +12458,7 @@
             <span class="q-tube-pct${unknown ? " is-unknown" : ""}">${esc(readout)}</span>
             <div class="q-tube" role="meter" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${validPct !== null ? validPct : 0}">
               <div class="q-tube-chamber">
-                <div class="${liqClasses}" style="height:${liquidHeight}%;--tube-color:${color};" data-tube-pct="${validPct !== null ? validPct : ""}"></div>
+                <div class="${liqClasses}" style="height:${liquidHeight}%;--tube-color:${color};" data-tube-pct="${validPct !== null ? validPct : ""}"><span class="q-tube-fx" aria-hidden="true"></span></div>
               </div>
             </div>
             <span class="q-tube-label">${esc(label)}</span>
@@ -10436,9 +12720,7 @@
           </div>`;
 
         const cacheStats = resolveStateCacheStats(state);
-        const cacheBadgeHtml = cacheStats.hitRatePct !== null
-          ? `<span class="cache-hit-pill" title="Prompt Cache 命中：${esc(fmtTokens(cacheStats.cachedInputTokens))} / 输入 ${esc(fmtTokens(cacheStats.inputTokens))}${cacheStats.reasoningTokens > 0 ? ` · 推理 ${esc(fmtTokens(cacheStats.reasoningTokens))}` : ""}">缓存命中 ${cacheStats.hitRatePct}%</span>`
-          : "";
+        const cacheBadgeHtml = formatCacheHitBadgeHtml(cacheStats.inputTokens, cacheStats.cachedInputTokens, cacheStats.reasoningTokens);
 
         return `<section class="card quota-card${isExpanded ? " is-expanded open" : ""}" aria-label="模型额度面板">
           <div class="q-deck-head">
@@ -10468,7 +12750,7 @@
         const missingConv = Boolean(state?.missingConversationId);
         const isolated = Boolean(state?.isolatedByConversation);
         const convId = String(state?.conversationId || "");
-        const sig = `${state ? "1" : "0"}|${missingConv ? "M" : "B"}|${isolated ? "I" : "G"}|${convId}`;
+        const sig = `${ui.skin}|${state ? "1" : "0"}|${missingConv ? "M" : "B"}|${isolated ? "I" : "G"}|${convId}`;
         if (!force && sig === ui.lastStandbySig) return;
         ui.lastStandbySig = sig;
 
@@ -10644,7 +12926,9 @@
           const live = worker.state === "working";
           const status = stateMeta(safeStateClass(worker.state)).label;
           const tokens = Number.isFinite(worker.total_tokens) ? fmtTokens(worker.total_tokens).replace(/ tok$/, " tokens") : "";
-          const duration = fmtDuration(worker.last_duration_ms);
+          const workerSafeSt = safeStateClass(worker.state);
+          const liveSwHtml = renderLiveStopwatchHtml(state, worker);
+          const duration = (workerSafeSt === "working" || workerSafeSt === "queued") ? "" : fmtDuration(worker.last_duration_ms);
           const readout = [tokens, duration].filter(Boolean).join(" · ");
           const orderedBack = roster.length > 1
             ? [...roster.slice(curWorkerIdx + 1), ...roster.slice(0, curWorkerIdx)]
@@ -10680,6 +12964,7 @@
                     ${workerDuty ? `<div class="workspace-worker-duty" title="${esc(workerDuty)}"><span class="duty-lbl">当前职责</span><span class="duty-text">${esc(workerDuty)}</span></div>` : ""}
                     <div class="workspace-worker-meta">
                       <span class="badge">${esc(vendor)} Engine</span>
+                      ${liveSwHtml}
                       ${readout ? `<span class="badge">${esc(readout)}</span>` : ""}
                     </div>
                     ${renderLiveActivityPillHtml(worker, state.timestamp || state.serverTime)}
@@ -10779,10 +13064,18 @@
       }
 
 
+      function formatIncidentMessageHtml(rawMsg) {
+        const safe = esc(String(rawMsg || "Incident recorded."));
+        return safe.replace(/(^|[\s(\[【,，:：])@([a-zA-Z0-9_-]{2,32})/g, (_, pre, antName) => {
+          return `${pre}<button type="button" class="inc-ant-pill" data-filter-ant="${antName}" title="在公告板筛选 @${antName}">@${antName}</button>`;
+        });
+      }
+
       function renderOverview(state, force = false, { settleDeck = false } = {}) {
         if (!state) return;
         const p = state.progress || { total: 0, completed: 0, working: 0, queued: 0, error: 0, blocked: 0, pct: 0 };
         const sig = JSON.stringify({
+          skin: ui.skin,
           cid: state.colony?.id,
           iso: state.isolatedByConversation,
           miss: state.missingConversationId,
@@ -10806,8 +13099,8 @@
           bp: Boolean(state.codexBackpressure || state.codexConcurrency?.codexBackpressure),
           engTok: state.engineTokenStats,
           cStats: resolveStateCacheStats(state),
-          ants: (state.ants || []).map((a) => `${a.name}:${a.state}:${a.channel}:${a.engine}:${a.model}:${a.role}:${a.expertTitle || a.expert_title || ""}:${a.total_tokens}:${a.input_tokens || 0}:${a.cached_input_tokens || 0}:${a.last_duration_ms}:${a.last_activity_at || 0}:${a.last_activity_summary || ""}:${a.updated_at}`),
-          tasks: (state.tasks || []).map((t) => `${t.task_id}:${t.title}:${t.group_id}:${t.group_title}:${t.status}:${t.assignee}:${t.updated_at}`),
+          ants: (state.ants || []).map((a) => `${a.name}:${a.state}:${a.turns || 0}:${a.channel}:${a.engine}:${a.model}:${a.role}:${a.expertTitle || a.expert_title || ""}:${a.total_tokens}:${a.input_tokens || 0}:${a.cached_input_tokens || 0}:${a.last_duration_ms}:${a.last_activity_at || 0}:${a.last_activity_summary || ""}:${a.updated_at}`),
+          tasks: (state.tasks || []).map((t) => `${t.task_id}:${t.title}:${t.group_id}:${t.group_title}:${t.status}:${t.assignee}:${t.result_seq || ""}:${t.updated_at}`),
           inc: (state.incidents || []).map((x) => `${x.id}:${x.resolved}:${x.severity}:${x.message}:${x.resolved_at || ""}`),
           incExp: ui.incidentsExpanded,
           q: state.quotas?.updatedAt,
@@ -10935,11 +13228,14 @@
                       const cleanTitle = cleanTaskTitleClient(t.title, t.assignee ? `@${t.assignee} 子任务` : "执行子任务");
                       const label = `<span class="wf-task-title" title="${esc(cleanTitle)}">${esc(cleanTitle)}</span>`;
                       const recBadge = st === "recovered" ? `<span class="wf-rec-pill" title="Replaced after failure/timeout">Recovered</span>` : "";
+                      const resSeq = Number(t.result_seq || 0);
+                      const resSeqBtn = resSeq > 0 ? `<button type="button" class="seq-btn wf-result-seq" data-jump-seq="${resSeq}" title="直达子任务交付消息 #${resSeq}">#${resSeq}</button>` : "";
                       return `<li class="wf-task-row st-${st}">
                         <span class="ti ${tiCls}" aria-label="${esc(tiCls)}">${tiTxt}</span>
                         ${t.assignee ? `<button type="button" class="wf-worker-link" ${ant && ant.state !== "killed" ? "data-overview-worker" : "data-filter-ant"}="${esc(t.assignee)}" title="@${esc(t.assignee)} · ${esc(cleanTitle)}">
                           ${label}${recBadge}<span class="wf-worker-name">@${esc(t.assignee)}</span>
                         </button>` : `${label}${recBadge}`}
+                        ${resSeqBtn}
                       </li>`;
                     })
                     .join("");
@@ -10981,6 +13277,7 @@
                 <span class="q-deck-counter" title="${esc(progressTitle)}">${completed} / ${total}</span>
               </div>
               <div class="goal-head-actions">
+                <button type="button" class="ghost-btn goal-recap-btn" data-magnetic data-copy-colony-recap title="一键复制本次蚁群复盘摘要 Markdown"><span data-recap-btn-label>📋 复盘摘要</span></button>
                 <button type="button" class="ghost-btn goal-config" data-magnetic data-open-config-tab>模型配置 →</button>
                 ${expandWorkflowBtnHtml}
               </div>
@@ -11004,6 +13301,7 @@
                 <svg class="goal-ring" width="74" height="74" viewBox="0 0 74 74" aria-hidden="true">
                   <circle class="track" cx="37" cy="37" r="31"/>
                   <circle class="fill" data-empty="${donePct === 0 ? "1" : "0"}"${donePct === 0 ? ' style="opacity:0"' : ""} cx="37" cy="37" r="31" pathLength="100" stroke-dasharray="${donePct} 100"/>
+                  ${renderGoalRingOrnamentSvg(donePct, working)}
                 </svg>
               </div>
             </div>
@@ -11041,7 +13339,7 @@
               return `<li class="inc-row${isResolved ? " is-resolved" : " is-open"}">
                 <span class="inc-ts">${esc(ts)}</span>
                 <span class="inc-status ${isResolved ? "is-resolved" : "is-open"}">${isResolved ? "RESOLVED" : "OPEN"}</span>
-                <span class="inc-msg">${esc(item.message || "Incident recorded.")}</span>
+                <span class="inc-msg">${formatIncidentMessageHtml(item.message || "Incident recorded.")}</span>
               </li>`;
             })
             .join("");
@@ -11057,9 +13355,27 @@
           </section>`;
         }
 
+        const prevWfBody = el.tabOverview.querySelector(".wf-scroll-body");
+        const prevWfTop = prevWfBody ? prevWfBody.scrollTop : 0;
+        const prevRosterList = el.tabOverview.querySelector(".ov-roster-list");
+        const prevRosterTop = prevRosterList ? prevRosterList.scrollTop : 0;
+        const prevRosterLeft = prevRosterList ? prevRosterList.scrollLeft : 0;
+
         el.tabOverview.innerHTML = goalHtml + workflowHtml + membersStripHtml + quotaHtml;
         if (incidentLogHtml) {
           el.tabOverview.insertAdjacentHTML("beforeend", incidentLogHtml);
+        }
+
+        if (prevWfTop > 0) {
+          const nextWfBody = el.tabOverview.querySelector(".wf-scroll-body");
+          if (nextWfBody) nextWfBody.scrollTop = prevWfTop;
+        }
+        if (prevRosterTop > 0 || prevRosterLeft > 0) {
+          const nextRosterList = el.tabOverview.querySelector(".ov-roster-list");
+          if (nextRosterList) {
+            nextRosterList.scrollTop = prevRosterTop;
+            nextRosterList.scrollLeft = prevRosterLeft;
+          }
         }
       }
 
@@ -11119,38 +13435,20 @@
       function parseMessageTargets(m, knownNames) {
         const direct = new Set();
         const refs = new Set();
-        const rec = String(m?.recipient || "").trim();
-        let isBroadcast = false;
-        if (rec === "all" || rec === "*") {
-          isBroadcast = true;
-        } else if (rec && rec !== m.sender) {
-          direct.add(rec);
-        }
-        const text = String(m?.content || "");
-        const mentionRe = /(?:^|[\s(\[【,，:：])@([a-zA-Z0-9_-]{2,32})/g;
-        let mm;
-        while ((mm = mentionRe.exec(text))) {
-          const t = mm[1];
-          if (t === "all") {
-            isBroadcast = true;
-          } else if (t !== m.sender && (!knownNames || knownNames.has(t))) {
-            direct.add(t);
+        const cached = preparseMessageTargets(m)?._parsedTargets;
+        if (cached) {
+          for (const t of cached.directList) {
+            if (!knownNames || knownNames.has(t)) direct.add(t);
           }
-        }
-        const rawRefs = Array.isArray(m?.refs) ? m.refs.slice() : [];
-        const seqRe = /(?:^|[\s(\[【,，。:：;；])#(\d{1,6})(?![0-9a-zA-Z_-])/g;
-        let sm;
-        while ((sm = seqRe.exec(text))) rawRefs.push(sm[1]);
-        for (const r of rawRefs) {
-          const num = Number(String(r).replace(/^#/, ""));
-          if (Number.isInteger(num) && num > 0 && num !== m.seq) {
+          for (const num of cached.refNums) {
             const targetMsg = ui.msgBySeq.get(num);
             if (targetMsg && targetMsg.sender && targetMsg.sender !== m.sender) {
               refs.add(targetMsg.sender);
             }
           }
+          return { direct, refs, isBroadcast: Boolean(cached.isBroadcast) };
         }
-        return { direct, refs, isBroadcast };
+        return { direct, refs, isBroadcast: false };
       }
 
       function stopNestReplay() {
@@ -11532,7 +13830,7 @@
         ui.nestCellsCache = cells;
         ui.nestCellIds = cells.map((c) => c.id);
 
-        const drawKey = `hive|${state.colony?.id || "none"}|${state.colony?.status || ""}|${state.head}|${snap.currentMsg?.seq || 0}|${snap.replaying ? snap.upto : "live"}|${ui.nestGroup}|${ui.nestHideDone}|${W}|${ui.nestZoom.toFixed(2)}|${ui.nestSelCell}|${ui.nestSelAnt}|` +
+        const drawKey = `hive|${ui.skin}|${state.colony?.id || "none"}|${state.colony?.status || ""}|${state.head}|${snap.currentMsg?.seq || 0}|${snap.replaying ? snap.upto : "live"}|${ui.nestGroup}|${ui.nestHideDone}|${W}|${ui.nestZoom.toFixed(2)}|${ui.nestSelCell}|${ui.nestSelAnt}|` +
           snap.ants.map((a) => `${a.name}:${a.state}`).join(",");
         if (!force && drawKey === ui.nestLastKey) return;
         ui.nestLastKey = drawKey;
@@ -11984,7 +14282,7 @@
           const safeSt = safeStateClass(antObj.state);
           const [w, h] = sizeDims[p.size] || sizeDims.m;
           let btn = existingBtns.get(name);
-          const renderSig = `${safeSt}|${antObj.engine}|${antObj.model}|${w}|${showNames && name !== "coordinator"}`;
+          const renderSig = `${ui.skin}|${safeSt}|${antObj.role || ""}|${antObj.engine}|${antObj.model}|${w}|${showNames && name !== "coordinator"}`;
           if (!btn) {
             btn = document.createElement("button");
             btn.type = "button";
@@ -11997,6 +14295,7 @@
             btn.dataset.sig = renderSig;
             btn.innerHTML = `<span class="hv-ant-halo"></span>${antSvgHtml({
               name,
+              role: antObj.role || "",
               engine: antObj.engine,
               model: antObj.model,
               state: safeSt,
@@ -12024,7 +14323,7 @@
          ======================================================================= */
       function drawNestMentions(state, snap, force = false) {
         const W = Math.max(320, Math.floor(el.mentionsWrap.clientWidth || el.nestView.clientWidth || 620));
-        const drawKey = `mentions|${state.colony?.id || "none"}|${state.colony?.status || ""}|${state.head}|${snap.currentMsg?.seq || 0}|${snap.replaying ? snap.upto : "live"}|${W}|${ui.nestExpandAll}|${ui.nestHideDone}|${ui.nestSelAnt}|` +
+        const drawKey = `mentions|${ui.skin}|${state.colony?.id || "none"}|${state.colony?.status || ""}|${state.head}|${snap.currentMsg?.seq || 0}|${snap.replaying ? snap.upto : "live"}|${W}|${ui.nestExpandAll}|${ui.nestHideDone}|${ui.nestSelAnt}|` +
           (state.ants || []).map((a) => `${a.name}:${a.state}`).join(",");
         if (!force && drawKey === ui.nestLastKey) return;
         ui.nestLastKey = drawKey;
@@ -12468,13 +14767,14 @@
             const sm = stateMeta(safeSt);
             const rTag = roleTagOf(a.role, a.name, a.engine, a.model);
             const lp = lastMsgByAnt.get(a.name);
-            const dur = fmtDuration(a.last_duration_ms);
+            const liveSwHtml = renderLiveStopwatchHtml(state, a);
+            const dur = (safeSt === "working" || safeSt === "queued") ? "" : fmtDuration(a.last_duration_ms);
             el.nestDetail.classList.remove("hidden");
             el.nestDetail.innerHTML = `
               <div class="nest-detail-head">
-                <div class="m-tile ${engKey}">${antSvgHtml({ name: a.name, engine: a.engine, model: a.model, state: safeSt, width: 38, height: 30, showBadge: true })}</div>
+                <div class="m-tile ${engKey}">${antSvgHtml({ name: a.name, role: a.role, engine: a.engine, model: a.model, state: safeSt, width: 38, height: 30, showBadge: true })}</div>
                 <div class="nest-detail-title">
-                  <b>@${esc(a.name)} <span class="role-tag ${engKey}">${esc(rTag)}</span> <span class="badge ${sm.badge}">${esc(sm.label)}</span></b>
+                  <b>@${esc(a.name)} <span class="role-tag ${engKey}">${esc(rTag)}</span> <span class="badge ${sm.badge}">${esc(sm.label)}</span> ${liveSwHtml}</b>
                   <span>${esc(a.role || "worker")} · #${esc(a.channel || "main")} · ${Number(a.turns || 0)} 轮${dur ? " · " + esc(dur) : ""}</span>
                 </div>
                 <button type="button" class="icon-btn" data-nest-close aria-label="关闭">✕</button>
@@ -12526,13 +14826,15 @@
                         const sm = stateMeta(safeSt);
                         const rTag = roleTagOf(a.role, a.name, a.engine, a.model);
                         const lp = lastMsgByAnt.get(a.name);
+                        const rowSwHtml = renderLiveStopwatchHtml(state, a);
                         return `<li class="nest-detail-row">
-                          <div class="m-tile ${engKey}" style="width:40px;height:32px;">${antSvgHtml({ name: a.name, engine: a.engine, model: a.model, state: safeSt, width: 30, height: 22, showBadge: true })}</div>
+                          <div class="m-tile ${engKey}" style="width:40px;height:32px;">${antSvgHtml({ name: a.name, role: a.role, engine: a.engine, model: a.model, state: safeSt, width: 30, height: 22, showBadge: true })}</div>
                           <div style="flex:1;min-width:0;">
                             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                               <b style="font-size:13px;">@${esc(a.name)}</b>
                               <span class="role-tag ${engKey}">${esc(rTag)}</span>
                               <span class="badge ${sm.badge}">${esc(sm.label)}</span>
+                              ${rowSwHtml}
                               <span class="eng-pill ${engKey}">${esc(a.model)}</span>
                             </div>
                             <div class="m-now">${esc(lp ? makeMsgSummary(lp) : a.role || "worker")}</div>
@@ -12601,6 +14903,30 @@
         return Boolean(ui.defaultExpanded);
       }
 
+      const DELIVERABLE_KINDS = new Set(["done", "plan", "review"]);
+
+      function hydrateMsgDetailNode(node, m) {
+        if (!node || !m || node.dataset.hydrated === "1") return;
+        const innerEl = node.querySelector(".msg-detail-inner");
+        if (!innerEl) return;
+        const refs = Array.isArray(m.refs) ? m.refs : [];
+        const refsHtml = refs.length
+          ? `<div class="msg-refs"><span>引用:</span>${refs
+              .map((r) => {
+                const n = String(r).replace(/^#/, "");
+                return `<button type="button" class="seq-btn" data-jump-seq="${esc(n)}">#${esc(n)}</button>`;
+              })
+              .join("")}</div>`
+          : "";
+        const expanded = isMsgExpanded(m);
+        innerEl.innerHTML = `${refsHtml}
+          <div class="msg-body">${formatRichText(String(m.content || ""))}</div>
+          <div class="msg-detail-foot">
+            <button type="button" class="msg-toggle" data-toggle-seq="${m.seq}" aria-expanded="${expanded}">收起详情 ▴</button>
+          </div>`;
+        node.dataset.hydrated = "1";
+      }
+
       function createMsgRowNode(m) {
         const chCls = safeChannelClass(m.channel);
         const kindCls = safeKindClass(m.kind);
@@ -12612,7 +14938,6 @@
         const expTitle = expertTitleOf(senderAnt, senderAnt?.role, m.sender);
         const kl = kindLabel(m.kind);
         const dur = fmtDuration(m.duration_ms);
-        const refs = Array.isArray(m.refs) ? m.refs : [];
         const fullText = String(m.content || "");
         const summaryText = makeMsgSummary(m);
 
@@ -12621,22 +14946,17 @@
         art.className = `msg-row ${chCls} eng-${engKey} kind-${kindCls}${expanded ? " expanded" : ""}`;
         art.dataset.seq = String(m.seq);
         art.dataset.channel = m.channel || "main";
+        art.dataset.kind = kindCls;
         art.dataset.sender = m.sender || "";
         art.dataset.recipient = m.recipient || "all";
-        art.dataset.hay = `#${m.seq} ${m.sender} ${expTitle} ${rTag} ${m.recipient} ${m.sender_model} ${m.channel} ${summaryText} ${fullText}`.toLowerCase();
-
-        const refsHtml = refs.length
-          ? `<div class="msg-refs"><span>引用:</span>${refs
-              .map((r) => {
-                const n = String(r).replace(/^#/, "");
-                return `<button type="button" class="seq-btn" data-jump-seq="${esc(n)}">#${esc(n)}</button>`;
-              })
-              .join("")}</div>`
-          : "";
+        ui.msgHayBySeq.set(
+          m.seq,
+          `#${m.seq} ${m.sender} ${expTitle} ${rTag} ${m.recipient} ${m.sender_model} ${m.channel} ${summaryText} ${fullText}`.toLowerCase()
+        );
 
         art.innerHTML = `
           <div class="msg-av ${engKey}">
-            ${antSvgHtml({ name: m.sender, engine: m.sender_engine || senderAnt?.engine, model: m.sender_model || senderAnt?.model, state: m.sender === "coordinator" ? "idle" : m.kind === "done" ? "done" : "idle", width: 26, height: 20 })}
+            ${antSvgHtml({ name: m.sender, role: senderAnt?.role || "", engine: m.sender_engine || senderAnt?.engine, model: m.sender_model || senderAnt?.model, state: m.sender === "coordinator" ? "idle" : m.kind === "done" ? "done" : m.kind === "error" ? "error" : "idle", width: 26, height: 20 })}
           </div>
           <div class="msg-col">
             <div class="msg-head">
@@ -12653,6 +14973,7 @@
                 ${dur ? `<span>⏱ ${esc(dur)}</span>` : ""}
                 ${m.total_tokens > 0 ? `<span>${esc(fmtTokens(m.total_tokens))}</span>` : ""}
                 <span>${esc(fmtTime(m.created_at))}</span>
+                <button type="button" class="msg-copy-btn" data-copy-msg-seq="${m.seq}" title="复制本条消息原始 Markdown">复制全文</button>
               </div>
             </div>
             <div class="msg-summary-row">
@@ -12660,24 +14981,23 @@
               <button type="button" class="msg-toggle" data-toggle-seq="${m.seq}" aria-expanded="${expanded}">展开详情 ▾</button>
             </div>
             <div class="msg-detail-wrap">
-              <div class="msg-detail-inner">
-                ${refsHtml}
-                <div class="msg-body">${formatRichText(fullText)}</div>
-                <div class="msg-detail-foot">
-                  <button type="button" class="msg-toggle" data-toggle-seq="${m.seq}" aria-expanded="${expanded}">收起详情 ▴</button>
-                </div>
-              </div>
+              <div class="msg-detail-inner"></div>
             </div>
           </div>
         `;
+        if (expanded) hydrateMsgDetailNode(art, m);
         return art;
       }
 
       function matchesBoardFilter(node) {
         if (ui.activeChannel !== "all" && node.dataset.channel !== ui.activeChannel) return false;
+        if (ui.boardDeliverablesOnly && !DELIVERABLE_KINDS.has(node.dataset.kind || "")) return false;
         if (ui.selectedAnt && node.dataset.sender !== ui.selectedAnt && node.dataset.recipient !== ui.selectedAnt) return false;
         const q = ui.searchQuery.trim().toLowerCase();
-        if (q && !(node.dataset.hay || "").includes(q)) return false;
+        if (q) {
+          const hay = ui.msgHayBySeq.get(Number(node.dataset.seq)) || "";
+          if (!hay.includes(q)) return false;
+        }
         return true;
       }
 
@@ -12710,6 +15030,10 @@
         } else {
           el.clearAntFilterBtn.classList.add("hidden");
         }
+        if (el.deliverablesOnlyBtn) {
+          el.deliverablesOnlyBtn.classList.toggle("on", Boolean(ui.boardDeliverablesOnly));
+          el.deliverablesOnlyBtn.setAttribute("aria-pressed", String(Boolean(ui.boardDeliverablesOnly)));
+        }
         el.toggleAllExpandBtn.textContent = ui.defaultExpanded ? "全部折叠" : "全部展开";
 
         let visibleCount = 0;
@@ -12729,15 +15053,14 @@
             : `<b>公告板已就绪</b><p>启动蚁群后，各工蚁与蚁后的消息将按序号实时追加显示于此。</p>`;
         } else if (visibleCount === 0) {
           el.boardEmpty.classList.remove("hidden");
-          el.boardEmpty.innerHTML = `<b>当前筛选条件下暂无消息</b><p>${ui.activeChannel !== "all" || ui.selectedAnt || ui.searchQuery ? "尝试切换回「全部频道」或清除筛选条件。" : "工蚁发帖后消息将实时追加显示在此处。"}</p>`;
+          el.boardEmpty.innerHTML = `<b>当前筛选条件下暂无消息</b><p>${ui.activeChannel !== "all" || ui.boardDeliverablesOnly || ui.selectedAnt || ui.searchQuery ? "尝试关闭「仅看交付」、切换回「全部频道」或清除筛选条件。" : "工蚁发帖后消息将实时追加显示在此处。"}</p>`;
         } else {
           el.boardEmpty.classList.add("hidden");
         }
       }
 
       function appendNewMessagesIncremental(newlyAdded) {
-        if (!newlyAdded.length) {
-          applyBoardFilters();
+        if (!newlyAdded || newlyAdded.length === 0) {
           return;
         }
 
@@ -12778,6 +15101,7 @@
           const m = ui.msgBySeq.get(seq);
           if (!m) continue;
           const expanded = isMsgExpanded(m);
+          if (expanded) hydrateMsgDetailNode(node, m);
           node.classList.toggle("expanded", expanded);
           node.querySelectorAll("[data-toggle-seq]").forEach((btn) => {
             btn.setAttribute("aria-expanded", String(expanded));
@@ -12791,11 +15115,12 @@
       function renderMembers(state, force = false) {
         if (!state) return;
         const sig = JSON.stringify({
+          skin: ui.skin,
           cid: state.colony?.id,
           st: state.colony?.status,
           ko: ui.killedOpen,
           head: state.head,
-          ants: (state.ants || []).map((a) => `${a.name}:${a.state}:${a.model}:${a.expertTitle || a.expert_title || ""}:${a.turns}:${a.last_duration_ms}:${a.last_error}:${a.last_activity_at || 0}:${a.last_activity_summary || ""}:${a.total_tokens}:${a.input_tokens || 0}:${a.cached_input_tokens || 0}:${a.reasoning_tokens || 0}:${a.currentTaskTokens || 0}:${a.colonyTokens || 0}`)
+          ants: (state.ants || []).map((a) => `${a.name}:${a.state}:${a.model}:${a.expertTitle || a.expert_title || ""}:${a.turns}:${a.archived || a.codex_archived || ""}:${a.last_duration_ms}:${a.last_error}:${a.last_activity_at || 0}:${a.last_activity_summary || ""}:${a.total_tokens}:${a.input_tokens || 0}:${a.cached_input_tokens || 0}:${a.reasoning_tokens || 0}:${a.currentTaskTokens || 0}:${a.colonyTokens || 0}`)
         });
         if (!force && sig === ui.lastMembersSig) return;
         ui.lastMembersSig = sig;
@@ -12824,12 +15149,22 @@
           const antInputTok = Math.max(0, Number(a.input_tokens ?? a.inputTokens ?? 0) || 0);
           const antCachedTok = Math.max(0, Number(a.cached_input_tokens ?? a.cachedInputTokens ?? 0) || 0);
           const antReasonTok = Math.max(0, Number(a.reasoning_tokens ?? a.reasoningTokens ?? 0) || 0);
-          const antCacheHit = computeCacheHitPct(antInputTok, antCachedTok);
-          const cachePillHtml = antCacheHit !== null
-            ? `<span class="cache-hit-pill" title="Prompt Cache 命中：${esc(fmtTokens(antCachedTok))} / 输入 ${esc(fmtTokens(antInputTok))}${antReasonTok > 0 ? ` · 推理 ${esc(fmtTokens(antReasonTok))}` : ""}">缓存命中 ${antCacheHit}%</span>`
-            : "";
+          const cachePillHtml = formatCacheHitBadgeHtml(antInputTok, antCachedTok, antReasonTok);
           const lp = lastMsgByAnt.get(a.name);
-          const dur = fmtDuration(a.last_duration_ms);
+          const liveSwHtml = renderLiveStopwatchHtml(state, a);
+          const dur = (safeSt === "working" || safeSt === "queued") ? "" : fmtDuration(a.last_duration_ms);
+          const isDormant = safeSt === "done" || safeSt === "waiting" || safeSt === "idle";
+          const isArchivedSession = Boolean(
+            a.archived ||
+            a.codex_archived ||
+            a.session_archived ||
+            (isDormant && engKey === "codex" && state.colony?.status === "done" && state.codexAutoArchive !== false)
+          );
+          const sessionPillHtml = isDormant
+            ? isArchivedSession
+              ? `<span class="session-state-pill is-archived" title="会话已自动归档释放后台句柄，再次派活将按需唤醒">📦 已归档</span>`
+              : `<span class="session-state-pill is-hot" title="热会话上下文常驻待命，续派新轮次可高命中复用 Prompt Cache">🔥 热会话待命</span>`
+            : "";
           const rawCurTok = Number(a.currentTaskTokens);
           const rawColTok = Number(a.colonyTokens);
           const rawAntTok = Number(a.total_tokens);
@@ -12855,7 +15190,7 @@
           const filterGroup = (safeSt === "working" || safeSt === "queued" || safeSt === "error") ? "working" : safeSt === "done" ? "done" : "other";
           return `<div class="m-row eng-${engKey} st-${safeSt}" data-member-row data-mstate="${filterGroup}" data-mhay="${esc(hay)}" data-filter-ant="${esc(a.name)}">
             <div class="m-tile ${engKey}">
-              ${antSvgHtml({ name: a.name, engine: a.engine, model: a.model, state: safeSt, width: 32, height: 24, showBadge: true })}
+              ${antSvgHtml({ name: a.name, role: a.role, engine: a.engine, model: a.model, state: safeSt, width: 32, height: 24, showBadge: true })}
             </div>
             <div class="m-col">
               <div class="m-head">
@@ -12875,7 +15210,9 @@
                 <span class="badge">${a.sandbox === "workspace-write" ? "读写" : "只读"}</span>
                 ${a.worktree ? '<span class="badge">worktree</span>' : ""}
                 <span class="badge num">${Number(a.turns || 0)} 轮</span>
+                ${sessionPillHtml}
                 ${cachePillHtml}
+                ${liveSwHtml}
                 ${dur ? `<span class="badge num">⏱ ${esc(dur)}</span>` : ""}
                 ${lp ? `<button type="button" class="seq-btn" data-jump-seq="${lp.seq}" title="跳转最新发帖 #${lp.seq}">#${lp.seq}</button>` : ""}
               </div>
@@ -13842,6 +16179,7 @@
         let target = document.getElementById(`msg-seq-${num}`);
         if (target && target.classList.contains("hidden")) {
           ui.activeChannel = "all";
+          ui.boardDeliverablesOnly = false;
           ui.selectedAnt = "";
           ui.searchQuery = "";
           el.boardSearch.value = "";
@@ -13853,6 +16191,8 @@
 
         ui.expandedSeqs.add(num);
         ui.collapsedSeqs.delete(num);
+        const msgObj = ui.msgBySeq.get(num);
+        if (msgObj) hydrateMsgDetailNode(target, msgObj);
         syncExpandStatesOnBoard();
 
         requestAnimationFrame(() => {
@@ -13863,8 +16203,213 @@
         });
       }
 
+      async function copyTextToClipboard(text) {
+        const str = String(text ?? "");
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+            await navigator.clipboard.writeText(str);
+            return true;
+          }
+        } catch {}
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = str;
+          ta.setAttribute("readonly", "");
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          const ok = document.execCommand("copy");
+          ta.remove();
+          return Boolean(ok);
+        } catch {
+          return false;
+        }
+      }
+
+      function buildColonyRecapMarkdown(state) {
+        const col = state?.colony;
+        if (!col) return "# Ant Colony 复盘摘要\n\n当前对话尚未开启蚁群。";
+        const p = state.progress || { completed: 0, total: 0 };
+        const donePct = p.total > 0 ? Math.round(((p.completed || 0) / p.total) * 100) : 0;
+        const modeTxt = state.roleConfig?.mode === "performance" ? "🚀 性能优先" : "💰 节省优先";
+        const cStats = resolveStateCacheStats(state);
+        const totalTok = Number(state.summary?.totalTokens || 0);
+        const lines = [
+          `# 🐜 Ant Colony 复盘摘要 · ${col.title || col.id}`,
+          "",
+          `- **蚁群 ID**：\`${col.id}\`${col.cwd ? ` · **工作区**：\`${col.cwd}\`` : ""}`,
+          `- **核心目标**：${String(col.goal || "—").replace(/\s+/g, " ").trim()}`,
+          `- **调度策略**：${modeTxt} · **完成进度**：${p.completed || 0}/${p.total || 0} (${donePct}%)`,
+          `- **Token 与缓存**：总计 ${fmtTokens(totalTok)}${cStats.hitRatePct !== null ? ` · Prompt Cache 命中 ${cStats.hitRatePct}%（已省下 ${fmtTokens(cStats.cachedInputTokens)}）` : ""}`,
+          "",
+          "## 工蚁专家执行明细",
+          "",
+          "| 工蚁 | 专家头衔 | 引擎 / 模型 | 状态 | 轮次 | 耗时 | Token | 缓存命中 |",
+          "| :--- | :--- | :--- | :--- | :---: | :---: | :---: | :---: |"
+        ];
+        const workers = (state.ants || []).filter((a) => a.name !== "coordinator");
+        if (!workers.length) {
+          lines.push("| — | 暂无工蚁记录 | — | — | 0 | — | — | — |");
+        } else {
+          for (const a of workers) {
+            const em = engineMeta(a.engine, a.model, a.name);
+            const exp = expertTitleOf(a, a.role, a.name);
+            const sm = stateMeta(safeStateClass(a.state)).label;
+            const dur = fmtDuration(a.last_duration_ms) || "—";
+            const tok = Number(a.colonyTokens ?? a.total_tokens) > 0 ? fmtTokens(a.colonyTokens ?? a.total_tokens) : em.key === "native" ? "宿主池" : "0 tok";
+            const hit = computeCacheHitPct(a.input_tokens ?? a.inputTokens, a.cached_input_tokens ?? a.cachedInputTokens);
+            const hitStr = hit !== null ? `${hit}%` : "—";
+            lines.push(`| @${a.name} | ${exp} | ${em.vendor} · \`${a.model || "—"}\` | ${sm} | ${Number(a.turns || 0)} | ${dur} | ${tok} | ${hitStr} |`);
+          }
+        }
+        const incidents = Array.isArray(state.incidents) ? state.incidents : [];
+        if (incidents.length > 0) {
+          lines.push("", "## 故障自愈与替补记录", "");
+          for (const inc of incidents) {
+            const st = inc.resolved ? "RESOLVED" : "OPEN";
+            const ts = fmtTime(inc.resolved_at || inc.created_at) || "--:--:--";
+            lines.push(`- \`[${ts}] [${st}]\` ${String(inc.message || "").replace(/\s+/g, " ").trim()}`);
+          }
+        }
+        const deliverables = ui.messages.filter((m) => DELIVERABLE_KINDS.has(safeKindClass(m.kind))).slice(-8);
+        if (deliverables.length > 0) {
+          lines.push("", "## 核心交付与结论摘录", "");
+          for (const m of deliverables) {
+            const kl = kindLabel(m.kind).text;
+            lines.push(`- **#${m.seq}** \`[${kl}]\` **@${m.sender}**（#${m.channel || "main"}）：${makeMsgSummary(m)}`);
+          }
+        }
+        return lines.join("\n");
+      }
+
+      async function triggerCopyColonyRecap(btnEl) {
+        const md = buildColonyRecapMarkdown(ui.state);
+        const ok = await copyTextToClipboard(md);
+        const lbl = btnEl?.querySelector?.("[data-recap-btn-label]");
+        if (btnEl) {
+          btnEl.classList.toggle("is-copied", ok);
+          const orig = lbl ? (lbl.dataset.origLabel || lbl.textContent) : "";
+          if (lbl && !lbl.dataset.origLabel) lbl.dataset.origLabel = orig;
+          if (lbl) lbl.textContent = ok ? "✓ 已复制复盘" : "复制失败";
+          clearTimeout(btnEl._recapTimer);
+          btnEl._recapTimer = setTimeout(() => {
+            btnEl.classList.remove("is-copied");
+            if (lbl && lbl.isConnected) lbl.textContent = lbl.dataset.origLabel || "📋 复盘摘要";
+          }, 1800);
+        }
+        showHudToast(ok ? "📋 已复制本次蚁群复盘摘要 Markdown" : "复制复盘摘要失败", { isError: !ok });
+      }
+
+      const STATIC_BUNDLE_KEYS = [
+        "modelCatalog",
+        "configStages",
+        "recommendedPresets",
+        "recommendedChoicesByMode",
+        "roleShortTags",
+        "roleExpertTitles"
+      ];
+
+      function hydrateAndCacheStaticBundle(data) {
+        if (!data || typeof data !== "object") return;
+        if (data.staticOmitted && ui.staticBundle) {
+          for (const k of STATIC_BUNDLE_KEYS) {
+            if (data[k] === undefined && ui.staticBundle[k] !== undefined) {
+              data[k] = ui.staticBundle[k];
+            }
+          }
+        } else if (Array.isArray(data.modelCatalog) && data.modelCatalog.length > 0) {
+          const nextBundle = {};
+          for (const k of STATIC_BUNDLE_KEYS) {
+            if (data[k] !== undefined) nextBundle[k] = data[k];
+          }
+          ui.staticBundle = nextBundle;
+          if (data.staticRev) ui.lastStaticRev = String(data.staticRev);
+        }
+      }
+
+      function closeSseStream() {
+        if (ui.sseDebounceTimer) {
+          clearTimeout(ui.sseDebounceTimer);
+          ui.sseDebounceTimer = null;
+        }
+        if (ui.sse) {
+          try { ui.sse.close(); } catch {}
+          ui.sse = null;
+        }
+        ui.sseUrl = "";
+        if (ui.sseConnected) {
+          ui.sseConnected = false;
+          updateTacticalTelemetryBar(ui.state);
+        }
+      }
+
+      function syncSseStream() {
+        const proto = String(window.location?.protocol || "");
+        const canSse =
+          ui.autoRefresh &&
+          !isBoardHidden() &&
+          (proto === "http:" || proto === "https:") &&
+          typeof EventSource === "function";
+        if (!canSse) {
+          closeSseStream();
+          return;
+        }
+        const qs = new URLSearchParams();
+        if (ui.convId) qs.set("conversationId", ui.convId);
+        if (ui.selectedColonyId) qs.set("colonyId", ui.selectedColonyId);
+        const query = qs.toString();
+        const nextUrl = `/api/state/stream${query ? `?${query}` : ""}`;
+        if (ui.sse && ui.sseUrl === nextUrl) return;
+        closeSseStream();
+        try {
+          const es = new EventSource(nextUrl);
+          ui.sse = es;
+          ui.sseUrl = nextUrl;
+          const onRevPush = (ev) => {
+            if (ui.sse !== es) return;
+            let pushedRev = "";
+            try {
+              if (ev?.data) {
+                const parsed = JSON.parse(ev.data);
+                pushedRev = String(parsed?.stateRev || parsed?.rev || "");
+              }
+            } catch {}
+            if (pushedRev && ui.lastStateRev && pushedRev === ui.lastStateRev) return;
+            if (ui.sseDebounceTimer) return;
+            ui.sseDebounceTimer = setTimeout(() => {
+              ui.sseDebounceTimer = null;
+              if (!isBoardHidden()) void fetchState(false);
+            }, 24);
+          };
+          es.addEventListener("open", () => {
+            if (ui.sse !== es) return;
+            ui.sseConnected = true;
+            if (ui.pollIntervalMs !== SSE_FALLBACK_POLL_MS) {
+              ui.pollIntervalMs = SSE_FALLBACK_POLL_MS;
+              syncAutoRefreshTimer();
+            }
+            updateTacticalTelemetryBar(ui.state);
+          });
+          es.addEventListener("rev", onRevPush);
+          es.addEventListener("message", onRevPush);
+          es.onerror = () => {
+            if (ui.sse === es) {
+              closeSseStream();
+              const fallbackMs = ui.state?.colony ? POLL_MS : IDLE_POLL_MS;
+              if (ui.pollIntervalMs !== fallbackMs) {
+                ui.pollIntervalMs = fallbackMs;
+                syncAutoRefreshTimer();
+              }
+            }
+          };
+        } catch {
+          closeSseStream();
+        }
+      }
+
       /* =======================================================================
-         Polling Loop (Incremental sinceHead + 8s Timeout Guard)
+         Polling Loop (Incremental sinceHead + stateRev/staticRev + SSE + 8s Guard)
          ======================================================================= */
       function renderAll(state, { switched = false, newlyAdded = [] } = {}) {
         if (state.pluginVersion) ui.pluginVersion = state.pluginVersion;
@@ -13872,6 +16417,7 @@
           ui.autoUpdateEnabled = state.autoUpdateEnabled;
         }
         renderVersionHeaderUi();
+        updateTacticalTelemetryBar(state);
 
         const { isStandby, unlocked } = syncStandbyMode(state);
         if (isStandby) return;
@@ -13884,6 +16430,9 @@
         }
         renderChannelBar(state);
         appendNewMessagesIncremental(newlyAdded);
+        if (forcePaint && (!newlyAdded || newlyAdded.length === 0)) {
+          applyBoardFilters();
+        }
 
         if (ui.activeTab === "overview" || forcePaint) renderOverview(state, forcePaint);
         if (ui.activeTab === "members" || forcePaint) renderMembers(state, forcePaint);
@@ -13905,8 +16454,10 @@
         if (conv !== ui.convId) {
           ui.convId = conv;
           ui.selectedColonyId = "";
+          ui.lastStateRev = "";
           fullReset = true;
           convChanged = true;
+          syncSseStream();
         }
         if (ui.inFlight) {
           if (!fullReset && !hostFocusEvent) return;
@@ -13934,25 +16485,14 @@
             payload.sinceHead = ui.lastHead;
             payload.clientColonyId = ui.activeColonyId;
           }
+          if (!fullReset && ui.state && ui.lastStateRev) {
+            payload.clientStateRev = ui.lastStateRev;
+          }
+          if (ui.staticBundle && ui.lastStaticRev) {
+            payload.clientStaticRev = ui.lastStaticRev;
+          }
           const data = await apiPost("/api/state", payload, API_TIMEOUT_MS, ctrl ? ctrl.signal : null);
           if (gen !== ui.fetchGen) return;
-
-          // Detect head rollback / DB reset: reset message buffer and re-fetch full snapshot
-          const serverHead = Number(data.head || 0);
-          if (
-            !fullReset &&
-            ui.activeColonyId &&
-            data.colony?.id === ui.activeColonyId &&
-            serverHead < ui.lastHead
-          ) {
-            ui.lastHead = 0;
-            ui.maxSeq = 0;
-            ui.inFlight = false;
-            ui.fetchCtrl = null;
-            scheduledRollbackRefetch = true;
-            void fetchState(true);
-            return;
-          }
 
           showError("");
           const nextUiMtime = Number(data.uiMtime || 0);
@@ -13964,6 +16504,48 @@
               return;
             }
           }
+
+          // Zero-DOM / Zero-Merge fast path when server confirms stateRev is unchanged
+          if (
+            data.unchanged === true &&
+            ui.state &&
+            !fullReset &&
+            ((data.stateRev && String(data.stateRev) === ui.lastStateRev) || data.colony === undefined)
+          ) {
+            ui.state.timestamp = data.timestamp || Date.now();
+            if (ui.state.colony && el.footerSync) {
+              el.footerSync.textContent = `同步于 ${fmtTime(ui.state.timestamp)} · head #${ui.state.head || 0}`;
+            }
+            updateTacticalTelemetryBar(ui.state);
+            const targetMs = ui.sseConnected ? SSE_FALLBACK_POLL_MS : (ui.state.colony ? POLL_MS : IDLE_POLL_MS);
+            if (targetMs !== ui.pollIntervalMs) {
+              ui.pollIntervalMs = targetMs;
+              syncAutoRefreshTimer();
+            }
+            return;
+          }
+
+          hydrateAndCacheStaticBundle(data);
+          if (data.stateRev) ui.lastStateRev = String(data.stateRev);
+
+          // Detect head rollback / DB reset: reset message buffer and re-fetch full snapshot
+          const serverHead = Number(data.head || 0);
+          if (
+            !fullReset &&
+            ui.activeColonyId &&
+            data.colony?.id === ui.activeColonyId &&
+            serverHead < ui.lastHead
+          ) {
+            ui.lastHead = 0;
+            ui.maxSeq = 0;
+            ui.lastStateRev = "";
+            ui.inFlight = false;
+            ui.fetchCtrl = null;
+            scheduledRollbackRefetch = true;
+            void fetchState(true);
+            return;
+          }
+
           const merged = mergeStateData(data, fullReset);
           const nextCur = Number(data.nextCursor);
           ui.lastHead = Number.isFinite(nextCur) ? nextCur : serverHead;
@@ -13980,8 +16562,8 @@
             ui.catchUpCount = 0;
           }
 
-          // Adjust polling rhythm: calmer when isolated & empty, responsive when active
-          const nextInterval = data.colony ? POLL_MS : IDLE_POLL_MS;
+          // Adjust polling rhythm: 12s fallback when SSE live stream is open, else 2.5s/3.5s
+          const nextInterval = ui.sseConnected ? SSE_FALLBACK_POLL_MS : (data.colony ? POLL_MS : IDLE_POLL_MS);
           if (nextInterval !== ui.pollIntervalMs) {
             ui.pollIntervalMs = nextInterval;
             syncAutoRefreshTimer();
@@ -13994,6 +16576,42 @@
             ui.inFlight = false;
             ui.fetchCtrl = null;
           }
+        }
+      }
+
+      async function apiGet(url, timeoutMs = 3000) {
+        const path = String(url || "");
+        if (path.startsWith("/api/state")) {
+          const conv = currentConvId();
+          return apiPost(
+            "/api/state",
+            { sinceHead: 0, clientStateRev: "probe", ...(conv ? { conversationId: conv } : {}) },
+            timeoutMs
+          );
+        }
+        const fetcher =
+          window.sidecar && typeof window.sidecar.fetch === "function"
+            ? window.sidecar.fetch.bind(window.sidecar)
+            : fetch;
+        const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+        let timer = null;
+        try {
+          const timeoutPromise = new Promise((_, reject) => {
+            timer = setTimeout(() => {
+              try { ctrl?.abort(); } catch {}
+              reject(new Error(`请求超时 (${Math.round(timeoutMs / 1000)}s)`));
+            }, timeoutMs);
+          });
+          const res = await Promise.race([
+            fetcher(path, { method: "GET", ...(ctrl ? { signal: ctrl.signal } : {}) }),
+            timeoutPromise
+          ]);
+          const text = await res.text();
+          const data = text ? JSON.parse(text) : {};
+          if (!res.ok || data?.ok === false) throw new Error(data?.error || `HTTP ${res.status}`);
+          return data;
+        } finally {
+          if (timer) clearTimeout(timer);
         }
       }
 
@@ -14058,7 +16676,7 @@
         ui.lastVersionUiSig = vSig;
 
         if (el.pluginVersionTag) {
-          const v = String(ui.pluginVersion || "1.4.0").replace(/^v/, "");
+          const v = String(ui.pluginVersion || "1.5.0").replace(/^v/, "");
           el.pluginVersionTag.textContent = `v${v}`;
         }
         if (el.autoUpdateToggleBtn && el.autoUpdateLabel) {
@@ -14245,10 +16863,12 @@
       }
 
       function refreshOnBecomeVisible(ev) {
-        if (isBoardHidden()) {
+        if (syncBoardPausedState()) {
           ui.wasHidden = true;
+          closeSseStream();
           return;
         }
+        syncSseStream();
         const isExplicitFocus = ev?.type === "focus" || ev?.type === "visibilitychange";
         if (ui.wasHidden || !ui.state || isExplicitFocus) {
           ui.wasHidden = false;
@@ -14272,7 +16892,13 @@
 
       el.autoRefreshBtn.addEventListener("click", () => {
         ui.autoRefresh = !ui.autoRefresh;
+        if (!ui.autoRefresh) {
+          closeSseStream();
+        } else {
+          syncSseStream();
+        }
         syncAutoRefreshTimer();
+        updateTacticalTelemetryBar(ui.state);
       });
 
       el.skinGalleryTrigger?.addEventListener("click", (ev) => {
@@ -14283,8 +16909,8 @@
       el.skinSwitcher?.addEventListener("click", (ev) => {
         const btn = ev.target.closest("[data-skin-set]");
         if (!btn) return;
-        setSkin(btn.dataset.skinSet, { persist: true });
         setSkinGalleryOpen(false);
+        setSkin(btn.dataset.skinSet, { persist: true });
       });
 
       document.addEventListener("click", (ev) => {
@@ -14377,6 +17003,7 @@
       );
 
       window.addEventListener("resize", () => {
+        syncParallaxEngine();
         syncTabIndicator({ immediate: true, reveal: true });
         if (_skinGalleryOpen) positionSkinGallery();
         if (ui.cfgOpenStage && el.configContainer) {
@@ -14414,6 +17041,8 @@
         const val = el.colonySelect.value;
         const conv = currentConvId();
         ui.selectedColonyId = val === "latest" ? "" : val;
+        ui.lastStateRev = "";
+        syncSseStream();
         if (ui.catchUpTimer) {
           clearTimeout(ui.catchUpTimer);
           ui.catchUpTimer = null;
@@ -14458,6 +17087,13 @@
           !ev.target.closest(".cfg-dd-trigger[data-cfg-stage]")
         ) {
           closeConfigDropdown();
+        }
+
+        const recapBtn = ev.target.closest("[data-copy-colony-recap]");
+        if (recapBtn) {
+          ev.stopPropagation();
+          void triggerCopyColonyRecap(recapBtn);
+          return;
         }
 
         const jumpBtn = ev.target.closest("[data-jump-seq]");
@@ -14771,6 +17407,7 @@
 
           const qStage = ev.target.closest?.(".q-deck-stage");
           if (qStage) {
+            if ((window.innerWidth || 800) < 680) return;
             if (ui.quotaDeckExpanded || qStage.dataset.quotaDeck !== "stacked") return;
             ev.preventDefault();
             const now = Date.now();
@@ -14783,6 +17420,7 @@
 
           const workerDeck = ev.target.closest?.(".workspace-worker-deck");
           if (workerDeck && ui.state) {
+            if ((window.innerWidth || 800) < 680) return;
             const allMembers = buildOverviewSortedMembers(ui.state);
             const { roster } = getWorkspaceRosterForChannel(allMembers, ui.overviewChannel);
             if (roster.length <= 1) return;
@@ -15004,6 +17642,11 @@
         applyBoardFilters();
       });
 
+      el.deliverablesOnlyBtn?.addEventListener("click", () => {
+        ui.boardDeliverablesOnly = !ui.boardDeliverablesOnly;
+        applyBoardFilters();
+      });
+
       el.followBottomToggle.addEventListener("change", () => {
         ui.followBottom = el.followBottomToggle.checked;
         if (ui.followBottom) {
@@ -15024,17 +17667,71 @@
       function toggleBoardSeq(seq) {
         const m = ui.msgBySeq.get(seq);
         if (!m) return;
+        const node = ui.msgNodeBySeq.get(seq);
         if (isMsgExpanded(m)) {
           ui.expandedSeqs.delete(seq);
           ui.collapsedSeqs.add(seq);
         } else {
           ui.collapsedSeqs.delete(seq);
           ui.expandedSeqs.add(seq);
+          if (node) hydrateMsgDetailNode(node, m);
         }
         syncExpandStatesOnBoard();
       }
 
-      el.boardFeed.addEventListener("click", (ev) => {
+      el.boardFeed.addEventListener("click", async (ev) => {
+        const copyMsgBtn = ev.target.closest("[data-copy-msg-seq]");
+        if (copyMsgBtn) {
+          ev.stopPropagation();
+          const seq = Number(copyMsgBtn.dataset.copyMsgSeq);
+          const m = ui.msgBySeq.get(seq);
+          if (m) {
+            const ok = await copyTextToClipboard(String(m.content || ""));
+            copyMsgBtn.classList.toggle("is-copied", ok);
+            copyMsgBtn.textContent = ok ? "已复制 ✓" : "复制失败";
+            clearTimeout(copyMsgBtn._copyTimer);
+            copyMsgBtn._copyTimer = setTimeout(() => {
+              copyMsgBtn.classList.remove("is-copied");
+              if (copyMsgBtn.isConnected) copyMsgBtn.textContent = "复制全文";
+            }, 1600);
+          }
+          return;
+        }
+
+        const copyCodeBtn = ev.target.closest("[data-copy-code]");
+        if (copyCodeBtn) {
+          ev.stopPropagation();
+          const wrap = copyCodeBtn.closest(".code-block-wrap");
+          const codeEl = wrap?.querySelector("pre code");
+          const ok = await copyTextToClipboard(codeEl ? codeEl.textContent || "" : "");
+          copyCodeBtn.classList.toggle("is-copied", ok);
+          copyCodeBtn.textContent = ok ? "已复制 ✓" : "复制失败";
+          clearTimeout(copyCodeBtn._copyTimer);
+          copyCodeBtn._copyTimer = setTimeout(() => {
+            copyCodeBtn.classList.remove("is-copied");
+            if (copyCodeBtn.isConnected) copyCodeBtn.textContent = "复制代码";
+          }, 1600);
+          return;
+        }
+
+        const foldCodeBtn = ev.target.closest("[data-toggle-code-fold]");
+        if (foldCodeBtn) {
+          ev.stopPropagation();
+          const wrap = foldCodeBtn.closest(".code-block-wrap");
+          if (wrap) {
+            const collapsed = !wrap.classList.contains("is-collapsed");
+            const lines = Number(wrap.dataset.codeLines || 0);
+            wrap.classList.toggle("is-collapsed", collapsed);
+            wrap.querySelectorAll("[data-toggle-code-fold]").forEach((b, idx) => {
+              b.setAttribute("aria-expanded", String(!collapsed));
+              b.textContent = collapsed
+                ? (idx === 0 ? `展开 (${lines} 行)` : `展开全部 ${lines} 行 ▾`)
+                : (idx === 0 ? "收起代码" : "收起长代码 ▴");
+            });
+          }
+          return;
+        }
+
         const toggleBtn = ev.target.closest("[data-toggle-seq]");
         if (toggleBtn) {
           ev.stopPropagation();
@@ -15043,7 +17740,7 @@
         }
         // Ignore clicks on other buttons, links, code selection, or active text selection
         if (ev.target.closest("button, a, pre, code")) return;
-        const selText = window.getSelection ? String(window.getSelection()) : "";
+        const selText = window.getSelection ? String(window.getSelection()?.toString() || "") : "";
         if (selText.length > 0) return;
 
         const row = ev.target.closest(".msg-row[data-seq]");
@@ -15222,11 +17919,16 @@
       if (["overview", "nest", "board", "members", "config"].includes(bootTab)) {
         switchTab(bootTab);
       }
+      _skinBootReady = true;
+      syncBoardPausedState();
       syncAutoRefreshTimer();
       renderVersionHeaderUi();
+      updateTacticalTelemetryBar(null);
       renderStandbyScreen(null, true);
+      setInterval(tickLiveStopwatchesAndTelemetry, 1000);
       if (document.body) document.body.dataset.qaReady = "1";
       if (!isBoardHidden()) {
+        syncSseStream();
         void fetchState(true);
       } else {
         ui.wasHidden = true;

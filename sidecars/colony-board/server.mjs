@@ -1,4 +1,4 @@
-// Ant Colony Board Sidecar Server v1.3 (Zero-dependency ESM: SidecarApp + Standalone 127.0.0.1 HTTP dual mode)
+// Ant Colony Board Sidecar Server v1.5.0 (Zero-dependency ESM: SidecarApp + Standalone 127.0.0.1 HTTP dual mode)
 // Suppress Node 22 SQLite ExperimentalWarning BEFORE importing node:sqlite or store.mjs
 const origEmitWarning = process.emitWarning.bind(process);
 process.emitWarning = (warning, ...args) => {
@@ -12,6 +12,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { gzipSync } from "node:zlib";
 
 const storeModule = await import("../../server/store.mjs");
 const { ColonyStore, resolveColonyDbPath } = storeModule;
@@ -135,9 +136,14 @@ const DEFAULT_MAX_CODEX_CONCURRENCY = 3;
 const DEFAULT_STANDALONE_PORT = 39420;
 const QUOTA_MANUAL_TIMEOUT_MS = 7_500;
 const AUTO_UPDATE_SETTING_KEY = "auto_update_enabled";
+const LOCAL_FALLBACK_VERSION = "1.5.0";
 export const HUD_STREAM_MAX_CLIENTS = 8;
-export const HUD_STREAM_POLL_MS = 1000;
+export const HUD_STREAM_POLL_MS = 2500;
 export const HUD_STREAM_KEEPALIVE_MS = 15_000;
+export const STATE_STREAM_MAX_CLIENTS = 16;
+export const STATE_STREAM_POLL_MS = 2500;
+export const STATE_STREAM_KEEPALIVE_MS = 15_000;
+export const DB_WAL_WATCH_DEBOUNCE_MS = 40;
 
 const defaultVersionChecker = createVersionChecker({ pluginRoot: PLUGIN_ROOT });
 let _autoUpdateLastAttemptAt = 0;
@@ -205,28 +211,62 @@ const DEFAULT_TASK_GROUPS = Object.freeze({
 });
 
 let _runtimeStore = null;
-let _cachedHtml = "";
-let _cachedHtmlMtimeMs = -1;
-let _cachedHudHtml = "";
-let _cachedHudHtmlMtimeMs = -1;
-let _cachedHudWorker = "";
-let _cachedHudWorkerMtimeMs = -1;
+let _htmlBundle = null;
+let _hudHtmlBundle = null;
+let _hudWorkerBundle = null;
+const _assetBundleCache = new Map();
+const ASSET_BUNDLE_CACHE_MAX = 64;
 let _lastSidecarHostFocus = { conversationId: "", colonyId: "", ts: 0 };
 const _hudStreamClients = new Set();
 let _hudStreamTimer = null;
+const _stateStreamClients = new Set();
+let _stateStreamTimer = null;
+let _dbDirWatcher = null;
+let _dbWatcherDir = "";
+let _dbWatcherBase = "";
+let _dbWatchDebounceTimer = null;
+let _dbWalProbeTimer = null;
+let _lastProbedStoreRev = "";
 let _lastHtmlMtimeMs = -1;
 let _htmlMtimeCheckedAt = 0;
 let _cachedPluginVersion = "";
 let _pluginVersionCheckedAt = 0;
 let _pluginJsonMtimeMs = -1;
 let _cachedModelCatalog = null;
+let _cachedModelCatalogSig = "";
 let _cachedModelCatalogKey = "";
 let _cachedModelCatalogAt = 0;
+let _localSidecarWriteRev = 0;
+let _localQuotaWriteRev = 0;
+let _lastBgQuotaRefreshAt = 0;
 const _schemaCheckCache = new WeakMap();
+const _fallbackStmtCache = new WeakMap();
+const _inPlaceholdersCache = new Map();
+const _taskTitleMemo = new Map();
+const _hudStateMemo = new Map();
 
 const HTML_MTIME_TTL_MS = 500;
 const PLUGIN_VERSION_TTL_MS = 2000;
 const MODEL_CATALOG_TTL_MS = 10_000;
+const BG_QUOTA_REFRESH_MIN_INTERVAL_MS = 15_000;
+const TASK_TITLE_CACHE_MAX = 500;
+const HUD_STATE_MEMO_MAX = 16;
+const SAFE_STREAM_CONV_ID_RE = /^[a-zA-Z0-9._:-]{1,128}$/;
+
+function bumpLocalSidecarWriteRev() {
+  _localSidecarWriteRev += 1;
+  _hudStateMemo.clear();
+}
+
+function getInPlaceholders(count) {
+  const n = Math.max(1, Math.trunc(Number(count) || 1));
+  let hit = _inPlaceholdersCache.get(n);
+  if (!hit) {
+    hit = Array.from({ length: n }, () => "?").join(",");
+    _inPlaceholdersCache.set(n, hit);
+  }
+  return hit;
+}
 
 function getHtmlMtimeMs() {
   const now = Date.now();
@@ -258,8 +298,32 @@ function getCachedPluginVersion() {
   } catch {
     // fall through to readLocalVersion
   }
-  _cachedPluginVersion = readLocalVersion(PLUGIN_ROOT) || "1.4.0";
+  _cachedPluginVersion = readLocalVersion(PLUGIN_ROOT) || LOCAL_FALLBACK_VERSION;
   return _cachedPluginVersion;
+}
+
+function computeModelCatalogSignature(catalog) {
+  if (!catalog || typeof catalog !== "object") return "empty";
+  try {
+    if (Array.isArray(catalog)) {
+      return catalog.map((m) => `${m?.engine || ""}:${m?.id || m?.model || ""}:${(m?.efforts || []).join(",")}`).join("|");
+    }
+    const parts = [];
+    for (const [k, v] of Object.entries(catalog)) {
+      if (Array.isArray(v)) {
+        parts.push(
+          `${k}=[${v.map((m) => `${m?.id || m?.model || ""}:${m?.available === false ? 0 : 1}`).join(",")}]`
+        );
+      } else if (v && typeof v === "object") {
+        parts.push(`${k}:${JSON.stringify(v).length}`);
+      } else {
+        parts.push(`${k}:${String(v)}`);
+      }
+    }
+    return parts.join(";");
+  } catch {
+    return "sig";
+  }
 }
 
 function getCachedModelCatalog() {
@@ -269,9 +333,15 @@ function getCachedModelCatalog() {
     return _cachedModelCatalog;
   }
   _cachedModelCatalog = getConfigurableModelCatalog();
+  _cachedModelCatalogSig = computeModelCatalogSignature(_cachedModelCatalog);
   _cachedModelCatalogKey = key;
   _cachedModelCatalogAt = now;
   return _cachedModelCatalog;
+}
+
+function getStaticRevision(localVersion = getCachedPluginVersion()) {
+  getCachedModelCatalog();
+  return `${localVersion}:${_cachedModelCatalogSig}`;
 }
 
 function getStoreSchemaCache(store) {
@@ -285,7 +355,73 @@ function getStoreSchemaCache(store) {
 
 function prepareStoreStmt(store, sql) {
   if (typeof store._stmt === "function") return store._stmt(sql);
-  return store.db.prepare(sql);
+  let map = _fallbackStmtCache.get(store);
+  if (!map) {
+    map = new Map();
+    _fallbackStmtCache.set(store, map);
+  }
+  let stmt = map.get(sql);
+  if (!stmt) {
+    stmt = store.db.prepare(sql);
+    map.set(sql, stmt);
+  }
+  return stmt;
+}
+
+function readStoreRevision(store) {
+  if (!store) return `0:${_localSidecarWriteRev}`;
+  if (typeof store.getStoreRevision === "function") {
+    try {
+      const rev = store.getStoreRevision();
+      if (rev !== undefined && rev !== null && rev !== "") {
+        return `${rev}:${_localSidecarWriteRev}`;
+      }
+    } catch {}
+  }
+  let dataVer = 0;
+  try {
+    const row = prepareStoreStmt(store, "PRAGMA data_version").get();
+    dataVer = Number(row?.data_version ?? 0) || 0;
+  } catch {}
+  return `${dataVer}:${_localSidecarWriteRev}`;
+}
+
+function readQuotaRevision(store) {
+  const bp = readCodexBackpressureActive(store) ? 1 : 0;
+  if (!store) return `0:0:${bp}:${_localQuotaWriteRev}`;
+  try {
+    const row = prepareStoreStmt(
+      store,
+      "SELECT COUNT(*) AS cnt, COALESCE(MAX(updated_at), 0) AS max_ts FROM quota_cache"
+    ).get();
+    return `${Number(row?.cnt || 0)}:${Number(row?.max_ts || 0)}:${bp}:${_localQuotaWriteRev}`;
+  } catch {
+    return `0:0:${bp}:${_localQuotaWriteRev}`;
+  }
+}
+
+function maybeTriggerBackgroundQuotaRefresh(store, colonyId = null) {
+  const now = Date.now();
+  if (now - _lastBgQuotaRefreshAt < BG_QUOTA_REFRESH_MIN_INTERVAL_MS) return;
+  _lastBgQuotaRefreshAt = now;
+  try {
+    triggerQuotaRefresh(store, { force: false, colonyId, timeoutMs: 5000 });
+  } catch {}
+}
+
+function buildStateRev({
+  mode,
+  convId,
+  activeColonyId,
+  acceptedRequestedId,
+  channelFilter,
+  storeRevision,
+  quotaRevision,
+  uiMtime,
+  autoUpdateEnabled,
+  codexAutoArchive
+}) {
+  return `${mode}|${convId}|${activeColonyId}|${acceptedRequestedId}|${channelFilter}|s:${storeRevision}|q:${quotaRevision}|u:${uiMtime}|au:${autoUpdateEnabled ? 1 : 0}|ca:${codexAutoArchive ? 1 : 0}`;
 }
 
 export function getRuntimeStore() {
@@ -299,6 +435,8 @@ export function getRuntimeStore() {
 }
 
 export function closeRuntimeStore() {
+  stopDbWalWatcher();
+  _hudStateMemo.clear();
   if (_runtimeStore) {
     try {
       _runtimeStore.close();
@@ -307,46 +445,160 @@ export function closeRuntimeStore() {
   }
 }
 
-function getHtmlContent() {
+function makeWeakEtag(byteLength, mtimeMs) {
+  return `W/"${Math.max(0, Number(byteLength) || 0).toString(16)}-${Math.max(0, Math.trunc(Number(mtimeMs) || 0)).toString(16)}"`;
+}
+
+function getTextFileBundle(filePath, currentCache, { compress = true, fallbackFn = null } = {}) {
   try {
-    const stat = fs.statSync(HTML_FILE);
-    if (stat.mtimeMs !== _cachedHtmlMtimeMs || !_cachedHtml) {
-      _cachedHtml = fs.readFileSync(HTML_FILE, "utf8");
-      _cachedHtmlMtimeMs = stat.mtimeMs;
+    const stat = fs.statSync(filePath);
+    if (currentCache && currentCache.mtimeMs === stat.mtimeMs && currentCache.rawBuf) {
+      return currentCache;
     }
-    return _cachedHtml;
+    const rawBuf = fs.readFileSync(filePath);
+    const text = rawBuf.toString("utf8");
+    const gzipBuf = compress ? gzipSync(rawBuf, { level: 6 }) : null;
+    const etag = makeWeakEtag(rawBuf.length, stat.mtimeMs);
+    return { mtimeMs: stat.mtimeMs, text, rawBuf, gzipBuf, etag };
   } catch (err) {
-    return `<!DOCTYPE html><html lang="zh-CN"><body><pre>Failed to load index.html: ${String(err?.message || err)}</pre></body></html>`;
+    const fallbackText = typeof fallbackFn === "function" ? fallbackFn(err) : "";
+    const rawBuf = Buffer.from(fallbackText, "utf8");
+    return { mtimeMs: -1, text: fallbackText, rawBuf, gzipBuf: null, etag: null };
   }
 }
 
-function getHudHtmlContent() {
-  try {
-    const stat = fs.statSync(HUD_HTML_FILE);
-    if (stat.mtimeMs !== _cachedHudHtmlMtimeMs || !_cachedHudHtml) {
-      _cachedHudHtml = fs.readFileSync(HUD_HTML_FILE, "utf8");
-      _cachedHudHtmlMtimeMs = stat.mtimeMs;
-    }
-    return _cachedHudHtml;
-  } catch (err) {
-    return `<!DOCTYPE html><html lang="zh-CN"><body><pre>Failed to load hud.html: ${String(err?.message || err)}</pre></body></html>`;
+function getHtmlBundle() {
+  _htmlBundle = getTextFileBundle(HTML_FILE, _htmlBundle, {
+    compress: true,
+    fallbackFn: (err) =>
+      `<!DOCTYPE html><html lang="zh-CN"><body><pre>Failed to load index.html: ${String(err?.message || err)}</pre></body></html>`
+  });
+  if (_htmlBundle.mtimeMs >= 0) {
+    _lastHtmlMtimeMs = Math.trunc(_htmlBundle.mtimeMs);
+    _htmlMtimeCheckedAt = Date.now();
   }
+  return _htmlBundle;
+}
+
+function getHudHtmlBundle() {
+  _hudHtmlBundle = getTextFileBundle(HUD_HTML_FILE, _hudHtmlBundle, {
+    compress: true,
+    fallbackFn: (err) =>
+      `<!DOCTYPE html><html lang="zh-CN"><body><pre>Failed to load hud.html: ${String(err?.message || err)}</pre></body></html>`
+  });
+  return _hudHtmlBundle;
 }
 
 const FALLBACK_HUD_WORKER_JS =
   'let _t = null;\nfunction start(ms) { if (_t) clearInterval(_t); const iv = Math.max(250, Number(ms) || 1000); _t = setInterval(() => postMessage({ type: "tick", now: Date.now() }), iv); }\naddEventListener("message", (e) => { if (e.data?.type === "stop") { if (_t) { clearInterval(_t); _t = null; } } else if (e.data?.type === "start") { start(e.data.intervalMs); } });\nstart(1000);\n';
 
+function getHudWorkerBundle() {
+  _hudWorkerBundle = getTextFileBundle(HUD_WORKER_FILE, _hudWorkerBundle, {
+    compress: true,
+    fallbackFn: () => FALLBACK_HUD_WORKER_JS
+  });
+  return _hudWorkerBundle;
+}
+
+function getHtmlContent() {
+  return getHtmlBundle().text;
+}
+
+function getHudHtmlContent() {
+  return getHudHtmlBundle().text;
+}
+
 function getHudWorkerContent() {
+  return getHudWorkerBundle().text;
+}
+
+function getCachedAssetEntry(absPath) {
   try {
-    const stat = fs.statSync(HUD_WORKER_FILE);
-    if (stat.mtimeMs !== _cachedHudWorkerMtimeMs || !_cachedHudWorker) {
-      _cachedHudWorker = fs.readFileSync(HUD_WORKER_FILE, "utf8");
-      _cachedHudWorkerMtimeMs = stat.mtimeMs;
+    const stat = fs.statSync(absPath);
+    if (!stat.isFile()) return null;
+    const hit = _assetBundleCache.get(absPath);
+    if (hit && hit.mtimeMs === stat.mtimeMs && hit.buf) {
+      return hit;
     }
-    return _cachedHudWorker;
+    const buf = fs.readFileSync(absPath);
+    const entry = {
+      buf,
+      etag: makeWeakEtag(buf.length, stat.mtimeMs),
+      mtimeMs: stat.mtimeMs
+    };
+    if (_assetBundleCache.size >= ASSET_BUNDLE_CACHE_MAX && !_assetBundleCache.has(absPath)) {
+      const oldestKey = _assetBundleCache.keys().next().value;
+      if (oldestKey !== undefined) _assetBundleCache.delete(oldestKey);
+    }
+    _assetBundleCache.set(absPath, entry);
+    return entry;
   } catch {
-    return FALLBACK_HUD_WORKER_JS;
+    return null;
   }
+}
+
+function matchesIfNoneMatch(ifNoneMatchHeader, etag) {
+  if (!ifNoneMatchHeader || !etag) return false;
+  const raw = String(ifNoneMatchHeader).trim();
+  if (!raw) return false;
+  if (raw === "*") return true;
+  const cleanTarget = etag.replace(/^W\//i, "").trim();
+  return raw
+    .split(",")
+    .map((part) => part.trim())
+    .some((candidate) => candidate === etag || candidate.replace(/^W\//i, "").trim() === cleanTarget);
+}
+
+function acceptsGzip(req) {
+  const ae = String(req?.headers?.["accept-encoding"] || "");
+  if (!ae) return false;
+  for (const part of ae.split(",")) {
+    const [coding, ...params] = part.trim().toLowerCase().split(";");
+    const cleanCoding = coding.trim();
+    if (cleanCoding === "gzip") {
+      const qParam = params.map((p) => p.trim()).find((p) => p.startsWith("q="));
+      if (qParam) {
+        const q = Number(qParam.slice(2));
+        if (Number.isFinite(q) && q <= 0) return false;
+      }
+      return true;
+    }
+  }
+  return false;
+}
+
+function serveBufferedWithEtag(req, res, { rawBuf, gzipBuf = null, etag = null, contentType, headers = {} }) {
+  const varyHeaders = gzipBuf ? { Vary: "Accept-Encoding" } : {};
+  const etagHeaders = etag ? { ETag: etag } : {};
+  if (etag && matchesIfNoneMatch(req.headers["if-none-match"], etag)) {
+    res.writeHead(304, {
+      ...headers,
+      ...etagHeaders,
+      ...varyHeaders
+    });
+    res.end();
+    return;
+  }
+  if (gzipBuf && acceptsGzip(req)) {
+    res.writeHead(200, {
+      "Content-Type": contentType,
+      ...headers,
+      ...etagHeaders,
+      ...varyHeaders,
+      "Content-Encoding": "gzip",
+      "Content-Length": gzipBuf.length
+    });
+    res.end(gzipBuf);
+    return;
+  }
+  res.writeHead(200, {
+    "Content-Type": contentType,
+    ...headers,
+    ...etagHeaders,
+    ...varyHeaders,
+    "Content-Length": rawBuf.length
+  });
+  res.end(rawBuf);
 }
 
 export function recordSidecarHostFocus({ conversationId = "", colonyId = "", now = Date.now() } = {}) {
@@ -358,6 +610,7 @@ export function recordSidecarHostFocus({ conversationId = "", colonyId = "", now
     colonyId: cleanColony,
     ts: Number.isFinite(Number(now)) ? Number(now) : Date.now()
   };
+  _hudStateMemo.clear();
   return _lastSidecarHostFocus;
 }
 
@@ -367,6 +620,92 @@ export function getLastSidecarHostFocus() {
 
 export function resetSidecarHostFocus() {
   _lastSidecarHostFocus = { conversationId: "", colonyId: "", ts: 0 };
+  _hudStateMemo.clear();
+}
+
+function stopDbWalWatcher() {
+  if (_dbWatchDebounceTimer) {
+    clearTimeout(_dbWatchDebounceTimer);
+    _dbWatchDebounceTimer = null;
+  }
+  if (_dbWalProbeTimer) {
+    clearInterval(_dbWalProbeTimer);
+    _dbWalProbeTimer = null;
+  }
+  if (_dbDirWatcher) {
+    try {
+      _dbDirWatcher.close();
+    } catch {}
+    _dbDirWatcher = null;
+  }
+  _dbWatcherDir = "";
+  _dbWatcherBase = "";
+  _lastProbedStoreRev = "";
+}
+
+function maybeStopDbWalWatcherIfIdle() {
+  if (_hudStreamClients.size === 0 && _stateStreamClients.size === 0) {
+    stopDbWalWatcher();
+  }
+}
+
+function scheduleWalDebouncedBroadcast() {
+  if (_dbWatchDebounceTimer) return;
+  _dbWatchDebounceTimer = setTimeout(() => {
+    _dbWatchDebounceTimer = null;
+    broadcastRealtimeStreams();
+  }, DB_WAL_WATCH_DEBOUNCE_MS);
+  _dbWatchDebounceTimer.unref?.();
+}
+
+function ensureDbWalWatcher() {
+  if (_hudStreamClients.size === 0 && _stateStreamClients.size === 0) return;
+  try {
+    const dbPath = resolveColonyDbPath();
+    const dbDir = path.dirname(dbPath);
+    const dbBase = path.basename(dbPath);
+    if (_dbDirWatcher && _dbWatcherDir === dbDir && _dbWatcherBase === dbBase) {
+      return;
+    }
+    stopDbWalWatcher();
+    if (!fs.existsSync(dbDir)) return;
+    const watcher = fs.watch(dbDir, { persistent: false }, (_eventType, filename) => {
+      if (filename) {
+        const name = String(filename);
+        if (name && name !== dbBase && !name.startsWith(`${dbBase}-`)) return;
+      }
+      scheduleWalDebouncedBroadcast();
+    });
+    watcher.on("error", () => {
+      stopDbWalWatcher();
+    });
+    watcher.unref?.();
+    _dbDirWatcher = watcher;
+    _dbWatcherDir = dbDir;
+    _dbWatcherBase = dbBase;
+
+    // On Windows NTFS, SQLite WAL with PRAGMA synchronous=NORMAL writes frames without FlushFileBuffers,
+    // which may not trigger ReadDirectoryChangesW when overwriting pre-allocated WAL pages.
+    // Pair fs.watch with an O(1) mmap data_version integer check (zero table SQL, ~1.5us) while SSE is active.
+    if (process.platform === "win32") {
+      _lastProbedStoreRev = readStoreRevision(_runtimeStore);
+      _dbWalProbeTimer = setInterval(() => {
+        if (_hudStreamClients.size === 0 && _stateStreamClients.size === 0) {
+          stopDbWalWatcher();
+          return;
+        }
+        if (!_runtimeStore) return;
+        const curRev = readStoreRevision(_runtimeStore);
+        if (curRev !== _lastProbedStoreRev) {
+          _lastProbedStoreRev = curRev;
+          broadcastRealtimeStreams();
+        }
+      }, DB_WAL_WATCH_DEBOUNCE_MS);
+      _dbWalProbeTimer.unref?.();
+    }
+  } catch {
+    stopDbWalWatcher();
+  }
 }
 
 function computeHudStateSignature(payload) {
@@ -389,6 +728,7 @@ function removeHudStreamClient(client) {
     clearInterval(_hudStreamTimer);
     _hudStreamTimer = null;
   }
+  maybeStopDbWalWatcherIfIdle();
 }
 
 function pushHudStreamClient(client, now = Date.now(), { force = false } = {}) {
@@ -423,23 +763,177 @@ export function broadcastHudStreamUpdate() {
 function ensureHudStreamTimer() {
   if (_hudStreamTimer || _hudStreamClients.size === 0) return;
   _hudStreamTimer = setInterval(() => {
+    ensureDbWalWatcher();
     broadcastHudStreamUpdate();
   }, HUD_STREAM_POLL_MS);
   _hudStreamTimer.unref?.();
 }
 
-function closeHudStreamClientsForServer(srv) {
+function removeStateStreamClient(client) {
+  if (!client || !_stateStreamClients.has(client)) return;
+  _stateStreamClients.delete(client);
+  try {
+    if (client.res && !client.res.writableEnded) {
+      client.res.end();
+    }
+  } catch {}
+  if (_stateStreamClients.size === 0 && _stateStreamTimer) {
+    clearInterval(_stateStreamTimer);
+    _stateStreamTimer = null;
+  }
+  maybeStopDbWalWatcherIfIdle();
+}
+
+function getStateStreamPayload(params = {}, { mode = "standalone" } = {}) {
+  const store = getRuntimeStore();
+  const convId = typeof params.conversationId === "string" ? params.conversationId.trim() : "";
+  const requestedId =
+    typeof params.colonyId === "string" && params.colonyId.trim() && params.colonyId.trim() !== "latest"
+      ? params.colonyId.trim()
+      : null;
+  const channelFilter = typeof params.channel === "string" ? params.channel.trim() : "";
+  const missingConversationId = mode === "sidecar" && !convId;
+  const isolatedByConversation = Boolean(convId) || mode === "sidecar";
+
+  let activeColony = null;
+  let acceptedRequestedId = null;
+  if (!missingConversationId) {
+    if (isolatedByConversation) {
+      if (requestedId) {
+        const found = store.getColony(requestedId);
+        if (found && String(found.conversation_id || "") === convId) {
+          activeColony = found;
+          acceptedRequestedId = found.id;
+        }
+      }
+      if (!activeColony) {
+        activeColony = resolveColonyByConversation(store, convId);
+      }
+    } else {
+      if (requestedId) {
+        const found = store.getColony(requestedId);
+        if (found) {
+          activeColony = found;
+          acceptedRequestedId = found.id;
+        }
+      }
+      if (!activeColony) {
+        activeColony = store.getColony(null);
+      }
+    }
+  }
+
+  const localVersion = getCachedPluginVersion();
+  const uiMtime = getHtmlMtimeMs();
+  const autoUpdateEnabled = readAutoUpdateEnabled(store);
+  const codexAutoArchive = readCodexAutoArchiveEnabled(store);
+  const storeRevision = readStoreRevision(store);
+  const quotaRevision = readQuotaRevision(store);
+  const stateRev = buildStateRev({
+    mode,
+    convId,
+    activeColonyId: activeColony?.id || "none",
+    acceptedRequestedId: acceptedRequestedId || "auto",
+    channelFilter,
+    storeRevision,
+    quotaRevision,
+    uiMtime,
+    autoUpdateEnabled,
+    codexAutoArchive
+  });
+  const staticRev = getStaticRevision(localVersion);
+  const head = activeColony ? store.getLatestSeq(activeColony.id) : 0;
+  const nowMs = Date.now();
+  return {
+    ok: true,
+    mode,
+    conversationId: convId,
+    colonyId: activeColony?.id || null,
+    selectedColonyId: acceptedRequestedId,
+    head,
+    stateRev,
+    staticRev,
+    storeRevision,
+    uiMtime,
+    pluginVersion: localVersion,
+    timestamp: new Date(nowMs).toISOString(),
+    serverTime: nowMs
+  };
+}
+
+function pushStateStreamClient(client, now = Date.now(), { force = false } = {}) {
+  if (!client || !client.res || client.res.writableEnded || client.res.destroyed) {
+    removeStateStreamClient(client);
+    return;
+  }
+  try {
+    const payload = getStateStreamPayload(client.params, { mode: client.mode });
+    if (force || payload.stateRev !== client.lastStateRev) {
+      client.res.write(`event: state\ndata: ${JSON.stringify(payload)}\n\n`);
+      client.lastStateRev = payload.stateRev;
+      client.lastSentAt = now;
+    } else if (now - client.lastSentAt >= STATE_STREAM_KEEPALIVE_MS) {
+      client.res.write(": keepalive\n\n");
+      client.lastSentAt = now;
+    }
+  } catch {
+    removeStateStreamClient(client);
+  }
+}
+
+export function broadcastStateStreamUpdate() {
+  if (_stateStreamClients.size === 0) return;
+  const now = Date.now();
+  for (const client of Array.from(_stateStreamClients)) {
+    pushStateStreamClient(client, now, { force: false });
+  }
+}
+
+export function broadcastRealtimeStreams() {
+  broadcastHudStreamUpdate();
+  broadcastStateStreamUpdate();
+}
+
+function ensureStateStreamTimer() {
+  if (_stateStreamTimer || _stateStreamClients.size === 0) return;
+  _stateStreamTimer = setInterval(() => {
+    ensureDbWalWatcher();
+    broadcastStateStreamUpdate();
+  }, STATE_STREAM_POLL_MS);
+  _stateStreamTimer.unref?.();
+}
+
+function closeStreamClientsForServer(srv) {
   for (const client of Array.from(_hudStreamClients)) {
     if (client.srv === srv) {
       removeHudStreamClient(client);
     }
   }
+  for (const client of Array.from(_stateStreamClients)) {
+    if (client.srv === srv) {
+      removeStateStreamClient(client);
+    }
+  }
+}
+
+export function closeAllStateStreamClients() {
+  for (const client of Array.from(_stateStreamClients)) {
+    removeStateStreamClient(client);
+  }
+}
+
+export function getStateStreamClientCount() {
+  return _stateStreamClients.size;
 }
 
 export function closeAllHudStreamClients() {
   for (const client of Array.from(_hudStreamClients)) {
     removeHudStreamClient(client);
   }
+  for (const client of Array.from(_stateStreamClients)) {
+    removeStateStreamClient(client);
+  }
+  stopDbWalWatcher();
 }
 
 export function getHudStreamClientCount() {
@@ -473,11 +967,12 @@ function tableExists(store, tableName) {
 }
 
 function hasColumn(store, tableName, columnName) {
+  if (!/^[a-zA-Z0-9_]+$/.test(String(tableName || ""))) return false;
   const cache = getStoreSchemaCache(store);
   const key = `col:${tableName}:${columnName}`;
   if (cache.has(key)) return cache.get(key);
   try {
-    const rows = store.db.prepare(`PRAGMA table_info(${tableName})`).all();
+    const rows = prepareStoreStmt(store, `PRAGMA table_info(${tableName})`).all();
     const exists = rows.some((r) => r && r.name === columnName);
     cache.set(key, exists);
     return exists;
@@ -486,9 +981,16 @@ function hasColumn(store, tableName, columnName) {
   }
 }
 
-function cleanTaskTitle(raw, fallback = "执行子任务") {
+function cleanTaskTitle(raw, fallback = "执行子任务", cacheMeta = null) {
   const fb = String(fallback || "执行子任务").trim() || "执行子任务";
-  let s = String(raw || "");
+  const rawStr = String(raw || "");
+  const taskIdKey = cacheMeta && cacheMeta.taskId !== undefined ? String(cacheMeta.taskId) : "";
+  const updatedAtKey = cacheMeta && cacheMeta.updatedAt !== undefined ? Number(cacheMeta.updatedAt || 0) : 0;
+  const memoKey = `${taskIdKey}:${updatedAtKey}:${rawStr}\u0000${fb}`;
+  const cached = _taskTitleMemo.get(memoKey);
+  if (cached !== undefined) return cached;
+
+  let s = rawStr;
   if (storeSanitizeTaskTitle) {
     try {
       const fromStore = storeSanitizeTaskTitle(s, fb);
@@ -510,10 +1012,19 @@ function cleanTaskTitle(raw, fallback = "执行子任务") {
     .replace(/\s+/g, " ")
     .trim();
 
-  if (!s) return fb;
-  const firstClause = s.split(/\n|[。！？;；]|(?:\.\s+)/)[0]?.trim() || s;
-  const clean = firstClause.replace(/^[-•·\d.)\s]+/, "").trim() || fb;
-  return clean.length > 48 ? `${clean.slice(0, 47)}…` : clean;
+  let result = fb;
+  if (s) {
+    const firstClause = s.split(/\n|[。！？;；]|(?:\.\s+)/)[0]?.trim() || s;
+    const clean = firstClause.replace(/^[-•·\d.)\s]+/, "").trim() || fb;
+    result = clean.length > 48 ? `${clean.slice(0, 47)}…` : clean;
+  }
+
+  if (_taskTitleMemo.size >= TASK_TITLE_CACHE_MAX) {
+    const oldest = _taskTitleMemo.keys().next().value;
+    if (oldest !== undefined) _taskTitleMemo.delete(oldest);
+  }
+  _taskTitleMemo.set(memoKey, result);
+  return result;
 }
 
 function inferTaskChannel(task, antByName) {
@@ -710,20 +1221,20 @@ function listColoniesWithCounts(store, limit = 30, { conversationId = "" } = {})
         msgCounts.set(ids[0], Number(msgRow.total || 0));
       }
     } else {
-      const placeholders = ids.map(() => "?").join(",");
-      const antRows = store.db
-        .prepare(
-          `SELECT colony_id, COUNT(*) AS total, SUM(CASE WHEN state IN ('working', 'queued') THEN 1 ELSE 0 END) AS busy, SUM(CASE WHEN state = 'done' THEN 1 ELSE 0 END) AS done FROM ants WHERE colony_id IN (${placeholders}) GROUP BY colony_id`
-        )
-        .all(...ids);
+      const placeholders = getInPlaceholders(ids.length);
+      const antRows = prepareStoreStmt(
+        store,
+        `SELECT colony_id, COUNT(*) AS total, SUM(CASE WHEN state IN ('working', 'queued') THEN 1 ELSE 0 END) AS busy, SUM(CASE WHEN state = 'done' THEN 1 ELSE 0 END) AS done FROM ants WHERE colony_id IN (${placeholders}) GROUP BY colony_id`
+      ).all(...ids);
       for (const r of antRows) {
         antCounts.set(r.colony_id, Number(r.total || 0));
         workingCounts.set(r.colony_id, Number(r.busy || 0));
         doneCounts.set(r.colony_id, Number(r.done || 0));
       }
-      const msgRows = store.db
-        .prepare(`SELECT colony_id, COUNT(*) AS total FROM messages WHERE colony_id IN (${placeholders}) GROUP BY colony_id`)
-        .all(...ids);
+      const msgRows = prepareStoreStmt(
+        store,
+        `SELECT colony_id, COUNT(*) AS total FROM messages WHERE colony_id IN (${placeholders}) GROUP BY colony_id`
+      ).all(...ids);
       for (const r of msgRows) {
         msgCounts.set(r.colony_id, Number(r.total || 0));
       }
@@ -748,9 +1259,10 @@ function resolveColonyByConversation(store, convId, scopedColonies = []) {
       const found = store.getColonyByConversation(convId);
       if (found && String(found.conversation_id || "") === convId) return found;
     } else {
-      const row = store.db
-        .prepare("SELECT * FROM colonies WHERE conversation_id = ? ORDER BY updated_at DESC LIMIT 1")
-        .get(convId);
+      const row = prepareStoreStmt(
+        store,
+        "SELECT * FROM colonies WHERE conversation_id = ? ORDER BY updated_at DESC LIMIT 1"
+      ).get(convId);
       if (row) return row;
     }
   } catch {
@@ -778,11 +1290,24 @@ function mapMessageRow(r) {
   };
 }
 
-function queryColonyMessages(store, colonyId, { channel = "", limit = 200, sinceHead = 0 } = {}) {
+function queryColonyMessages(store, colonyId, { channel = "", limit = 200, sinceHead = 0, beforeSeq = 0 } = {}) {
   const cap = Math.max(1, Math.min(500, Number(limit) || 200));
   const since = Math.max(0, Math.trunc(Number(sinceHead) || 0));
+  const before = Math.max(0, Math.trunc(Number(beforeSeq) || 0));
   let rows;
-  if (since > 0) {
+  if (before > 0) {
+    if (channel && channel !== "*" && channel !== "all") {
+      rows = prepareStoreStmt(
+        store,
+        "SELECT * FROM (SELECT * FROM messages WHERE colony_id = ? AND channel = ? AND seq < ? ORDER BY seq DESC LIMIT ?) ORDER BY seq ASC"
+      ).all(colonyId, channel, before, cap);
+    } else {
+      rows = prepareStoreStmt(
+        store,
+        "SELECT * FROM (SELECT * FROM messages WHERE colony_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?) ORDER BY seq ASC"
+      ).all(colonyId, before, cap);
+    }
+  } else if (since > 0) {
     if (channel && channel !== "*" && channel !== "all") {
       rows = prepareStoreStmt(
         store,
@@ -808,6 +1333,20 @@ function queryColonyMessages(store, colonyId, { channel = "", limit = 200, since
   return rows.map(mapMessageRow);
 }
 
+function queryHudMessages(store, colonyId, limit = 20) {
+  const cap = Math.max(1, Math.min(50, Number(limit) || 20));
+  const rows = prepareStoreStmt(
+    store,
+    `SELECT seq, colony_id, channel, sender, sender_engine, sender_model, recipient, kind,
+            SUBSTR(COALESCE(summary, ''), 1, 160) AS summary,
+            SUBSTR(COALESCE(content, ''), 1, 240) AS content,
+            refs_json, duration_ms, total_tokens, created_at
+     FROM (SELECT * FROM messages WHERE colony_id = ? ORDER BY seq DESC LIMIT ?)
+     ORDER BY seq ASC`
+  ).all(colonyId, cap);
+  return rows.map(mapMessageRow);
+}
+
 function queryChannelCounts(store, colonyId) {
   try {
     const rows = prepareStoreStmt(
@@ -830,9 +1369,9 @@ function queryColonyTasks(store, colonyId, ants = [], messages = []) {
     if (typeof store.listTasks === "function") {
       rawTasks = store.listTasks(colonyId) || [];
     } else if (tableExists(store, "tasks")) {
-      rawTasks = store.db
-        .prepare("SELECT * FROM tasks WHERE colony_id = ? ORDER BY created_at ASC")
-        .all(colonyId);
+      rawTasks = prepareStoreStmt(store, "SELECT * FROM tasks WHERE colony_id = ? ORDER BY created_at ASC").all(
+        colonyId
+      );
     }
   } catch {
     rawTasks = [];
@@ -845,10 +1384,12 @@ function queryColonyTasks(store, colonyId, ants = [], messages = []) {
       const assignee = String(t.assignee || "");
       const ant = assignee ? antByName.get(assignee) : null;
       const roleFallback = ant?.role ? `${ant.role} · @${assignee}` : assignee ? `@${assignee} 子任务` : "未命名子任务";
+      const taskId = String(t.task_id ?? t.id ?? "");
+      const updatedAt = Number(t.updated_at || 0);
       return {
-        task_id: String(t.task_id ?? t.id ?? ""),
+        task_id: taskId,
         colony_id: t.colony_id || colonyId,
-        title: cleanTaskTitle(t.title, roleFallback),
+        title: cleanTaskTitle(t.title, roleFallback, { taskId, updatedAt }),
         assignee,
         channel,
         group_id: String(t.group_id || "").trim() || defGroup.group_id,
@@ -857,7 +1398,7 @@ function queryColonyTasks(store, colonyId, ants = [], messages = []) {
         status: String(t.status || "queued"),
         result_seq: Number(t.result_seq || 0) || null,
         created_at: Number(t.created_at || 0),
-        updated_at: Number(t.updated_at || 0)
+        updated_at: updatedAt
       };
     });
   }
@@ -883,10 +1424,12 @@ function queryColonyTasks(store, colonyId, ants = [], messages = []) {
           : "queued";
       const channel = String(a.channel || "code").trim().toLowerCase() || "code";
       const defGroup = DEFAULT_TASK_GROUPS[channel] || DEFAULT_TASK_GROUPS.main;
+      const taskId = `ant:${a.name}`;
+      const updatedAt = Number(a.updated_at || 0);
       return {
-        task_id: `ant:${a.name}`,
+        task_id: taskId,
         colony_id: colonyId,
-        title: cleanTaskTitle(`${a.role || "worker"} · @${a.name}`, `@${a.name}`),
+        title: cleanTaskTitle(`${a.role || "worker"} · @${a.name}`, `@${a.name}`, { taskId, updatedAt }),
         assignee: a.name,
         channel,
         group_id: defGroup.group_id,
@@ -895,7 +1438,7 @@ function queryColonyTasks(store, colonyId, ants = [], messages = []) {
         status: st,
         result_seq: st === "done" ? lastSeqBySender.get(a.name) || null : null,
         created_at: Number(a.created_at || 0),
-        updated_at: Number(a.updated_at || 0)
+        updated_at: updatedAt
       };
     });
 }
@@ -996,9 +1539,10 @@ function queryColonyIncidents(store, colonyId, limit = 50) {
       return store.listIncidents(colonyId, limit) || [];
     }
     if (!tableExists(store, "incidents")) return [];
-    return store.db
-      .prepare("SELECT * FROM incidents WHERE colony_id = ? ORDER BY created_at DESC, id DESC LIMIT ?")
-      .all(colonyId, limit);
+    return prepareStoreStmt(
+      store,
+      "SELECT * FROM incidents WHERE colony_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+    ).all(colonyId, limit);
   } catch {
     return [];
   }
@@ -1012,15 +1556,28 @@ function classifyAntEngine(ant) {
   return "native";
 }
 
-function getEngineTokenStats(store, quotas, workerAnts = null) {
+function getEngineTokenStats(store, quotas, workerAnts = null, colonyId = null) {
+  const cleanColonyId =
+    typeof colonyId === "string" && colonyId.trim()
+      ? colonyId.trim()
+      : typeof quotas === "string" && quotas.trim()
+        ? quotas.trim()
+        : "";
+  const effectiveQuotas = quotas && typeof quotas === "object" ? quotas : {};
   const stats = {
     native: { colonyTokens: 0, colonyCalls: 0, totalTokens: 0 },
     codex: { colonyTokens: 0, colonyCalls: 0, totalTokens: 0 },
     dsh: { colonyTokens: 0, colonyCalls: 0, totalTokens: 0 }
   };
-  const totals = prepareStoreStmt(
-    store, "SELECT engine, SUM(COALESCE(total_tokens, 0)) AS tok FROM ants GROUP BY engine"
-  ).all();
+  const totals = cleanColonyId
+    ? prepareStoreStmt(
+        store,
+        "SELECT engine, model, SUM(COALESCE(total_tokens, 0)) AS tok FROM ants WHERE colony_id = ? GROUP BY engine, model"
+      ).all(cleanColonyId)
+    : prepareStoreStmt(
+        store,
+        "SELECT engine, model, SUM(COALESCE(total_tokens, 0)) AS tok FROM ants GROUP BY engine, model"
+      ).all();
   for (const row of totals) stats[classifyAntEngine(row)].totalTokens += Number(row.tok || 0);
   for (const ant of workerAnts || []) {
     const engine = stats[classifyAntEngine(ant)];
@@ -1028,10 +1585,10 @@ function getEngineTokenStats(store, quotas, workerAnts = null) {
     engine.colonyCalls += Number(ant.turns || 0);
   }
   if (workerAnts) {
-    stats.dsh.colonyTokens = Math.max(stats.dsh.colonyTokens, Number(quotas.dsh?.colonyTokens || 0));
-    stats.dsh.colonyCalls = Math.max(stats.dsh.colonyCalls, Number(quotas.dsh?.colonyCalls || 0));
+    stats.dsh.colonyTokens = Math.max(stats.dsh.colonyTokens, Number(effectiveQuotas.dsh?.colonyTokens || 0));
+    stats.dsh.colonyCalls = Math.max(stats.dsh.colonyCalls, Number(effectiveQuotas.dsh?.colonyCalls || 0));
   }
-  stats.dsh.totalTokens = Math.max(stats.dsh.totalTokens, Number(quotas.dsh?.totalTokens || 0));
+  stats.dsh.totalTokens = Math.max(stats.dsh.totalTokens, Number(effectiveQuotas.dsh?.totalTokens || 0));
   return stats;
 }
 
@@ -1066,19 +1623,129 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
   const convId = typeof data.conversationId === "string" ? data.conversationId.trim() : "";
   const missingConversationId = mode === "sidecar" && !convId;
   const isolatedByConversation = Boolean(convId) || mode === "sidecar";
+  const channelFilter = typeof data.channel === "string" ? data.channel.trim() : "";
+  const requestedId =
+    typeof data.colonyId === "string" && data.colonyId.trim() && data.colonyId.trim() !== "latest"
+      ? data.colonyId.trim()
+      : null;
+
+  let activeColony = null;
+  let acceptedRequestedId = null;
+
+  if (!missingConversationId) {
+    if (isolatedByConversation) {
+      // Strict per-conversation isolation: NEVER leak colonies/messages from another conversation
+      if (requestedId) {
+        const found = store.getColony(requestedId);
+        if (found && String(found.conversation_id || "") === convId) {
+          activeColony = found;
+          acceptedRequestedId = found.id;
+        }
+      }
+      if (!activeColony) {
+        activeColony = resolveColonyByConversation(store, convId);
+      }
+    } else {
+      // Standalone browser mode (no conversationId): keep global fallback for dev/testing
+      if (requestedId) {
+        const found = store.getColony(requestedId);
+        if (found) {
+          activeColony = found;
+          acceptedRequestedId = found.id;
+        }
+      }
+      if (!activeColony) {
+        activeColony = store.getColony(null);
+      }
+    }
+  }
+
+  // Process hostFocusEvent BEFORE clientStateRev short-circuit so focus switches are never swallowed!
+  if (!missingConversationId && data?.hostFocusEvent === true) {
+    if (activeColony) {
+      recordSidecarHostFocus({
+        conversationId: convId || String(activeColony.conversation_id || ""),
+        colonyId: activeColony.id
+      });
+      broadcastRealtimeStreams();
+    } else if (convId) {
+      recordSidecarHostFocus({ conversationId: convId, colonyId: "" });
+      broadcastRealtimeStreams();
+    }
+  }
+
+  const localVersion = getCachedPluginVersion();
+  const uiMtime = getHtmlMtimeMs();
+  const autoUpdateEnabled = readAutoUpdateEnabled(store);
+  const codexAutoArchive = readCodexAutoArchiveEnabled(store);
+  const storeRevision = readStoreRevision(store);
+  const quotaRevision = readQuotaRevision(store);
+  const stateRev = buildStateRev({
+    mode,
+    convId,
+    activeColonyId: activeColony?.id || "none",
+    acceptedRequestedId: acceptedRequestedId || "auto",
+    channelFilter,
+    storeRevision,
+    quotaRevision,
+    uiMtime,
+    autoUpdateEnabled,
+    codexAutoArchive
+  });
+  const staticRev = getStaticRevision(localVersion);
+
+  const rawBeforeSeq = data?.beforeSeq;
+  const parsedBeforeSeq =
+    rawBeforeSeq !== undefined && rawBeforeSeq !== null && rawBeforeSeq !== ""
+      ? Math.trunc(Number(rawBeforeSeq))
+      : 0;
+  const hasBeforeSeq = Number.isInteger(parsedBeforeSeq) && parsedBeforeSeq > 0;
+  const clientStateRev = typeof data?.clientStateRev === "string" ? data.clientStateRev.trim() : "";
+
+  if (clientStateRev && clientStateRev === stateRev && !hasBeforeSeq) {
+    maybeTriggerBackgroundQuotaRefresh(store, activeColony?.id || null);
+    const nowMs = Date.now();
+    return {
+      ok: true,
+      unchanged: true,
+      stateRev,
+      staticRev,
+      pluginVersion: localVersion,
+      uiMtime,
+      timestamp: new Date(nowMs).toISOString(),
+      serverTime: nowMs
+    };
+  }
+
+  const clientStaticRev = typeof data?.clientStaticRev === "string" ? data.clientStaticRev.trim() : "";
+  const omitStatic = Boolean(clientStaticRev && clientStaticRev === staticRev);
+  const staticFields = omitStatic
+    ? { staticOmitted: true }
+    : {
+        configStages: CONFIG_STAGES,
+        recommendedPresets: RECOMMENDED_PRESETS,
+        recommendedChoicesByMode: RECOMMENDED_CHOICES_BY_MODE,
+        modelCatalog: getCachedModelCatalog(),
+        roleShortTags: ROLE_SHORT_TAGS || {},
+        roleExpertTitles: ROLE_EXPERT_TITLES
+      };
 
   // Strict embedded isolation: in sidecar mode without conversationId, REFUSE global fallback!
   if (missingConversationId) {
     const quotas = readCurrentQuotasNonBlocking(store, null);
     const roleConfig = store.getGlobalRoleConfig();
     const quotaRoutingAdvice = buildQuotaRoutingAdvice(quotas, roleConfig);
+    const nowMs = Date.now();
     return {
       ok: true,
-      timestamp: Date.now(),
-      uiMtime: getHtmlMtimeMs(),
-      pluginVersion: getCachedPluginVersion(),
-      autoUpdateEnabled: readAutoUpdateEnabled(store),
-      codexAutoArchive: readCodexAutoArchiveEnabled(store),
+      timestamp: nowMs,
+      serverTime: nowMs,
+      stateRev,
+      staticRev,
+      uiMtime,
+      pluginVersion: localVersion,
+      autoUpdateEnabled,
+      codexAutoArchive,
       mode,
       dbPath: store.dbPath,
       conversationId: "",
@@ -1090,10 +1757,7 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
       colony: null,
       configConfirmed: false,
       roleConfig,
-      configStages: CONFIG_STAGES,
-      recommendedPresets: RECOMMENDED_PRESETS,
-      recommendedChoicesByMode: RECOMMENDED_CHOICES_BY_MODE,
-      modelCatalog: getCachedModelCatalog(),
+      ...staticFields,
       ants: [],
       tasks: [],
       progress: { total: 0, completed: 0, working: 0, queued: 0, error: 0, blocked: 0, recovered: 0, pct: 0 },
@@ -1109,8 +1773,6 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
       cacheStats: emptyCacheStats(),
       engineTokenStats: getEngineTokenStats(store, quotas),
       quotaRoutingAdvice,
-      roleShortTags: ROLE_SHORT_TAGS || {},
-      roleExpertTitles: ROLE_EXPERT_TITLES,
       codexBackpressure: readCodexBackpressureActive(store),
       codexConcurrency: {
         activeCodex: 0,
@@ -1136,56 +1798,25 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
   }
 
   const colonies = listColoniesWithCounts(store, 30, { conversationId: convId });
-
-  const requestedId =
-    typeof data.colonyId === "string" && data.colonyId.trim() && data.colonyId.trim() !== "latest"
-      ? data.colonyId.trim()
-      : null;
-
-  let activeColony = null;
-  let acceptedRequestedId = null;
-
-  if (isolatedByConversation) {
-    // Strict per-conversation isolation: NEVER leak colonies/messages from another conversation
-    if (requestedId) {
-      const found = store.getColony(requestedId);
-      if (found && String(found.conversation_id || "") === convId) {
-        activeColony = found;
-        acceptedRequestedId = found.id;
-      }
-    }
-    if (!activeColony) {
-      activeColony = resolveColonyByConversation(store, convId, colonies);
-    }
-  } else {
-    // Standalone browser mode (no conversationId): keep global fallback for dev/testing
-    if (requestedId) {
-      const found = store.getColony(requestedId);
-      if (found) {
-        activeColony = found;
-        acceptedRequestedId = found.id;
-      }
-    }
-    if (!activeColony) {
-      activeColony = store.getColony(null);
-    }
+  if (!activeColony && isolatedByConversation && colonies.length > 0) {
+    activeColony = colonies[0];
   }
 
   if (!activeColony) {
-    if (data?.hostFocusEvent === true && convId) {
-      recordSidecarHostFocus({ conversationId: convId, colonyId: "" });
-      broadcastHudStreamUpdate();
-    }
     const quotas = readCurrentQuotasNonBlocking(store, null);
     const roleConfig = store.getGlobalRoleConfig();
     const quotaRoutingAdvice = buildQuotaRoutingAdvice(quotas, roleConfig);
+    const nowMs = Date.now();
     return {
       ok: true,
-      timestamp: Date.now(),
-      uiMtime: getHtmlMtimeMs(),
-      pluginVersion: getCachedPluginVersion(),
-      autoUpdateEnabled: readAutoUpdateEnabled(store),
-      codexAutoArchive: readCodexAutoArchiveEnabled(store),
+      timestamp: nowMs,
+      serverTime: nowMs,
+      stateRev,
+      staticRev,
+      uiMtime,
+      pluginVersion: localVersion,
+      autoUpdateEnabled,
+      codexAutoArchive,
       mode,
       dbPath: store.dbPath,
       conversationId: convId,
@@ -1197,10 +1828,7 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
       colony: null,
       configConfirmed: false,
       roleConfig,
-      configStages: CONFIG_STAGES,
-      recommendedPresets: RECOMMENDED_PRESETS,
-      recommendedChoicesByMode: RECOMMENDED_CHOICES_BY_MODE,
-      modelCatalog: getCachedModelCatalog(),
+      ...staticFields,
       ants: [],
       tasks: [],
       progress: { total: 0, completed: 0, working: 0, queued: 0, error: 0, blocked: 0, recovered: 0, pct: 0 },
@@ -1216,8 +1844,6 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
       cacheStats: emptyCacheStats(),
       engineTokenStats: getEngineTokenStats(store, quotas),
       quotaRoutingAdvice,
-      roleShortTags: ROLE_SHORT_TAGS || {},
-      roleExpertTitles: ROLE_EXPERT_TITLES,
       codexBackpressure: readCodexBackpressureActive(store),
       codexConcurrency: {
         activeCodex: 0,
@@ -1242,21 +1868,12 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
     };
   }
 
-  if (data?.hostFocusEvent === true) {
-    recordSidecarHostFocus({
-      conversationId: convId || String(activeColony.conversation_id || ""),
-      colonyId: activeColony.id
-    });
-    broadcastHudStreamUpdate();
-  }
-
   const ants = store.listAnts(activeColony.id);
-  const channelFilter = typeof data.channel === "string" ? data.channel.trim() : "";
   const rawLimit = Number.isFinite(Number(data.limit)) ? Math.trunc(Number(data.limit)) : 200;
   const limit = Math.max(1, Math.min(500, rawLimit || 200));
   const head = store.getLatestSeq(activeColony.id);
 
-  // Support lightweight incremental message polling via sinceHead with safe nextCursor / hasMore paging
+  // Support lightweight incremental message polling via sinceHead & history paging via beforeSeq
   const rawSinceHead = data.sinceHead;
   const parsedSinceHead =
     rawSinceHead !== undefined && rawSinceHead !== null && rawSinceHead !== ""
@@ -1264,6 +1881,7 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
       : 0;
   const clientColonyId = typeof data.clientColonyId === "string" ? data.clientColonyId.trim() : "";
   const canIncremental =
+    !hasBeforeSeq &&
     Number.isInteger(parsedSinceHead) &&
     parsedSinceHead > 0 &&
     (!clientColonyId || clientColonyId === activeColony.id);
@@ -1274,7 +1892,16 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
   let hasMore = false;
   let nextCursor = head;
 
-  if (canIncremental) {
+  if (hasBeforeSeq) {
+    messages = queryColonyMessages(store, activeColony.id, {
+      channel: channelFilter,
+      limit,
+      beforeSeq: parsedBeforeSeq
+    });
+    const firstSeq = messages.length ? Number(messages[0].seq || 0) : 0;
+    hasMore = messages.length >= limit && firstSeq > 1;
+    nextCursor = head;
+  } else if (canIncremental) {
     incremental = true;
     if (head <= parsedSinceHead) {
       messages = [];
@@ -1361,19 +1988,23 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
 
   const quotas = readCurrentQuotasNonBlocking(store, activeColony.id);
   const workerAnts = ants.filter((ant) => ant.name !== "coordinator");
-  const engineTokenStats = getEngineTokenStats(store, quotas, workerAnts);
+  const engineTokenStats = getEngineTokenStats(store, quotas, workerAnts, activeColony.id);
   const latestMessageTokens = getLatestMessageTokensByAnt(store, activeColony.id);
   const cacheStats = computeCacheStats(ants);
   const roleState = store.getColonyRoleConfig(activeColony.id);
   const quotaRoutingAdvice = buildQuotaRoutingAdvice(quotas, roleState.config);
+  const nowMs = Date.now();
 
   return {
     ok: true,
-    timestamp: Date.now(),
-    uiMtime: getHtmlMtimeMs(),
-    pluginVersion: getCachedPluginVersion(),
-    autoUpdateEnabled: readAutoUpdateEnabled(store),
-    codexAutoArchive: readCodexAutoArchiveEnabled(store),
+    timestamp: nowMs,
+    serverTime: nowMs,
+    stateRev,
+    staticRev,
+    uiMtime,
+    pluginVersion: localVersion,
+    autoUpdateEnabled,
+    codexAutoArchive,
     mode,
     dbPath: store.dbPath,
     conversationId: convId,
@@ -1385,10 +2016,7 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
     colony: activeColony,
     configConfirmed: roleState.confirmed,
     roleConfig: roleState.config,
-    configStages: CONFIG_STAGES,
-    recommendedPresets: RECOMMENDED_PRESETS,
-    recommendedChoicesByMode: RECOMMENDED_CHOICES_BY_MODE,
-    modelCatalog: getCachedModelCatalog(),
+    ...staticFields,
     ants: ants.map((ant) => enrichAntPayload(ant, latestMessageTokens)),
     tasks,
     progress,
@@ -1404,8 +2032,6 @@ export function getStatePayload(data = {}, { mode = "standalone" } = {}) {
     cacheStats,
     engineTokenStats,
     quotaRoutingAdvice,
-    roleShortTags: ROLE_SHORT_TAGS || {},
-    roleExpertTitles: ROLE_EXPERT_TITLES,
     codexBackpressure: readCodexBackpressureActive(store),
     codexConcurrency: {
       activeCodex: activeCodexNames.length,
@@ -1511,9 +2137,12 @@ export async function handleRefreshQuotas(data = {}, { mode = "standalone" } = {
     if (timer) clearTimeout(timer);
   }
 
+  _localQuotaWriteRev += 1;
+  _hudStateMemo.clear();
   const quotas = enrichQuotaPools(refreshed || getCachedQuotas(store, { colonyId }));
   const roleCfg = colonyId ? store.getColonyRoleConfig(colonyId).config : store.getGlobalRoleConfig();
   const quotaRoutingAdvice = buildQuotaRoutingAdvice(quotas, roleCfg);
+  broadcastRealtimeStreams();
 
   return {
     ok: true,
@@ -1573,6 +2202,8 @@ export function handleAutoUpdateToggle(data = {}, { store = null } = {}) {
     return { ok: false, status: 400, error: "Field 'enabled' must be a boolean" };
   }
   s.setSetting(AUTO_UPDATE_SETTING_KEY, data.enabled ? "true" : "false");
+  bumpLocalSidecarWriteRev();
+  broadcastRealtimeStreams();
   return { ok: true, enabled: readAutoUpdateEnabled(s) };
 }
 
@@ -1674,9 +2305,10 @@ export function handleRoleConfigUpdate(data = {}, { mode = "standalone", store: 
     }
   }
 
+  bumpLocalSidecarWriteRev();
   const quotas = readCurrentQuotasNonBlocking(s, targetColony?.id || null);
   const quotaRoutingAdvice = buildQuotaRoutingAdvice(quotas, nextCfg);
-  broadcastHudStreamUpdate();
+  broadcastRealtimeStreams();
 
   return {
     ok: true,
@@ -1725,23 +2357,22 @@ function listHudColoniesWithActivity(store, limit = 30) {
   if (!rawColonies.length) return [];
 
   const ids = rawColonies.map((c) => c.id);
-  const placeholders = ids.map(() => "?").join(",");
+  const placeholders = getInPlaceholders(ids.length);
 
   const antStats = new Map();
   const taskStats = new Map();
   const msgStats = new Map();
 
   try {
-    const antRows = store.db
-      .prepare(
-        `SELECT colony_id,
-          COALESCE(SUM(CASE WHEN name != 'coordinator' AND state = 'working' THEN 1 ELSE 0 END), 0) AS working_cnt,
-          COALESCE(SUM(CASE WHEN name != 'coordinator' AND state = 'queued' THEN 1 ELSE 0 END), 0) AS queued_cnt,
-          COALESCE(SUM(CASE WHEN name != 'coordinator' AND state = 'error' THEN 1 ELSE 0 END), 0) AS error_cnt,
-          COALESCE(MAX(updated_at), 0) AS max_updated_at
-        FROM ants WHERE colony_id IN (${placeholders}) GROUP BY colony_id`
-      )
-      .all(...ids);
+    const antRows = prepareStoreStmt(
+      store,
+      `SELECT colony_id,
+        COALESCE(SUM(CASE WHEN name != 'coordinator' AND state = 'working' THEN 1 ELSE 0 END), 0) AS working_cnt,
+        COALESCE(SUM(CASE WHEN name != 'coordinator' AND state = 'queued' THEN 1 ELSE 0 END), 0) AS queued_cnt,
+        COALESCE(SUM(CASE WHEN name != 'coordinator' AND state = 'error' THEN 1 ELSE 0 END), 0) AS error_cnt,
+        COALESCE(MAX(updated_at), 0) AS max_updated_at
+      FROM ants WHERE colony_id IN (${placeholders}) GROUP BY colony_id`
+    ).all(...ids);
     for (const r of antRows) {
       antStats.set(r.colony_id, {
         workingCount: Number(r.working_cnt || 0),
@@ -1754,18 +2385,17 @@ function listHudColoniesWithActivity(store, limit = 30) {
 
   if (tableExists(store, "tasks")) {
     try {
-      const taskRows = store.db
-        .prepare(
-          `SELECT colony_id,
-            COALESCE(SUM(CASE WHEN status != 'recovered' THEN 1 ELSE 0 END), 0) AS total_cnt,
-            COALESCE(SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END), 0) AS done_cnt,
-            COALESCE(SUM(CASE WHEN status = 'working' THEN 1 ELSE 0 END), 0) AS working_cnt,
-            COALESCE(SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END), 0) AS error_cnt,
-            COALESCE(SUM(CASE WHEN status = 'recovered' THEN 1 ELSE 0 END), 0) AS recovered_cnt,
-            COALESCE(MAX(updated_at), 0) AS max_updated_at
-          FROM tasks WHERE colony_id IN (${placeholders}) GROUP BY colony_id`
-        )
-        .all(...ids);
+      const taskRows = prepareStoreStmt(
+        store,
+        `SELECT colony_id,
+          COALESCE(SUM(CASE WHEN status != 'recovered' THEN 1 ELSE 0 END), 0) AS total_cnt,
+          COALESCE(SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END), 0) AS done_cnt,
+          COALESCE(SUM(CASE WHEN status = 'working' THEN 1 ELSE 0 END), 0) AS working_cnt,
+          COALESCE(SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END), 0) AS error_cnt,
+          COALESCE(SUM(CASE WHEN status = 'recovered' THEN 1 ELSE 0 END), 0) AS recovered_cnt,
+          COALESCE(MAX(updated_at), 0) AS max_updated_at
+        FROM tasks WHERE colony_id IN (${placeholders}) GROUP BY colony_id`
+      ).all(...ids);
       for (const r of taskRows) {
         taskStats.set(r.colony_id, {
           totalTasks: Number(r.total_cnt || 0),
@@ -1780,9 +2410,10 @@ function listHudColoniesWithActivity(store, limit = 30) {
   }
 
   try {
-    const msgRows = store.db
-      .prepare(`SELECT colony_id, COALESCE(MAX(created_at), 0) AS max_created_at FROM messages WHERE colony_id IN (${placeholders}) GROUP BY colony_id`)
-      .all(...ids);
+    const msgRows = prepareStoreStmt(
+      store,
+      `SELECT colony_id, COALESCE(MAX(created_at), 0) AS max_created_at FROM messages WHERE colony_id IN (${placeholders}) GROUP BY colony_id`
+    ).all(...ids);
     for (const r of msgRows) {
       msgStats.set(r.colony_id, Number(r.max_created_at || 0));
     }
@@ -1847,6 +2478,21 @@ export function getHudStatePayload(data = {}, { mode = "standalone" } = {}) {
   const requestedMode = String(data?.followMode || "auto").trim().toLowerCase() === "locked" ? "locked" : "auto";
   const requestedColonyId = typeof data?.colonyId === "string" ? data.colonyId.trim() : "";
   const requestedConvId = typeof data?.conversationId === "string" ? data.conversationId.trim() : "";
+  const focusConvId = _lastSidecarHostFocus.conversationId || "";
+  const focusColonyId = _lastSidecarHostFocus.colonyId || "";
+  const storeRevision = readStoreRevision(store);
+  const quotaRevision = readQuotaRevision(store);
+  const pluginVersion = getCachedPluginVersion();
+
+  const memoKey = `${store.dbPath}|${requestedMode}|${requestedColonyId}|${requestedConvId}|${focusConvId}|${focusColonyId}|s:${storeRevision}|q:${quotaRevision}|v:${pluginVersion}`;
+  const memoHit = _hudStateMemo.get(memoKey);
+  if (memoHit) {
+    maybeTriggerBackgroundQuotaRefresh(store, memoHit.followedColonyId || null);
+    return {
+      ...memoHit,
+      serverTime: Date.now()
+    };
+  }
 
   const ranked = listHudColoniesWithActivity(store, 30);
   const colonies = ranked.map((r) => r.summary);
@@ -1868,8 +2514,6 @@ export function getHudStatePayload(data = {}, { mode = "standalone" } = {}) {
     // (2) else focused conversation's colony from lastSidecarHostFocus if valid
     // (3) else most recently updated colony
     let chosen = ranked[0];
-    const focusConvId = _lastSidecarHostFocus.conversationId || "";
-    const focusColonyId = _lastSidecarHostFocus.colonyId || "";
     if (chosen.isWorking) {
       const tieConvId = requestedConvId || focusConvId;
       if (tieConvId) {
@@ -1904,10 +2548,10 @@ export function getHudStatePayload(data = {}, { mode = "standalone" } = {}) {
   }
 
   const serverTime = Date.now();
-  const pluginVersion = getCachedPluginVersion();
+  let result;
 
   if (!activeColony) {
-    return {
+    result = {
       ok: true,
       followMode: "auto",
       followedColonyId: null,
@@ -1927,59 +2571,66 @@ export function getHudStatePayload(data = {}, { mode = "standalone" } = {}) {
       engineTokenStats: buildEmptyEngineTokenStats(),
       colonies: []
     };
-  }
+  } else {
+    const ants = store.listAnts(activeColony.id);
+    const messages = queryHudMessages(store, activeColony.id, 20);
+    const tasks = queryColonyTasks(store, activeColony.id, ants, messages);
+    const progress = computeColonyProgress(store, activeColony.id, tasks, ants);
+    const incidents = queryColonyIncidents(store, activeColony.id, 5);
+    const quotas = readCurrentQuotasNonBlocking(store, activeColony.id);
+    const cacheStats = computeCacheStats(ants);
+    const engineTokenStats = computeEngineTokenStats(ants, tasks);
+    const recoveredOnlyAnts = getRecoveredOnlyAntNames(tasks);
 
-  const ants = store.listAnts(activeColony.id);
-  const messages = queryColonyMessages(store, activeColony.id, { limit: 20 });
-  const tasks = queryColonyTasks(store, activeColony.id, ants, messages);
-  const progress = computeColonyProgress(store, activeColony.id, tasks, ants);
-  const incidents = queryColonyIncidents(store, activeColony.id, 50);
-  const quotas = readCurrentQuotasNonBlocking(store, activeColony.id);
-  const cacheStats = computeCacheStats(ants);
-  const engineTokenStats = computeEngineTokenStats(ants, tasks);
-  const recoveredOnlyAnts = getRecoveredOnlyAntNames(tasks);
+    if (!colonies.some((c) => c.id === activeColony.id)) {
+      colonies.unshift({
+        id: activeColony.id,
+        title: activeColony.title,
+        goal: activeColony.goal || "",
+        conversationId: activeColony.conversation_id || "",
+        status: activeColony.status || "active",
+        configConfirmed: Number(activeColony.config_confirmed || 0) === 1,
+        updatedAt: Number(activeColony.updated_at || serverTime),
+        workingCount: ants.filter((a) => a.name !== "coordinator" && a.state === "working").length,
+        queuedCount: ants.filter((a) => a.name !== "coordinator" && a.state === "queued").length,
+        errorCount:
+          progress.total > 0 || progress.recovered > 0
+            ? progress.error
+            : ants.filter((a) => a.name !== "coordinator" && a.state === "error" && !recoveredOnlyAnts.has(a.name)).length,
+        completedTasks: progress.completed,
+        totalTasks: progress.total,
+        recoveredTasks: progress.recovered
+      });
+    }
 
-  if (!colonies.some((c) => c.id === activeColony.id)) {
-    colonies.unshift({
-      id: activeColony.id,
-      title: activeColony.title,
-      goal: activeColony.goal || "",
-      conversationId: activeColony.conversation_id || "",
-      status: activeColony.status || "active",
+    result = {
+      ok: true,
+      followMode: effectiveFollowMode,
+      followedColonyId: activeColony.id,
+      followedTitle: activeColony.title || activeColony.id,
       configConfirmed: Number(activeColony.config_confirmed || 0) === 1,
-      updatedAt: Number(activeColony.updated_at || serverTime),
-      workingCount: ants.filter((a) => a.name !== "coordinator" && a.state === "working").length,
-      queuedCount: ants.filter((a) => a.name !== "coordinator" && a.state === "queued").length,
-      errorCount:
-        progress.total > 0 || progress.recovered > 0
-          ? progress.error
-          : ants.filter((a) => a.name !== "coordinator" && a.state === "error" && !recoveredOnlyAnts.has(a.name)).length,
-      completedTasks: progress.completed,
-      totalTasks: progress.total,
-      recoveredTasks: progress.recovered
-    });
+      pluginVersion,
+      serverTime,
+      colony: activeColony,
+      progress,
+      incidents,
+      codexBackpressure: readCodexBackpressureActive(store),
+      ants: ants.map((ant) => enrichAntPayload(ant)),
+      tasks,
+      messages,
+      quotas,
+      cacheStats,
+      engineTokenStats,
+      colonies
+    };
   }
 
-  return {
-    ok: true,
-    followMode: effectiveFollowMode,
-    followedColonyId: activeColony.id,
-    followedTitle: activeColony.title || activeColony.id,
-    configConfirmed: Number(activeColony.config_confirmed || 0) === 1,
-    pluginVersion,
-    serverTime,
-    colony: activeColony,
-    progress,
-    incidents,
-    codexBackpressure: readCodexBackpressureActive(store),
-    ants: ants.map((ant) => enrichAntPayload(ant)),
-    tasks,
-    messages,
-    quotas,
-    cacheStats,
-    engineTokenStats,
-    colonies
-  };
+  if (_hudStateMemo.size >= HUD_STATE_MEMO_MAX) {
+    const oldest = _hudStateMemo.keys().next().value;
+    if (oldest !== undefined) _hudStateMemo.delete(oldest);
+  }
+  _hudStateMemo.set(memoKey, result);
+  return result;
 }
 
 export async function handleHudLaunch(
@@ -2099,50 +2750,53 @@ export function registerSidecarRoutes(app, SidecarResponse = null) {
       : { ok: false, status, error };
 
   app.page("/", () => {
-    const html = getHtmlContent();
+    const bundle = getHtmlBundle();
     if (SidecarResponse) {
-      return new SidecarResponse(html, {
+      return new SidecarResponse(bundle.text, {
         contentType: "text/html; charset=utf-8",
         status: 200,
         headers: {
-          "Cache-Control": "no-store",
+          "Cache-Control": "no-cache",
           "X-Content-Type-Options": "nosniff",
-          "Content-Security-Policy": HTML_CSP
+          "Content-Security-Policy": HTML_CSP,
+          ...(bundle.etag ? { ETag: bundle.etag } : {})
         }
       });
     }
-    return html;
+    return bundle.text;
   });
 
   app.page("/hud", () => {
-    const html = getHudHtmlContent();
+    const bundle = getHudHtmlBundle();
     if (SidecarResponse) {
-      return new SidecarResponse(html, {
+      return new SidecarResponse(bundle.text, {
         contentType: "text/html; charset=utf-8",
         status: 200,
         headers: {
-          "Cache-Control": "no-store",
+          "Cache-Control": "no-cache",
           "X-Content-Type-Options": "nosniff",
-          "Content-Security-Policy": HTML_CSP
+          "Content-Security-Policy": HTML_CSP,
+          ...(bundle.etag ? { ETag: bundle.etag } : {})
         }
       });
     }
-    return html;
+    return bundle.text;
   });
 
   app.page("/hud-worker.js", () => {
-    const js = getHudWorkerContent();
+    const bundle = getHudWorkerBundle();
     if (SidecarResponse) {
-      return new SidecarResponse(js, {
+      return new SidecarResponse(bundle.text, {
         contentType: "application/javascript; charset=utf-8",
         status: 200,
         headers: {
-          "Cache-Control": "no-store",
-          "X-Content-Type-Options": "nosniff"
+          "Cache-Control": "no-cache",
+          "X-Content-Type-Options": "nosniff",
+          ...(bundle.etag ? { ETag: bundle.etag } : {})
         }
       });
     }
-    return js;
+    return bundle.text;
   });
 
   if (SidecarResponse) {
@@ -2151,15 +2805,13 @@ export function registerSidecarRoutes(app, SidecarResponse = null) {
         const asset = resolveSafeAssetPath(route);
         if (asset?.forbidden) return makeError(403, "Forbidden asset path");
         if (!asset) return makeError(404, "Asset not found");
-        try {
-          return new SidecarResponse(fs.readFileSync(asset.absPath), {
-            contentType: asset.contentType,
-            status: 200,
-            headers: ASSET_HEADERS
-          });
-        } catch {
-          return makeError(404, "Asset not found");
-        }
+        const entry = getCachedAssetEntry(asset.absPath);
+        if (!entry) return makeError(404, "Asset not found");
+        return new SidecarResponse(entry.buf, {
+          contentType: asset.contentType,
+          status: 200,
+          headers: { ...ASSET_HEADERS, ETag: entry.etag }
+        });
       });
     }
   }
@@ -2398,7 +3050,256 @@ function readBoundedJsonBody(req, res, maxBytes = MAX_REQUEST_BODY_BYTES) {
   });
 }
 
-export function createStandaloneServer({ closeStoreOnClose = true } = {}) {
+function validateSidecarStreamToken(req, url, expectedToken) {
+  const cleanExpected = typeof expectedToken === "string" ? expectedToken.trim() : "";
+  if (!cleanExpected) return true;
+  const direct = String(req.headers["x-sidecar-token"] || url.searchParams.get("token") || "").trim();
+  if (direct && direct === cleanExpected) return true;
+  const referer = req.headers.referer;
+  if (typeof referer === "string" && referer.trim()) {
+    try {
+      const refUrl = new URL(referer);
+      if (isAllowedOrigin(refUrl.origin, req.headers.host)) {
+        const refTok = String(refUrl.searchParams.get("token") || "").trim();
+        if (refTok && refTok === cleanExpected) return true;
+      }
+    } catch {}
+  }
+  return false;
+}
+
+function handleStaticAndStreamHttpRoutes(
+  req,
+  res,
+  url,
+  rawPathname,
+  { srv, mode = "standalone", sidecarToken = "" } = {}
+) {
+  if (/^\/assets[/\\]/.test(rawPathname) || url.pathname.startsWith("/assets/")) {
+    if (req.method !== "GET") {
+      sendJson(res, 405, { ok: false, error: "Method Not Allowed: use GET" }, { Allow: "GET" });
+      return true;
+    }
+    const asset = resolveSafeAssetPath(rawPathname);
+    if (asset?.forbidden) {
+      sendJson(res, 403, { ok: false, error: "Forbidden asset path" });
+      return true;
+    }
+    const entry = asset ? getCachedAssetEntry(asset.absPath) : null;
+    if (!entry) {
+      sendJson(res, 404, { ok: false, error: "Asset not found" });
+      return true;
+    }
+    serveBufferedWithEtag(req, res, {
+      rawBuf: entry.buf,
+      gzipBuf: null,
+      etag: entry.etag,
+      contentType: asset.contentType,
+      headers: ASSET_HEADERS
+    });
+    return true;
+  }
+
+  if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
+    const bundle = getHtmlBundle();
+    serveBufferedWithEtag(req, res, {
+      rawBuf: bundle.rawBuf,
+      gzipBuf: bundle.gzipBuf,
+      etag: bundle.etag,
+      contentType: "text/html; charset=utf-8",
+      headers: {
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-cache",
+        "Content-Security-Policy": HTML_CSP
+      }
+    });
+    return true;
+  }
+
+  if (req.method === "GET" && (url.pathname === "/hud" || url.pathname === "/hud.html")) {
+    const bundle = getHudHtmlBundle();
+    serveBufferedWithEtag(req, res, {
+      rawBuf: bundle.rawBuf,
+      gzipBuf: bundle.gzipBuf,
+      etag: bundle.etag,
+      contentType: "text/html; charset=utf-8",
+      headers: {
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-cache",
+        "Content-Security-Policy": HTML_CSP
+      }
+    });
+    return true;
+  }
+
+  if (req.method === "GET" && url.pathname === "/hud-worker.js") {
+    const bundle = getHudWorkerBundle();
+    serveBufferedWithEtag(req, res, {
+      rawBuf: bundle.rawBuf,
+      gzipBuf: bundle.gzipBuf,
+      etag: bundle.etag,
+      contentType: "application/javascript; charset=utf-8",
+      headers: {
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-cache"
+      }
+    });
+    return true;
+  }
+
+  if (url.pathname === "/api/state/stream") {
+    if (req.method !== "GET") {
+      sendJson(res, 405, { ok: false, error: "Method Not Allowed: use GET" }, { Allow: "GET" });
+      return true;
+    }
+    if (!validateSidecarStreamToken(req, url, sidecarToken)) {
+      sendJson(res, 401, { ok: false, error: "Unauthorized: invalid or missing sidecar token" });
+      return true;
+    }
+    const convId = String(url.searchParams.get("conversationId") || "").trim();
+    if (mode === "sidecar") {
+      if (!convId || !SAFE_STREAM_CONV_ID_RE.test(convId)) {
+        sendJson(res, 403, { ok: false, error: "Missing or invalid conversationId in embedded sidecar mode" });
+        return true;
+      }
+    } else if (convId && !SAFE_STREAM_CONV_ID_RE.test(convId)) {
+      sendJson(res, 400, { ok: false, error: "Invalid conversationId parameter" });
+      return true;
+    }
+    if (_stateStreamClients.size >= STATE_STREAM_MAX_CLIENTS) {
+      sendJson(res, 503, { ok: false, error: "Too many state stream clients" });
+      return true;
+    }
+    const streamParams = {
+      conversationId: convId,
+      colonyId: sanitizeHudColonyId(url.searchParams.get("colonyId") || ""),
+      channel: String(url.searchParams.get("channel") || "").trim()
+    };
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-store, must-revalidate",
+      Connection: "keep-alive",
+      "X-Content-Type-Options": "nosniff",
+      "X-Accel-Buffering": "no"
+    });
+    res.flushHeaders?.();
+    const client = {
+      srv,
+      res,
+      mode,
+      params: streamParams,
+      lastStateRev: "",
+      lastSentAt: 0
+    };
+    _stateStreamClients.add(client);
+    const cleanup = () => removeStateStreamClient(client);
+    req.on("close", cleanup);
+    res.on("close", cleanup);
+    res.on("error", cleanup);
+    pushStateStreamClient(client, Date.now(), { force: true });
+    ensureStateStreamTimer();
+    ensureDbWalWatcher();
+    return true;
+  }
+
+  if (url.pathname === "/api/hud/stream") {
+    if (req.method !== "GET") {
+      sendJson(res, 405, { ok: false, error: "Method Not Allowed: use GET" }, { Allow: "GET" });
+      return true;
+    }
+    if (mode === "sidecar" && !validateSidecarStreamToken(req, url, sidecarToken)) {
+      sendJson(res, 401, { ok: false, error: "Unauthorized: invalid or missing sidecar token" });
+      return true;
+    }
+    if (_hudStreamClients.size >= HUD_STREAM_MAX_CLIENTS) {
+      sendJson(res, 503, { ok: false, error: "Too many HUD stream clients" });
+      return true;
+    }
+    const streamParams = {
+      followMode: url.searchParams.get("followMode") || "auto",
+      colonyId: sanitizeHudColonyId(url.searchParams.get("colonyId") || ""),
+      conversationId: String(url.searchParams.get("conversationId") || "").trim()
+    };
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-store, must-revalidate",
+      Connection: "keep-alive",
+      "X-Content-Type-Options": "nosniff",
+      "X-Accel-Buffering": "no"
+    });
+    res.flushHeaders?.();
+    const client = {
+      srv,
+      res,
+      mode,
+      params: streamParams,
+      lastSignature: "",
+      lastSentAt: 0
+    };
+    _hudStreamClients.add(client);
+    const cleanup = () => removeHudStreamClient(client);
+    req.on("close", cleanup);
+    res.on("close", cleanup);
+    res.on("error", cleanup);
+    pushHudStreamClient(client, Date.now(), { force: true });
+    ensureHudStreamTimer();
+    ensureDbWalWatcher();
+    return true;
+  }
+
+  return false;
+}
+
+export function attachSidecarHttpEnhancements(
+  srv,
+  { mode = "sidecar", sidecarToken = process.env.ANTIGRAVITY_SIDECAR_UI_TOKEN || "" } = {}
+) {
+  if (!srv || typeof srv.listeners !== "function") return srv;
+  const baseListeners = srv.listeners("request");
+  srv.removeAllListeners("request");
+  srv.on("request", (req, res) => {
+    try {
+      if (!isAllowedLoopbackHost(req.headers.host)) {
+        sendJson(res, 403, { ok: false, error: "Forbidden host header" });
+        return;
+      }
+      if (!isAllowedOrigin(req.headers.origin, req.headers.host)) {
+        sendJson(res, 403, { ok: false, error: "Cross-origin request blocked" });
+        return;
+      }
+      let url;
+      try {
+        url = new URL(req.url || "/", `http://${req.headers.host}`);
+      } catch {
+        sendJson(res, 400, { ok: false, error: "Invalid request URL" });
+        return;
+      }
+      const rawPathname = (req.url || "/").replace(/^https?:\/\/[^/\\?#]+/i, "").split(/[?#]/, 1)[0];
+      if (handleStaticAndStreamHttpRoutes(req, res, url, rawPathname, { srv, mode, sidecarToken })) {
+        return;
+      }
+      for (const listener of baseListeners) {
+        listener.call(srv, req, res);
+      }
+    } catch (err) {
+      if (!res.headersSent) {
+        sendJson(res, 500, { ok: false, error: err?.message || "Internal server error" });
+      } else if (!res.writableEnded) {
+        res.end();
+      }
+    }
+  });
+  srv.on("close", () => {
+    closeStreamClientsForServer(srv);
+  });
+  return srv;
+}
+
+export function createStandaloneServer({
+  closeStoreOnClose = true,
+  mode = "standalone",
+  sidecarToken = ""
+} = {}) {
   getRuntimeStore();
   const srv = http.createServer(async (req, res) => {
     try {
@@ -2421,105 +3322,12 @@ export function createStandaloneServer({ closeStoreOnClose = true } = {}) {
 
       // WHATWG URL normalizes dot segments before routing. Inspect the original target as well.
       const rawPathname = (req.url || "/").replace(/^https?:\/\/[^/\\?#]+/i, "").split(/[?#]/, 1)[0];
-      if (/^\/assets[/\\]/.test(rawPathname) || url.pathname.startsWith("/assets/")) {
-        if (req.method !== "GET") {
-          sendJson(res, 405, { ok: false, error: "Method Not Allowed: use GET" }, { Allow: "GET" });
-          return;
-        }
-        const asset = resolveSafeAssetPath(rawPathname);
-        if (asset?.forbidden) {
-          sendJson(res, 403, { ok: false, error: "Forbidden asset path" });
-          return;
-        }
-        let body;
-        if (asset) {
-          try {
-            body = fs.readFileSync(asset.absPath);
-          } catch {}
-        }
-        if (!body) {
-          sendJson(res, 404, { ok: false, error: "Asset not found" });
-          return;
-        }
-        res.writeHead(200, { "Content-Type": asset.contentType, ...ASSET_HEADERS });
-        res.end(body);
-        return;
-      }
-
-      if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
-        res.writeHead(200, {
-          "Content-Type": "text/html; charset=utf-8",
-          "X-Content-Type-Options": "nosniff",
-          "Cache-Control": "no-store",
-          "Content-Security-Policy": HTML_CSP
-        });
-        res.end(getHtmlContent());
-        return;
-      }
-
-      if (req.method === "GET" && (url.pathname === "/hud" || url.pathname === "/hud.html")) {
-        res.writeHead(200, {
-          "Content-Type": "text/html; charset=utf-8",
-          "X-Content-Type-Options": "nosniff",
-          "Cache-Control": "no-store",
-          "Content-Security-Policy": HTML_CSP
-        });
-        res.end(getHudHtmlContent());
-        return;
-      }
-
-      if (req.method === "GET" && url.pathname === "/hud-worker.js") {
-        res.writeHead(200, {
-          "Content-Type": "application/javascript; charset=utf-8",
-          "X-Content-Type-Options": "nosniff",
-          "Cache-Control": "no-store"
-        });
-        res.end(getHudWorkerContent());
-        return;
-      }
-
-      if (url.pathname === "/api/hud/stream") {
-        if (req.method !== "GET") {
-          sendJson(res, 405, { ok: false, error: "Method Not Allowed: use GET" }, { Allow: "GET" });
-          return;
-        }
-        if (_hudStreamClients.size >= HUD_STREAM_MAX_CLIENTS) {
-          sendJson(res, 503, { ok: false, error: "Too many HUD stream clients" });
-          return;
-        }
-        const streamParams = {
-          followMode: url.searchParams.get("followMode") || "auto",
-          colonyId: sanitizeHudColonyId(url.searchParams.get("colonyId") || ""),
-          conversationId: String(url.searchParams.get("conversationId") || "").trim()
-        };
-        res.writeHead(200, {
-          "Content-Type": "text/event-stream; charset=utf-8",
-          "Cache-Control": "no-cache, no-store, must-revalidate",
-          Connection: "keep-alive",
-          "X-Content-Type-Options": "nosniff",
-          "X-Accel-Buffering": "no"
-        });
-        res.flushHeaders?.();
-        const client = {
-          srv,
-          res,
-          mode: "standalone",
-          params: streamParams,
-          lastSignature: "",
-          lastSentAt: 0
-        };
-        _hudStreamClients.add(client);
-        const cleanup = () => removeHudStreamClient(client);
-        req.on("close", cleanup);
-        res.on("close", cleanup);
-        res.on("error", cleanup);
-        pushHudStreamClient(client, Date.now(), { force: true });
-        ensureHudStreamTimer();
+      if (handleStaticAndStreamHttpRoutes(req, res, url, rawPathname, { srv, mode, sidecarToken })) {
         return;
       }
 
       if (req.method === "GET" && url.pathname === "/api/hud/ping") {
-        sendJson(res, 200, getHudPingPayload({ mode: "standalone" }));
+        sendJson(res, 200, getHudPingPayload({ mode }));
         return;
       }
 
@@ -2536,7 +3344,7 @@ export function createStandaloneServer({ closeStoreOnClose = true } = {}) {
       if (req.method === "GET" && url.pathname === "/health") {
         sendJson(res, 200, {
           ok: true,
-          mode: "standalone",
+          mode,
           version: getCachedPluginVersion(),
           autoUpdateEnabled: readAutoUpdateEnabled(getRuntimeStore()),
           dbPath: getRuntimeStore().dbPath
@@ -2559,6 +3367,10 @@ export function createStandaloneServer({ closeStoreOnClose = true } = {}) {
           sendJson(res, 405, { ok: false, error: "Method Not Allowed: use POST" }, { Allow: "POST" });
           return;
         }
+        if (mode === "sidecar" && !validateSidecarStreamToken(req, url, sidecarToken)) {
+          sendJson(res, 401, { ok: false, error: "Unauthorized: invalid or missing sidecar token" });
+          return;
+        }
         if (!isJsonContentType(req)) {
           sendJson(res, 415, { ok: false, error: "Unsupported Media Type: Content-Type must be application/json" });
           return;
@@ -2571,21 +3383,21 @@ export function createStandaloneServer({ closeStoreOnClose = true } = {}) {
           return;
         }
         if (url.pathname === "/api/state") {
-          sendJson(res, 200, getStatePayload(parsed.data, { mode: "standalone" }));
+          sendJson(res, 200, getStatePayload(parsed.data, { mode }));
           return;
         }
         if (url.pathname === "/api/select") {
-          const selectRes = handleSelectColony(parsed.data, { mode: "standalone" });
+          const selectRes = handleSelectColony(parsed.data, { mode });
           sendJson(res, selectRes.ok === false && selectRes.status ? selectRes.status : 200, selectRes);
           return;
         }
         if (url.pathname === "/api/refresh-quotas") {
-          const refreshRes = await handleRefreshQuotas(parsed.data, { mode: "standalone" });
+          const refreshRes = await handleRefreshQuotas(parsed.data, { mode });
           sendJson(res, 200, refreshRes);
           return;
         }
         if (url.pathname === "/api/version") {
-          const verRes = await handleVersionCheck(parsed.data);
+          const verRes = await handleVersionCheck(parsed.data, { mode });
           sendJson(res, 200, verRes);
           return;
         }
@@ -2595,17 +3407,17 @@ export function createStandaloneServer({ closeStoreOnClose = true } = {}) {
           return;
         }
         if (url.pathname === "/api/update") {
-          const updRes = await handlePluginUpdate();
+          const updRes = await handlePluginUpdate({ mode });
           sendJson(res, 200, updRes);
           return;
         }
         if (url.pathname === "/api/role-config") {
-          const cfgRes = handleRoleConfigUpdate(parsed.data, { mode: "standalone" });
+          const cfgRes = handleRoleConfigUpdate(parsed.data, { mode });
           sendJson(res, cfgRes.ok === false && cfgRes.status ? cfgRes.status : 200, cfgRes);
           return;
         }
         if (url.pathname === "/api/hud/state") {
-          sendJson(res, 200, getHudStatePayload(parsed.data, { mode: "standalone" }));
+          sendJson(res, 200, getHudStatePayload(parsed.data, { mode }));
           return;
         }
         if (url.pathname === "/api/hud/launch") {
@@ -2614,8 +3426,8 @@ export function createStandaloneServer({ closeStoreOnClose = true } = {}) {
             ? `${hostInfo.hostname === "::1" ? "[::1]" : hostInfo.hostname}:${hostInfo.port}`
             : String(req.headers.host || "").trim();
           const launchRes = await handleHudLaunch(parsed.data, {
-            mode: "standalone",
-            apiBase: `http://${reqHost}`
+            mode,
+            apiBase: mode === "standalone" ? `http://${reqHost}` : ""
           });
           sendJson(res, launchRes.ok === false ? launchRes.status || 500 : 200, launchRes);
           return;
@@ -2634,12 +3446,12 @@ export function createStandaloneServer({ closeStoreOnClose = true } = {}) {
 
   const origSrvClose = srv.close.bind(srv);
   srv.close = (cb) => {
-    closeHudStreamClientsForServer(srv);
+    closeStreamClientsForServer(srv);
     return origSrvClose(cb);
   };
 
   srv.on("close", () => {
-    closeHudStreamClientsForServer(srv);
+    closeStreamClientsForServer(srv);
     if (closeStoreOnClose) {
       closeRuntimeStore();
     }
@@ -2706,7 +3518,11 @@ if (isDirectRun) {
     process.once("SIGTERM", () => void shutdownCleanly(0));
     process.once("SIGINT", () => void shutdownCleanly(0));
 
-    await app.run();
+    const sidecarServer = await app.run();
+    attachSidecarHttpEnhancements(sidecarServer, {
+      mode: "sidecar",
+      sidecarToken: process.env.ANTIGRAVITY_SIDECAR_UI_TOKEN || ""
+    });
     console.log("[ant-colony sidecar] registered and running");
   } else {
     const port = resolveStandalonePort(process.env);

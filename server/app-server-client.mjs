@@ -1,8 +1,9 @@
 // Opt-in persistent stdio JSON-RPC 2.0 transport for `codex app-server` (default stays `codex exec`)
-import { spawn, spawnSync } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 
-const MAX_LINE_CARRY_CHARS = 512 * 1024;
+const MAX_LINE_CARRY_CHARS = 2 * 1024 * 1024;
+const MAX_SINGLE_FRAME_CHARS = 8 * 1024 * 1024;
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 
 export function isAppServerEnabled(env = process.env) {
@@ -11,10 +12,21 @@ export function isAppServerEnabled(env = process.env) {
 
 function defaultKillProc(child) {
   if (!child) return;
-  if (process.platform === "win32" && Number.isInteger(child.pid) && child.pid > 0) {
+  const pid = Number(child.pid || 0);
+  if (process.platform === "win32" && Number.isInteger(pid) && pid > 0) {
     try {
-      const r = spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore", timeout: 4000 });
-      if (!r.error && r.status === 0) return;
+      const killer = execFile(
+        "taskkill",
+        ["/pid", String(pid), "/T", "/F"],
+        { windowsHide: true, timeout: 4000 },
+        (err) => {
+          if (err) {
+            try { child.kill("SIGTERM"); } catch {}
+          }
+        }
+      );
+      killer.unref?.();
+      return;
     } catch {}
   }
   try { child.kill("SIGTERM"); } catch {}
@@ -33,7 +45,7 @@ export class AppServerPool extends EventEmitter {
   constructor({
     binPath = "", resolveBin = null, getEnv = null, cwd = process.cwd(),
     spawnImpl = spawn, killImpl = defaultKillProc,
-    requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, clientVersion = "1.4.0", args = ["app-server"]
+    requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, clientVersion = "1.5.0", args = ["app-server"]
   } = {}) {
     super();
     this._binPath = binPath;
@@ -51,6 +63,7 @@ export class AppServerPool extends EventEmitter {
     this._nextId = 1;
     this._pending = new Map();
     this._carry = "";
+    this._droppingOversizedLine = false;
     this._closed = false;
   }
 
@@ -79,6 +92,7 @@ export class AppServerPool extends EventEmitter {
     this._readyPromise = null;
     this._initialized = false;
     this._carry = "";
+    this._droppingOversizedLine = false;
     if (kill && child) {
       try { child.stdin?.end?.(); } catch {}
       try { this._killImpl(child); } catch {}
@@ -86,32 +100,78 @@ export class AppServerPool extends EventEmitter {
     this._rejectAllPending(reason);
   }
 
-  _handleStdoutChunk(chunk) {
-    this._carry += String(chunk || "");
-    if (this._carry.length > MAX_LINE_CARRY_CHARS) this._carry = this._carry.slice(-MAX_LINE_CARRY_CHARS);
-    const lines = this._carry.split(/\r?\n/);
-    this._carry = lines.pop() ?? "";
-    for (const raw of lines) {
-      const line = raw.trim();
-      if (!line || !line.startsWith("{")) continue;
-      let msg;
-      try { msg = JSON.parse(line); } catch { continue; }
-      if (msg && msg.id !== undefined && msg.id !== null && this._pending.has(msg.id)) {
-        const entry = this._pending.get(msg.id);
-        this._pending.delete(msg.id);
-        clearTimeout(entry.timer);
-        if (msg.error) {
-          const e = new Error(msg.error.message || `RPC error ${msg.error.code ?? ""}`.trim());
-          e.code = msg.error.code;
-          e.data = msg.error.data;
-          entry.reject(e);
-        } else {
-          entry.resolve(msg.result);
-        }
-      } else if (msg && msg.method) {
-        this.emit("notification", msg);
+  _dispatchFrame(raw) {
+    if (!raw || raw.length > MAX_SINGLE_FRAME_CHARS) return;
+    const line = raw.trim();
+    if (!line || !line.startsWith("{")) return;
+    let msg;
+    try { msg = JSON.parse(line); } catch { return; }
+    if (msg && msg.id !== undefined && msg.id !== null && this._pending.has(msg.id)) {
+      const entry = this._pending.get(msg.id);
+      this._pending.delete(msg.id);
+      clearTimeout(entry.timer);
+      if (msg.error) {
+        const e = new Error(msg.error.message || `RPC error ${msg.error.code ?? ""}`.trim());
+        e.code = msg.error.code;
+        e.data = msg.error.data;
+        entry.reject(e);
+      } else {
+        entry.resolve(msg.result);
       }
+    } else if (msg && msg.method) {
+      this.emit("notification", msg);
     }
+  }
+
+  _onData(chunk) {
+    let str = String(chunk || "");
+    if (!str) return;
+
+    if (this._droppingOversizedLine) {
+      const nlIdx = str.indexOf("\n");
+      if (nlIdx === -1) {
+        this._carry = "";
+        return;
+      }
+      this._droppingOversizedLine = false;
+      this._carry = "";
+      str = str.slice(nlIdx + 1);
+      if (!str) return;
+    }
+
+    const firstNl = str.indexOf("\n");
+    if (firstNl === -1) {
+      if (this._carry.length + str.length > MAX_LINE_CARRY_CHARS) {
+        this._carry = "";
+        this._droppingOversizedLine = true;
+      } else {
+        this._carry += str;
+      }
+      return;
+    }
+
+    const parts = str.split("\n");
+    const firstPrefix = parts[0];
+    if (this._carry.length + firstPrefix.length <= MAX_SINGLE_FRAME_CHARS) {
+      this._dispatchFrame(this._carry + firstPrefix);
+    }
+    this._carry = "";
+
+    for (let i = 1; i < parts.length - 1; i++) {
+      this._dispatchFrame(parts[i]);
+    }
+
+    const remainder = parts[parts.length - 1] ?? "";
+    if (remainder.length > MAX_LINE_CARRY_CHARS) {
+      this._carry = "";
+      this._droppingOversizedLine = true;
+    } else {
+      this._carry = remainder;
+    }
+  }
+
+  _handleStdoutChunk(chunk) {
+    this._onData(chunk);
   }
 
   async ensureStarted({ timeoutMs } = {}) {
@@ -130,8 +190,9 @@ export class AppServerPool extends EventEmitter {
     }
     this._child = child;
     this._carry = "";
+    this._droppingOversizedLine = false;
     child.stdout?.setEncoding?.("utf8");
-    child.stdout?.on?.("data", (chunk) => { if (this._child === child) this._handleStdoutChunk(chunk); });
+    child.stdout?.on?.("data", (chunk) => { if (this._child === child) this._onData(chunk); });
     child.stderr?.on?.("data", () => {});
     child.stdin?.on?.("error", () => {});
     child.on?.("error", (err) => {
@@ -170,6 +231,7 @@ export class AppServerPool extends EventEmitter {
         this._pending.delete(id);
         reject(new Error(`codex app-server request '${method}' timed out after ${capMs}ms`));
       }, capMs);
+      timer.unref?.();
       this._pending.set(id, { resolve, reject, timer, method });
       try {
         this._child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n", "utf8");

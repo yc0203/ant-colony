@@ -1,4 +1,4 @@
-// Ant Colony v1.4.0 Model Catalog, Role Routing Matrix & Quota-Aware Scheduling
+// Ant Colony v1.5.0 Model Catalog, Role Routing Matrix & Quota-Aware Scheduling
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -482,38 +482,89 @@ export const ROLE_SHORT_TAGS = Object.freeze({
   verifier: ROLE_ROUTING_TABLE.verifier.shortTag
 });
 
+const CODEX_HOME_CACHE_TTL_MS = 10_000;
+const CODEX_CATALOG_TTL_MS = 10_000;
+
+let _codexHomeCache = { key: "", value: "", at: 0 };
+const _codexCatalogCache = new Map();
+
+function resolveLocalPluginConfigPathForRouting() {
+  const override = process.env.ANT_COLONY_LOCAL_CONFIG_PATH?.trim();
+  return override
+    ? path.resolve(override)
+    : path.join(os.homedir(), ".gemini", "antigravity", "plugin_data", "ant-colony", "local-config.json");
+}
+
+function readLocalCodexHomeFromConfig(configPath) {
+  try {
+    const raw = fs.readFileSync(configPath, "utf8").replace(/^\uFEFF/, "");
+    const parsed = JSON.parse(raw);
+    const val = parsed?.CODEX_HOME;
+    return typeof val === "string" && val.trim() ? val.trim() : "";
+  } catch {
+    return "";
+  }
+}
+
+export function clearCodexCatalogCache() {
+  _codexHomeCache = { key: "", value: "", at: 0 };
+  _codexCatalogCache.clear();
+}
+
 export function resolveCodexHome() {
   if (process.env.CODEX_HOME && process.env.CODEX_HOME.trim()) {
     return process.env.CODEX_HOME.trim();
   }
+  const now = Date.now();
+  const cfgPath = resolveLocalPluginConfigPathForRouting();
+  if (_codexHomeCache.key === cfgPath && _codexHomeCache.value && now - _codexHomeCache.at < CODEX_HOME_CACHE_TTL_MS) {
+    return _codexHomeCache.value;
+  }
+  const fromLocalCfg = readLocalCodexHomeFromConfig(cfgPath);
+  if (fromLocalCfg) {
+    _codexHomeCache = { key: cfgPath, value: fromLocalCfg, at: now };
+    return fromLocalCfg;
+  }
   const standardHome = path.join(os.homedir(), ".codex");
   if (fs.existsSync(standardHome)) {
+    _codexHomeCache = { key: cfgPath, value: standardHome, at: now };
     return standardHome;
   }
   if (process.platform === "win32") {
     const legacyFallback = "E:\\ChatGPTData\\OpenAI\\CodexHome";
     if (fs.existsSync(legacyFallback)) {
+      _codexHomeCache = { key: cfgPath, value: legacyFallback, at: now };
       return legacyFallback;
     }
   }
+  _codexHomeCache = { key: cfgPath, value: standardHome, at: now };
   return standardHome;
 }
-
-let _codexCacheKey = "";
-let _codexCachedCatalog = null;
 
 function isHighCostCodexModel(slug) {
   const s = String(slug || "").trim().toLowerCase();
   return HIGH_COST_CODEX_MODELS.has(s) || /\bastra\b/i.test(s);
 }
 
+function cloneCatalogItems(items) {
+  return items.map((m) => ({ ...m, efforts: [...m.efforts] }));
+}
+
 export function loadCodexModelCatalog() {
-  const cacheFile = path.join(resolveCodexHome(), "models_cache.json");
+  const cacheFile = path.resolve(path.join(resolveCodexHome(), "models_cache.json"));
+  const now = Date.now();
+  const existing = _codexCatalogCache.get(cacheFile);
+  if (existing && now - existing.at < CODEX_CATALOG_TTL_MS) {
+    return cloneCatalogItems(existing.catalog);
+  }
+  if (_codexCatalogCache.size >= 32) {
+    _codexCatalogCache.clear();
+  }
   try {
     const stat = fs.statSync(cacheFile);
-    const cacheKey = `${cacheFile}|${stat.mtimeMs}|${stat.size}`;
-    if (_codexCacheKey === cacheKey && Array.isArray(_codexCachedCatalog) && _codexCachedCatalog.length > 0) {
-      return _codexCachedCatalog.map((m) => ({ ...m, efforts: [...m.efforts] }));
+    if (existing && !existing.isFallback && existing.mtimeMs === stat.mtimeMs && existing.size === stat.size) {
+      existing.at = now;
+      return cloneCatalogItems(existing.catalog);
     }
     const raw = JSON.parse(fs.readFileSync(cacheFile, "utf8"));
     const models = Array.isArray(raw?.models) ? raw.models : [];
@@ -544,12 +595,33 @@ export function loadCodexModelCatalog() {
         };
       });
     if (mapped.length > 0) {
-      _codexCacheKey = cacheKey;
-      _codexCachedCatalog = mapped;
-      return mapped.map((m) => ({ ...m, efforts: [...m.efforts] }));
+      _codexCatalogCache.set(cacheFile, {
+        catalog: mapped,
+        isFallback: false,
+        mtimeMs: stat.mtimeMs,
+        size: stat.size,
+        at: now
+      });
+      return cloneCatalogItems(mapped);
     }
-  } catch {}
-  return CODEX_FALLBACK_CATALOG.map((m) => ({ ...m, efforts: [...m.efforts] }));
+    _codexCatalogCache.set(cacheFile, {
+      catalog: CODEX_FALLBACK_CATALOG,
+      isFallback: true,
+      mtimeMs: stat.mtimeMs,
+      size: stat.size,
+      at: now
+    });
+    return cloneCatalogItems(CODEX_FALLBACK_CATALOG);
+  } catch {
+    _codexCatalogCache.set(cacheFile, {
+      catalog: CODEX_FALLBACK_CATALOG,
+      isFallback: true,
+      mtimeMs: -1,
+      size: -1,
+      at: now
+    });
+    return cloneCatalogItems(CODEX_FALLBACK_CATALOG);
+  }
 }
 
 export function getConfigurableModelCatalog(codexCatalog = loadCodexModelCatalog()) {
@@ -758,10 +830,17 @@ export const QUOTA_REPLACE_THRESHOLDS = Object.freeze({
   weeklyMinPct: 5
 });
 
+function isResetWindowExpired(iso, now = Date.now()) {
+  if (!iso || typeof iso !== "string") return false;
+  const ts = Date.parse(iso);
+  return Number.isFinite(ts) && ts <= now;
+}
+
 export function extractPoolWindowPcts(poolName, quotas = null) {
   if (!quotas || typeof quotas !== "object") {
     return { h5Pct: null, weeklyPct: null, effectivePct: null, available: false };
   }
+  const now = Date.now();
   if (poolName === "gemini" || poolName === "claude") {
     const raw = quotas?.antigravity?.[poolName] || {};
     const h5Raw =
@@ -776,10 +855,19 @@ export function extractPoolWindowPcts(poolName, quotas = null) {
         : raw.windowType === "7d" && raw.remainingPct !== undefined && raw.remainingPct !== null
           ? Number(raw.remainingPct)
           : null;
-    const h5Pct = Number.isFinite(h5Raw) ? h5Raw : null;
-    const weeklyPct = Number.isFinite(wkRaw) ? wkRaw : null;
+    let h5Pct = Number.isFinite(h5Raw) ? h5Raw : null;
+    let weeklyPct = Number.isFinite(wkRaw) ? wkRaw : null;
+    let expiredCleared = false;
+    if (h5Pct !== null && h5Pct < 25 && isResetWindowExpired(raw.primaryResetAt || (raw.windowType !== "7d" ? raw.resetAt : null), now)) {
+      h5Pct = null;
+      expiredCleared = true;
+    }
+    if (weeklyPct !== null && weeklyPct < 25 && isResetWindowExpired(raw.weeklyResetAt || (raw.windowType === "7d" ? raw.resetAt : null), now)) {
+      weeklyPct = null;
+      expiredCleared = true;
+    }
     const effRaw =
-      raw.effectiveRemainingPct !== undefined && raw.effectiveRemainingPct !== null
+      !expiredCleared && raw.effectiveRemainingPct !== undefined && raw.effectiveRemainingPct !== null
         ? Number(raw.effectiveRemainingPct)
         : h5Pct !== null && weeklyPct !== null
           ? Math.min(h5Pct, weeklyPct)
@@ -791,10 +879,19 @@ export function extractPoolWindowPcts(poolName, quotas = null) {
     const raw = quotas?.codex || {};
     const h5Raw = raw.primaryRemainingPct !== undefined && raw.primaryRemainingPct !== null ? Number(raw.primaryRemainingPct) : null;
     const wkRaw = raw.secondaryRemainingPct !== undefined && raw.secondaryRemainingPct !== null ? Number(raw.secondaryRemainingPct) : null;
-    const h5Pct = Number.isFinite(h5Raw) ? h5Raw : null;
-    const weeklyPct = Number.isFinite(wkRaw) ? wkRaw : null;
+    let h5Pct = Number.isFinite(h5Raw) ? h5Raw : null;
+    let weeklyPct = Number.isFinite(wkRaw) ? wkRaw : null;
+    let expiredCleared = false;
+    if (h5Pct !== null && h5Pct < 25 && isResetWindowExpired(raw.primaryResetAt || raw.resetAt, now)) {
+      h5Pct = null;
+      expiredCleared = true;
+    }
+    if (weeklyPct !== null && weeklyPct < 25 && isResetWindowExpired(raw.secondaryResetAt, now)) {
+      weeklyPct = null;
+      expiredCleared = true;
+    }
     const effRaw =
-      raw.effectiveRemainingPct !== undefined && raw.effectiveRemainingPct !== null
+      !expiredCleared && raw.effectiveRemainingPct !== undefined && raw.effectiveRemainingPct !== null
         ? Number(raw.effectiveRemainingPct)
         : h5Pct !== null && weeklyPct !== null
           ? Math.min(h5Pct, weeklyPct)
@@ -937,8 +1034,7 @@ export function resolveModelWithQuotaFallback({
   };
 }
 
-export function resolveEffectiveRoles(roleConfig = null, quotas = null) {
-  const cfg = normalizeRoleConfig(roleConfig);
+function _resolveEffectiveRolesFromNormalized(cfg, quotas = null) {
   const out = {};
   for (const stage of CONFIG_STAGES) {
     const entry = cfg.roles[stage.id];
@@ -959,6 +1055,11 @@ export function resolveEffectiveRoles(roleConfig = null, quotas = null) {
     };
   }
   return out;
+}
+
+export function resolveEffectiveRoles(roleConfig = null, quotas = null) {
+  const cfg = roleConfig ? normalizeRoleConfig(roleConfig) : buildDefaultRoleConfig();
+  return _resolveEffectiveRolesFromNormalized(cfg, quotas);
 }
 
 function classifyPoolQuota(remainingPct) {
@@ -1006,22 +1107,14 @@ export function computeQuotaAwareRouting(quotas = null, roleConfig = null) {
   const claRaw = quotas?.antigravity?.claude || {};
   const cdxRaw = quotas?.codex || {};
 
-  const resolveAgEffective = (pool) => {
-    const primary = pool?.remainingPct;
-    const weekly = pool?.weeklyRemainingPct;
-    if (pool?.effectiveRemainingPct !== undefined && pool?.effectiveRemainingPct !== null) {
-      return pool.effectiveRemainingPct;
-    }
-    if (Number.isFinite(Number(primary)) && Number.isFinite(Number(weekly))) {
-      return Math.min(Number(primary), Number(weekly));
-    }
-    return primary ?? weekly ?? null;
-  };
+  const gemPcts = extractPoolWindowPcts("gemini", quotas);
+  const claPcts = extractPoolWindowPcts("claude", quotas);
+  const cdxPcts = extractPoolWindowPcts("codex", quotas);
 
-  const geminiPct = resolveAgEffective(gemRaw);
-  const claudePct = resolveAgEffective(claRaw);
-  const codexPct = cdxRaw?.effectiveRemainingPct ?? null;
-  const codex7dPct = cdxRaw?.secondaryRemainingPct ?? null;
+  const geminiPct = gemPcts.effectivePct;
+  const claudePct = claPcts.effectivePct;
+  const codexPct = cdxPcts.effectivePct;
+  const codex7dPct = cdxPcts.weeklyPct;
   const dshStatus = quotas?.dsh?.status || "unknown";
 
   const geminiWindow = gemRaw?.windowType || "unknown";
@@ -1108,7 +1201,7 @@ export function computeQuotaAwareRouting(quotas = null, roleConfig = null) {
   const preferredPool = candidates[0]?.pct !== null ? candidates[0].pool : "gemini";
 
   const cfg = roleConfig ? normalizeRoleConfig(roleConfig) : null;
-  const effectiveRoles = resolveEffectiveRoles(cfg || buildDefaultRoleConfig(), quotas);
+  const effectiveRoles = _resolveEffectiveRolesFromNormalized(cfg || buildDefaultRoleConfig(), quotas);
   const cfgArch = cfg?.roles?.architect || null;
   let preferredArchitect = cfgArch
     ? {

@@ -1,4 +1,4 @@
-// Zero-dependency SQLite store for Ant Colony v1.4.0 (Node 22.16+ / 24+ node:sqlite)
+// Zero-dependency SQLite store for Ant Colony v1.5.0 (Node 22.16+ / 24+ node:sqlite)
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -276,16 +276,81 @@ export class ColonyStore {
     this.db.exec("PRAGMA synchronous = NORMAL;");
     this.db.exec("PRAGMA temp_store = MEMORY;");
     this.db.exec("PRAGMA cache_size = -16000;");
+    this.db.exec("PRAGMA journal_size_limit = 33554432;");
+    this.db.exec("PRAGMA mmap_size = 67108864;");
     this.db.exec("PRAGMA busy_timeout = 5000;");
     this._stmts = new Map();
+    this._localWriteRev = 0;
+    this._quotaWriteRev = 0;
+    this._txDepth = 0;
+    this._txSavepointSeq = 0;
+    this._globalRoleConfigCache = { rev: "", value: null };
+    this._colonyRoleConfigCache = new Map();
     this._initSchema();
     this._migrateSchema();
     this._stmts.clear();
   }
 
+  _bumpWriteRev() {
+    this._localWriteRev += 1;
+    return this._localWriteRev;
+  }
+
+  getStoreRevision() {
+    if (!this.db) return `${this._localWriteRev}:0`;
+    const row = this._stmt("PRAGMA data_version").get();
+    const dv = Number(row?.data_version ?? 0);
+    return `${this._localWriteRev}:${dv}`;
+  }
+
+  withTransaction(fn) {
+    if (typeof fn !== "function") {
+      throw new TypeError("withTransaction requires a callback function");
+    }
+    if (this._txDepth === 0) {
+      this.db.exec("BEGIN IMMEDIATE;");
+      this._txDepth = 1;
+      try {
+        const result = fn();
+        this.db.exec("COMMIT;");
+        this._bumpWriteRev();
+        return result;
+      } catch (err) {
+        try {
+          this.db.exec("ROLLBACK;");
+        } catch {}
+        this._bumpWriteRev();
+        throw err;
+      } finally {
+        this._txDepth = 0;
+      }
+    }
+
+    const spName = `ac_sp_${++this._txSavepointSeq}`;
+    this.db.exec(`SAVEPOINT ${spName};`);
+    this._txDepth += 1;
+    try {
+      const result = fn();
+      this.db.exec(`RELEASE SAVEPOINT ${spName};`);
+      return result;
+    } catch (err) {
+      try {
+        this.db.exec(`ROLLBACK TO SAVEPOINT ${spName};`);
+        this.db.exec(`RELEASE SAVEPOINT ${spName};`);
+      } catch {}
+      throw err;
+    } finally {
+      this._txDepth -= 1;
+    }
+  }
+
   _stmt(sql) {
     let stmt = this._stmts.get(sql);
     if (!stmt) {
+      if (this._stmts.size >= 256) {
+        const oldestKey = this._stmts.keys().next().value;
+        if (oldestKey !== undefined) this._stmts.delete(oldestKey);
+      }
       stmt = this.db.prepare(sql);
       this._stmts.set(sql, stmt);
     }
@@ -405,15 +470,19 @@ export class ColonyStore {
 
       CREATE INDEX IF NOT EXISTS idx_messages_colony_seq ON messages(colony_id, seq);
       CREATE INDEX IF NOT EXISTS idx_messages_colony_channel_seq ON messages(colony_id, channel, seq);
+      CREATE INDEX IF NOT EXISTS idx_messages_colony_sender_seq ON messages(colony_id, sender, seq DESC);
       CREATE INDEX IF NOT EXISTS idx_ants_colony_state ON ants(colony_id, state);
+      CREATE INDEX IF NOT EXISTS idx_ants_colony_created ON ants(colony_id, created_at ASC);
       CREATE INDEX IF NOT EXISTS idx_ants_engine_state ON ants(engine, state);
       CREATE INDEX IF NOT EXISTS idx_ants_colony_engine ON ants(colony_id, engine, updated_at);
       CREATE INDEX IF NOT EXISTS idx_tasks_colony_status ON tasks(colony_id, status);
+      CREATE INDEX IF NOT EXISTS idx_tasks_colony_created ON tasks(colony_id, created_at ASC, task_id ASC);
       CREATE INDEX IF NOT EXISTS idx_tasks_colony_assignee ON tasks(colony_id, assignee);
       CREATE INDEX IF NOT EXISTS idx_tasks_colony_assignee_updated ON tasks(colony_id, assignee, updated_at DESC, created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_colonies_updated_at ON colonies(updated_at DESC);
       CREATE INDEX IF NOT EXISTS idx_incidents_colony_created ON incidents(colony_id, created_at DESC, id DESC);
       CREATE INDEX IF NOT EXISTS idx_incidents_colony_resolved ON incidents(colony_id, resolved, task_id);
+      CREATE INDEX IF NOT EXISTS idx_incidents_colony_rep ON incidents(colony_id, replacement_ant, id DESC);
     `);
   }
 
@@ -490,8 +559,11 @@ export class ColonyStore {
       CREATE INDEX IF NOT EXISTS idx_colonies_conv ON colonies(conversation_id, updated_at);
       CREATE INDEX IF NOT EXISTS idx_colonies_updated_at ON colonies(updated_at DESC);
       CREATE INDEX IF NOT EXISTS idx_messages_colony_channel_seq ON messages(colony_id, channel, seq);
+      CREATE INDEX IF NOT EXISTS idx_messages_colony_sender_seq ON messages(colony_id, sender, seq DESC);
+      CREATE INDEX IF NOT EXISTS idx_ants_colony_created ON ants(colony_id, created_at ASC);
       CREATE INDEX IF NOT EXISTS idx_ants_engine_state ON ants(engine, state);
       CREATE INDEX IF NOT EXISTS idx_ants_colony_engine ON ants(colony_id, engine, updated_at);
+      CREATE INDEX IF NOT EXISTS idx_tasks_colony_created ON tasks(colony_id, created_at ASC, task_id ASC);
       CREATE INDEX IF NOT EXISTS idx_tasks_colony_assignee_updated ON tasks(colony_id, assignee, updated_at DESC, created_at DESC);
     `);
     if (!this._hasColumn("tasks", "group_id")) {
@@ -561,6 +633,7 @@ export class ColonyStore {
       );
       CREATE INDEX IF NOT EXISTS idx_incidents_colony_created ON incidents(colony_id, created_at DESC, id DESC);
       CREATE INDEX IF NOT EXISTS idx_incidents_colony_resolved ON incidents(colony_id, resolved, task_id);
+      CREATE INDEX IF NOT EXISTS idx_incidents_colony_rep ON incidents(colony_id, replacement_ant, id DESC);
     `);
     this._ensureMessagesFts();
   }
@@ -595,12 +668,15 @@ export class ColonyStore {
 
   close() {
     this._stmts?.clear();
+    this._colonyRoleConfigCache?.clear();
+    this._globalRoleConfigCache = { rev: "", value: null };
     try {
       this.db?.exec("PRAGMA wal_checkpoint(TRUNCATE);");
     } catch {}
     try {
       this.db?.close();
     } catch {}
+    this.db = null;
   }
 
   createColony({ id, title, goal = "", cwd = "", maxCodexConcurrency = 3, conversationId = "", configConfirmed = null, roleConfig = null }) {
@@ -646,6 +722,7 @@ export class ColonyStore {
         status = 'active',
         updated_at = excluded.updated_at
     `).run(colonyId, title, goal, cwd, capped, cleanConvId, defaultConfirmed, initialRoleJson, now, now);
+    this._bumpWriteRev();
     return this.getColony(colonyId);
   }
 
@@ -679,6 +756,7 @@ export class ColonyStore {
 
   updateColonyStatus(colonyId, status) {
     this._stmt("UPDATE colonies SET status = ?, updated_at = ? WHERE id = ?").run(status, Date.now(), colonyId);
+    this._bumpWriteRev();
   }
 
   updateColony(colonyId, patch = {}) {
@@ -715,6 +793,7 @@ export class ColonyStore {
         status = ?, conversation_id = ?, updated_at = ?
       WHERE id = ?
     `).run(nextTitle, nextGoal, nextCwd, nextConcurrency, nextStatus, nextConvId, now, colonyId);
+    this._bumpWriteRev();
     return this.getColony(colonyId);
   }
 
@@ -759,29 +838,31 @@ export class ColonyStore {
       "SELECT task_id, title FROM tasks WHERE colony_id = ? AND assignee = ? ORDER BY updated_at DESC, created_at DESC LIMIT 1"
     );
     const recoveredList = [];
-    for (const row of orphans) {
-      const antRes = updateAntStmt.run(errMsg, now, row.colony_id, row.name);
-      if (Number(antRes?.changes || 0) === 0) continue;
-      recoveredList.push({ colonyId: row.colony_id, name: row.name });
-      const latestTask = findTaskStmt.get(row.colony_id, row.name) || null;
-      const res = updateTaskStmt.run(now, row.colony_id, row.name);
-      recoveredTasks += Number(res?.changes || 0);
-      const taskHint = latestTask?.title ? ` on "${latestTask.title}"` : "";
-      this.recordIncident({
-        colonyId: row.colony_id,
-        severity: "warn",
-        kind: "zombie_recovery",
-        failedAnt: row.name,
-        taskId: latestTask?.task_id || "",
-        message: `[zombie_recovery] @${row.name} CLI worker was interrupted by MCP restart${taskHint}; awaiting retry or replacement.`,
-        resolved: false,
-        createdAt: now
-      });
-      if (!touchedColonies.has(row.colony_id)) {
-        touchedColonies.add(row.colony_id);
-        touchColonyStmt.run(now, row.colony_id);
+    this.withTransaction(() => {
+      for (const row of orphans) {
+        const antRes = updateAntStmt.run(errMsg, now, row.colony_id, row.name);
+        if (Number(antRes?.changes || 0) === 0) continue;
+        recoveredList.push({ colonyId: row.colony_id, name: row.name });
+        const latestTask = findTaskStmt.get(row.colony_id, row.name) || null;
+        const res = updateTaskStmt.run(now, row.colony_id, row.name);
+        recoveredTasks += Number(res?.changes || 0);
+        const taskHint = latestTask?.title ? ` on "${latestTask.title}"` : "";
+        this.recordIncident({
+          colonyId: row.colony_id,
+          severity: "warn",
+          kind: "zombie_recovery",
+          failedAnt: row.name,
+          taskId: latestTask?.task_id || "",
+          message: `[zombie_recovery] @${row.name} CLI worker was interrupted by MCP restart${taskHint}; awaiting retry or replacement.`,
+          resolved: false,
+          createdAt: now
+        });
+        if (!touchedColonies.has(row.colony_id)) {
+          touchedColonies.add(row.colony_id);
+          touchColonyStmt.run(now, row.colony_id);
+        }
       }
-    }
+    });
 
     return {
       recoveredAnts: recoveredList.length,
@@ -827,6 +908,7 @@ export class ColonyStore {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(cleanColony, cleanSev, cleanKind, cleanFailed, cleanReplacement, cleanTask, cleanMsg, isResolved, ts, resTs);
     this._stmt("UPDATE colonies SET updated_at = ? WHERE id = ?").run(ts, cleanColony);
+    this._bumpWriteRev();
     return this._stmt("SELECT * FROM incidents WHERE id = ?").get(Number(info.lastInsertRowid)) || null;
   }
 
@@ -864,6 +946,7 @@ export class ColonyStore {
       numId
     );
     this._stmt("UPDATE colonies SET updated_at = ? WHERE id = ?").run(ts, existing.colony_id);
+    this._bumpWriteRev();
     return this._stmt("SELECT * FROM incidents WHERE id = ?").get(numId) || null;
   }
 
@@ -944,6 +1027,15 @@ export class ColonyStore {
     const cap = Math.max(1, Math.min(200, Math.trunc(Number(limit) || 50)));
     return this._stmt(
       "SELECT * FROM incidents WHERE colony_id = ? ORDER BY created_at DESC, id DESC LIMIT ?"
+    ).all(cleanColony, cap);
+  }
+
+  listOpenIncidents(colonyId, limit = 20) {
+    const cleanColony = String(colonyId || "").trim();
+    if (!cleanColony) return [];
+    const cap = Math.max(1, Math.min(100, Math.trunc(Number(limit) || 20)));
+    return this._stmt(
+      "SELECT * FROM incidents WHERE colony_id = ? AND resolved = 0 ORDER BY id DESC LIMIT ?"
     ).all(cleanColony, cap);
   }
 
@@ -1055,9 +1147,9 @@ export class ColonyStore {
     if (targetFailedAnt && tasksToRecover.length === 0) {
       const statuses = includeBlocked ? ["error", "blocked"] : ["error"];
       const placeholders = statuses.map(() => "?").join(",");
-      const rows = this.db
-        .prepare(`SELECT * FROM tasks WHERE colony_id = ? AND assignee = ? AND status IN (${placeholders})`)
-        .all(cleanColony, targetFailedAnt, ...statuses);
+      const rows = this._stmt(
+        `SELECT * FROM tasks WHERE colony_id = ? AND assignee = ? AND status IN (${placeholders})`
+      ).all(cleanColony, targetFailedAnt, ...statuses);
       for (const row of rows) {
         if (row.task_id !== cleanNewTaskId && !seenTaskIds.has(row.task_id)) {
           seenTaskIds.add(row.task_id);
@@ -1132,6 +1224,7 @@ export class ColonyStore {
     }
     if (recoveredTasks.length > 0) {
       this._stmt("UPDATE colonies SET updated_at = ? WHERE id = ?").run(now, cleanColony);
+      this._bumpWriteRev();
     }
 
     return { recoveredTasks, resolvedIncidents };
@@ -1296,6 +1389,7 @@ export class ColonyStore {
       now,
       now
     );
+    this._bumpWriteRev();
     return this.getAnt(colonyId, name);
   }
 
@@ -1426,6 +1520,7 @@ export class ColonyStore {
       name
     );
     this._stmt("UPDATE colonies SET updated_at = ? WHERE id = ?").run(now, colonyId);
+    this._bumpWriteRev();
     return this.getAnt(colonyId, name);
   }
 
@@ -1436,6 +1531,7 @@ export class ColonyStore {
     this._stmt(
       "UPDATE ants SET last_activity_at = ?, last_activity_summary = ?, updated_at = ? WHERE colony_id = ? AND name = ?"
     ).run(ts, summary, Date.now(), colonyId, name);
+    this._bumpWriteRev();
   }
 
   getAntInjectedSeqs(colonyId, name) {
@@ -1464,6 +1560,7 @@ export class ColonyStore {
       colonyId,
       name
     );
+    this._bumpWriteRev();
     return merged;
   }
 
@@ -1521,6 +1618,7 @@ export class ColonyStore {
       cleanTitle
     );
     this._stmt("UPDATE colonies SET updated_at = ? WHERE id = ?").run(now, colonyId);
+    this._bumpWriteRev();
     const saved = this.getTask(colonyId, cleanTaskId);
 
     // Handle explicit replacesTaskId / recoveredFrom failover links
@@ -1609,6 +1707,7 @@ export class ColonyStore {
       WHERE colony_id = ? AND task_id = ?
     `).run(cleanStatus, cleanResultSeq, cleanResultSeq, now, colonyId, target.task_id);
     this._stmt("UPDATE colonies SET updated_at = ? WHERE id = ?").run(now, colonyId);
+    this._bumpWriteRev();
     const updated = this.getTask(colonyId, target.task_id);
     if (cleanStatus === "done") {
       const doneAssignee = updated?.assignee || assignee || "";
@@ -1695,6 +1794,8 @@ export class ColonyStore {
         payload_json = excluded.payload_json,
         updated_at = excluded.updated_at
     `).run(cleanProvider, JSON.stringify(payload ?? {}), ts);
+    this._quotaWriteRev += 1;
+    this._bumpWriteRev();
     return { provider: cleanProvider, payload, updatedAt: ts };
   }
 
@@ -1805,9 +1906,8 @@ export class ColonyStore {
     const reasonTokCount = Math.max(0, Math.round(Number(reasoningTokens) || 0));
 
     const cleanContent = String(content || "");
-    this.db.exec("BEGIN IMMEDIATE;");
     let nextSeq = 1;
-    try {
+    this.withTransaction(() => {
       const maxRow = this._stmt("SELECT COALESCE(MAX(seq), 0) AS max_seq FROM messages WHERE colony_id = ?").get(
         colonyId
       );
@@ -1843,13 +1943,7 @@ export class ColonyStore {
         } catch {}
       }
       this._stmt("UPDATE colonies SET updated_at = ? WHERE id = ?").run(now, colonyId);
-      this.db.exec("COMMIT;");
-    } catch (err) {
-      try {
-        this.db.exec("ROLLBACK;");
-      } catch {}
-      throw err;
-    }
+    });
     return {
       colony_id: colonyId,
       seq: nextSeq,
@@ -1882,21 +1976,45 @@ export class ColonyStore {
     const nums = seqs.map((s) => Number(String(s).replace(/^#/, ""))).filter((n) => Number.isInteger(n) && n > 0);
     if (nums.length === 0) return [];
     const placeholders = nums.map(() => "?").join(",");
-    return this.db
-      .prepare(`SELECT * FROM messages WHERE colony_id = ? AND seq IN (${placeholders}) ORDER BY seq ASC`)
-      .all(colonyId, ...nums);
+    return this._stmt(`SELECT * FROM messages WHERE colony_id = ? AND seq IN (${placeholders}) ORDER BY seq ASC`).all(
+      colonyId,
+      ...nums
+    );
   }
 
-  readBoard(colonyId, { since = 0, channel = "", limit = 30 } = {}) {
+  readBoard(colonyId, { since = 0, channel = "", limit = 30, includeContent = true } = {}) {
     const cap = Math.max(1, Math.min(100, Number(limit) || 30));
+    const sinceNum = Number(since) || 0;
+    if (includeContent === false) {
+      if (channel && channel !== "*") {
+        return this._stmt(`
+          SELECT
+            colony_id, seq, channel, sender, sender_engine, sender_model,
+            recipient, kind, summary, SUBSTR(content, 1, 360) AS content, refs_json,
+            duration_ms, total_tokens, input_tokens, cached_input_tokens, reasoning_tokens, created_at
+          FROM messages
+          WHERE colony_id = ? AND seq > ? AND channel = ?
+          ORDER BY seq ASC LIMIT ?
+        `).all(colonyId, sinceNum, channel, cap);
+      }
+      return this._stmt(`
+        SELECT
+          colony_id, seq, channel, sender, sender_engine, sender_model,
+          recipient, kind, summary, SUBSTR(content, 1, 360) AS content, refs_json,
+          duration_ms, total_tokens, input_tokens, cached_input_tokens, reasoning_tokens, created_at
+        FROM messages
+        WHERE colony_id = ? AND seq > ?
+        ORDER BY seq ASC LIMIT ?
+      `).all(colonyId, sinceNum, cap);
+    }
     if (channel && channel !== "*") {
       return this._stmt(
         "SELECT * FROM messages WHERE colony_id = ? AND seq > ? AND channel = ? ORDER BY seq ASC LIMIT ?"
-      ).all(colonyId, Number(since) || 0, channel, cap);
+      ).all(colonyId, sinceNum, channel, cap);
     }
     return this._stmt("SELECT * FROM messages WHERE colony_id = ? AND seq > ? ORDER BY seq ASC LIMIT ?").all(
       colonyId,
-      Number(since) || 0,
+      sinceNum,
       cap
     );
   }
@@ -2071,17 +2189,39 @@ export class ColonyStore {
       `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
     ).run(k, valStr, now);
+    this._bumpWriteRev();
     return valStr;
   }
 
-  getGlobalRoleConfig() {
-    const raw = this.getSetting("colony_role_config", "");
-    if (!raw) return normalizeRoleConfig(null);
-    try {
-      return normalizeRoleConfig(JSON.parse(raw));
-    } catch {
-      return normalizeRoleConfig(null);
+  _cloneRoleConfig(cfg) {
+    if (!cfg || typeof cfg !== "object") return cfg;
+    const roles = {};
+    if (cfg.roles && typeof cfg.roles === "object") {
+      for (const [k, v] of Object.entries(cfg.roles)) {
+        roles[k] = v && typeof v === "object" ? { ...v } : v;
+      }
     }
+    return { ...cfg, roles };
+  }
+
+  getGlobalRoleConfig() {
+    const revKey = `${this.getStoreRevision()}|${process.env.CODEX_HOME || ""}`;
+    if (this._globalRoleConfigCache.rev === revKey && this._globalRoleConfigCache.value) {
+      return this._cloneRoleConfig(this._globalRoleConfigCache.value);
+    }
+    const raw = this.getSetting("colony_role_config", "");
+    let normalized;
+    if (!raw) {
+      normalized = normalizeRoleConfig(null);
+    } else {
+      try {
+        normalized = normalizeRoleConfig(JSON.parse(raw));
+      } catch {
+        normalized = normalizeRoleConfig(null);
+      }
+    }
+    this._globalRoleConfigCache = { rev: revKey, value: normalized };
+    return this._cloneRoleConfig(normalized);
   }
 
   setGlobalRoleConfig(cfg) {
@@ -2095,11 +2235,29 @@ export class ColonyStore {
   }
 
   getColonyRoleConfig(colonyId) {
+    const cleanId = typeof colonyId === "string" ? colonyId.trim() : "";
+    const revKey = `${this.getStoreRevision()}|${process.env.CODEX_HOME || ""}`;
+    if (cleanId) {
+      const hit = this._colonyRoleConfigCache.get(cleanId);
+      if (hit && hit.rev === revKey) {
+        return {
+          confirmed: hit.confirmed,
+          config: this._cloneRoleConfig(hit.config)
+        };
+      }
+    }
     const col = this.getColony(colonyId);
     if (!col) {
       return {
         confirmed: false,
         config: this.getGlobalRoleConfig()
+      };
+    }
+    const cachedHit = this._colonyRoleConfigCache.get(col.id);
+    if (cachedHit && cachedHit.rev === revKey) {
+      return {
+        confirmed: cachedHit.confirmed,
+        config: this._cloneRoleConfig(cachedHit.config)
       };
     }
     let parsed = null;
@@ -2111,9 +2269,14 @@ export class ColonyStore {
       }
     }
     const config = parsed ? normalizeRoleConfig(parsed) : this.getGlobalRoleConfig();
+    const confirmed = Number(col.config_confirmed || 0) === 1;
+    if (this._colonyRoleConfigCache.size >= 64) {
+      this._colonyRoleConfigCache.clear();
+    }
+    this._colonyRoleConfigCache.set(col.id, { rev: revKey, confirmed, config });
     return {
-      confirmed: Number(col.config_confirmed || 0) === 1,
-      config
+      confirmed,
+      config: this._cloneRoleConfig(config)
     };
   }
 
@@ -2130,6 +2293,7 @@ export class ColonyStore {
       now,
       col.id
     );
+    this._bumpWriteRev();
     return {
       colony: this.getColony(col.id),
       confirmed: Boolean(confirmed),

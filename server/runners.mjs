@@ -1,5 +1,5 @@
-// Official CLI Runner Engine for Ant Colony v1.4 (Codex CLI + DSH CLI only — NEVER reverse proxy)
-import { spawn, spawnSync } from "node:child_process";
+// Official CLI Runner Engine for Ant Colony v1.5.0 (Codex CLI + DSH CLI only — NEVER reverse proxy)
+import { execFile, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -10,7 +10,7 @@ import {
   buildRoleIdentityConstraint,
   resolveExpertTitle
 } from "./routing.mjs";
-import { compactWithAnchors } from "./store.mjs";
+import { compactWithAnchors, isPidAlive } from "./store.mjs";
 import { AppServerPool, isAppServerEnabled } from "./app-server-client.mjs";
 
 export const EFFORT_PATTERN = /^[a-z0-9_-]+$/i;
@@ -24,6 +24,7 @@ const BACKPRESSURE_ERROR_PATTERN = /ACCOUNT_QUOTA_EXCEEDED|\b429\b|quota[_ ]?exc
 const BACKPRESSURE_WINDOW_MS = 120_000;
 const BACKPRESSURE_DURATION_MS = 60_000;
 const ACTIVITY_SQLITE_THROTTLE_MS = 2_500;
+const ACTIVITY_TRAILING_FLUSH_MS = 1_500;
 const DSH_WIN_CMD_MAX_PROMPT_CHARS = 6000;
 const DEFAULT_MAX_STDOUT_CHARS = 4 * 1024 * 1024;
 const DEFAULT_MAX_STDERR_CHARS = 1 * 1024 * 1024;
@@ -149,28 +150,52 @@ export function extractActivitySummaryFromJsonlEvent(ev, engine = "codex") {
 }
 
 function readPostTurnGitDiffStat(cwd, { maxLines = 4, timeoutMs = 2000 } = {}) {
-  if (!cwd || typeof cwd !== "string") return "";
+  if (!cwd || typeof cwd !== "string") return Promise.resolve("");
   try {
-    if (!fs.existsSync(cwd)) return "";
-    const res = spawnSync("git", ["diff", "--stat"], {
-      cwd,
-      encoding: "utf8",
-      windowsHide: true,
-      timeout: Math.max(300, Math.min(5000, Number(timeoutMs) || 2000))
-    });
-    if (res.error || res.status !== 0) return "";
-    const lines = String(res.stdout || "")
-      .split(/\r?\n/)
-      .map((l) => l.trimEnd())
-      .filter(Boolean);
-    if (lines.length === 0) return "";
-    const cap = Math.max(1, Math.min(8, Number(maxLines) || 4));
-    if (lines.length <= cap) return lines.join("\n");
-    // Keep top (cap-1) files + final summary line ("N files changed, ...")
-    return [...lines.slice(0, cap - 1), lines[lines.length - 1]].join("\n");
+    if (!fs.existsSync(cwd)) return Promise.resolve("");
   } catch {
-    return "";
+    return Promise.resolve("");
   }
+  const boundedTimeout = Math.max(300, Math.min(5000, Number(timeoutMs) || 2000));
+  return new Promise((resolve) => {
+    try {
+      const child = execFile(
+        "git",
+        ["--no-optional-locks", "diff", "--stat"],
+        {
+          cwd,
+          encoding: "utf8",
+          windowsHide: true,
+          timeout: boundedTimeout,
+          maxBuffer: 256 * 1024
+        },
+        (err, stdout) => {
+          if (err) {
+            resolve("");
+            return;
+          }
+          const lines = String(stdout || "")
+            .split(/\r?\n/)
+            .map((l) => l.trimEnd())
+            .filter(Boolean);
+          if (lines.length === 0) {
+            resolve("");
+            return;
+          }
+          const cap = Math.max(1, Math.min(8, Number(maxLines) || 4));
+          if (lines.length <= cap) {
+            resolve(lines.join("\n"));
+            return;
+          }
+          // Keep top (cap-1) files + final summary line ("N files changed, ...")
+          resolve([...lines.slice(0, cap - 1), lines[lines.length - 1]].join("\n"));
+        }
+      );
+      child.unref?.();
+    } catch {
+      resolve("");
+    }
+  });
 }
 
 const VALID_ARCHIVE_ACTIONS = new Set(["archive", "unarchive"]);
@@ -255,9 +280,7 @@ export function runCodexArchiveCmd(
     const capMs = Math.max(500, Math.min(30_000, Number(timeoutMs) || 8000));
     timer = setTimeout(() => {
       if (settled) return;
-      try {
-        killChildProcess(child);
-      } catch {}
+      void killChildProcessAsync(child);
       finish({
         ok: false,
         action: args[0],
@@ -810,6 +833,40 @@ function killChildProcess(child) {
   } catch {}
 }
 
+export function killChildProcessAsync(child) {
+  if (!child) return Promise.resolve();
+  const pid = Number(child.pid || 0);
+  if (process.platform === "win32" && Number.isInteger(pid) && pid > 0) {
+    return new Promise((resolve) => {
+      try {
+        const killer = execFile(
+          "taskkill",
+          ["/pid", String(pid), "/T", "/F"],
+          { windowsHide: true, timeout: 5000 },
+          (err) => {
+            if (err) {
+              try {
+                child.kill("SIGTERM");
+              } catch {}
+            }
+            resolve();
+          }
+        );
+        killer.unref?.();
+      } catch {
+        try {
+          child.kill("SIGTERM");
+        } catch {}
+        resolve();
+      }
+    });
+  }
+  try {
+    child.kill("SIGTERM");
+  } catch {}
+  return Promise.resolve();
+}
+
 function getSpawnEnvFingerprint() {
   const configPath = resolveLocalConfigPath();
   return [
@@ -1288,7 +1345,7 @@ export function spawnCliWithStdin(
         settled = true;
         clearTimers();
         cleanupStreams();
-        killChildProcess(child);
+        void killChildProcessAsync(child);
         const sec = Math.round(effectiveIdleMs / 1000);
         reject(
           new Error(
@@ -1307,7 +1364,7 @@ export function spawnCliWithStdin(
       settled = true;
       clearTimers();
       cleanupStreams();
-      killChildProcess(child);
+      void killChildProcessAsync(child);
       reject(new Error(`CLI exceeded max active runtime (${Math.round(effectiveMaxMs / 1000)}s)`));
     }, effectiveMaxMs);
     hardTimer.unref?.();
@@ -1370,9 +1427,11 @@ export class ColonyRunner extends EventEmitter {
     this.activeCodex = 0;
     this.codexQueue = []; // entries: { key, colonyId, name, runToken, resolve, cancelled }
     this.runningProcs = new Map(); // key `${colonyId}:${name}` -> { child, engine, runToken }
+    this.runningAppServerTurns = new Map(); // key `${colonyId}:${name}` -> { runToken, cancel }
     this.liveActivities = new Map(); // key `${colonyId}:${name}` -> live telemetry snapshot
     this._codexFailureTimestamps = [];
     this._codexBackpressureUntil = 0;
+    this._backpressureTimer = null;
     this._runSeq = 0;
     this._appServerPool = null;
   }
@@ -1389,6 +1448,8 @@ export class ColonyRunner extends EventEmitter {
   }
 
   async _tryRunCodexViaAppServer({
+    key,
+    runToken,
     fresh,
     runPrompt,
     runEffort,
@@ -1426,6 +1487,24 @@ export class ColonyRunner extends EventEmitter {
     };
     const donePromise = new Promise((res, rej) => { resolveTurn = res; rejectTurn = rej; });
     donePromise.catch(() => {});
+
+    let cancelledExternally = false;
+    const cancelTurn = () => {
+      cancelledExternally = true;
+      if (settled) return;
+      settled = true;
+      clearTimers();
+      if (threadId) {
+        try { pool.notify?.("turn/interrupt", { threadId }); } catch {}
+      }
+      const abortErr = new Error("app-server turn cancelled");
+      abortErr.cancelled = true;
+      rejectTurn(abortErr);
+    };
+    if (key) {
+      this.runningAppServerTurns.set(key, { runToken, cancel: cancelTurn });
+    }
+
     const onNotif = (msg) => {
       if (settled || !msg || !msg.method) return;
       const p = msg.params || {};
@@ -1467,7 +1546,7 @@ export class ColonyRunner extends EventEmitter {
     };
 
     pool.on("notification", onNotif);
-    pool.on("crash", onCrash);
+    pool.on?.("crash", onCrash);
     try {
       armIdle();
       hardTimer = setTimeout(() => {
@@ -1488,6 +1567,11 @@ export class ColonyRunner extends EventEmitter {
       const threadRes = runResume && runSessionId
         ? await pool.request("thread/resume", { threadId: runSessionId, ...startParams }, { timeoutMs: Math.min(30_000, resolvedIdleMs) })
         : await pool.request("thread/start", startParams, { timeoutMs: Math.min(30_000, resolvedIdleMs) });
+      if (cancelledExternally) {
+        const abortErr = new Error("app-server turn cancelled");
+        abortErr.cancelled = true;
+        throw abortErr;
+      }
       threadId = String(threadRes?.thread?.id || threadRes?.threadId || threadId || "").trim();
       if (!threadId) throw new Error("app-server did not return a threadId");
       if (typeof onEvent === "function") onEvent({ type: "thread.started", thread_id: threadId });
@@ -1497,6 +1581,11 @@ export class ColonyRunner extends EventEmitter {
         { threadId, input: [{ type: "text", text: runPrompt }] },
         { timeoutMs: Math.min(30_000, resolvedIdleMs) }
       );
+      if (cancelledExternally) {
+        const abortErr = new Error("app-server turn cancelled");
+        abortErr.cancelled = true;
+        throw abortErr;
+      }
       if (turnRes?.turn?.status === "completed" || turnRes?.finalText) {
         if (typeof turnRes?.finalText === "string" && turnRes.finalText.trim()) collected.push(turnRes.finalText.trim());
         if (turnRes?.usage) usage = extractUsageBreakdown(turnRes.usage);
@@ -1513,8 +1602,19 @@ export class ColonyRunner extends EventEmitter {
       };
     } finally {
       clearTimers();
-      pool.off("notification", onNotif);
-      pool.off("crash", onCrash);
+      if (key) {
+        const curTurn = this.runningAppServerTurns.get(key);
+        if (curTurn && curTurn.runToken === runToken) {
+          this.runningAppServerTurns.delete(key);
+        }
+      }
+      if (typeof pool.off === "function") {
+        pool.off("notification", onNotif);
+        pool.off("crash", onCrash);
+      } else if (typeof pool.removeListener === "function") {
+        pool.removeListener("notification", onNotif);
+        pool.removeListener("crash", onCrash);
+      }
     }
   }
 
@@ -1522,6 +1622,10 @@ export class ColonyRunner extends EventEmitter {
     if (this._codexBackpressureUntil > now) return true;
     if (this._codexBackpressureUntil > 0 && this._codexBackpressureUntil <= now) {
       this._codexBackpressureUntil = 0;
+      if (this._backpressureTimer) {
+        clearTimeout(this._backpressureTimer);
+        this._backpressureTimer = null;
+      }
       try {
         this.store?.setSetting?.("codex_backpressure_until", "0");
       } catch {}
@@ -1535,6 +1639,16 @@ export class ColonyRunner extends EventEmitter {
     this._codexFailureTimestamps.push(now);
     if (this._codexFailureTimestamps.length >= 2) {
       this._codexBackpressureUntil = Math.max(this._codexBackpressureUntil, now + BACKPRESSURE_DURATION_MS);
+      if (this._backpressureTimer) {
+        clearTimeout(this._backpressureTimer);
+      }
+      const delayMs = Math.max(50, this._codexBackpressureUntil - Date.now() + 20);
+      this._backpressureTimer = setTimeout(() => {
+        this._backpressureTimer = null;
+        this.isCodexBackpressureActive();
+        this._drainCodexQueue();
+      }, delayMs);
+      this._backpressureTimer.unref?.();
       try {
         this.store?.setSetting?.("codex_backpressure_until", String(this._codexBackpressureUntil));
       } catch {}
@@ -1546,9 +1660,14 @@ export class ColonyRunner extends EventEmitter {
   clearCodexBackpressure() {
     this._codexFailureTimestamps = [];
     this._codexBackpressureUntil = 0;
+    if (this._backpressureTimer) {
+      clearTimeout(this._backpressureTimer);
+      this._backpressureTimer = null;
+    }
     try {
       this.store?.setSetting?.("codex_backpressure_until", "0");
     } catch {}
+    this._drainCodexQueue();
   }
 
   getLiveActivities(colonyId = "") {
@@ -1557,22 +1676,32 @@ export class ColonyRunner extends EventEmitter {
     for (const [key, rec] of this.liveActivities.entries()) {
       if (colonyId && rec.colonyId !== colonyId) continue;
       const proc = this.runningProcs.get(key);
-      const pidAlive = Boolean(proc?.child && proc.child.exitCode === null && !proc.child.killed);
-      const lastAt = rec.lastEventAt || rec.startedAt || now;
+      const asTurn = this.runningAppServerTurns.get(key);
+      const pidAlive = Boolean(
+        rec.pidAlive === true ||
+          (proc?.child && proc.child.exitCode === null && !proc.child.killed) ||
+          asTurn
+      );
+      const startedAt = rec.startedAt || now;
+      const lastAt = rec.lastEventAt || startedAt;
+      const elapsedSec = Math.max(0, Math.round((now - startedAt) / 1000));
       const idleSec = Math.max(0, Math.round((now - lastAt) / 1000));
+      const idleTimeoutSec = rec.idleTimeoutSec || resolveEffortIdleTimeoutSec(rec.effort, 300);
       out.push({
         colonyId: rec.colonyId,
         name: rec.name,
         engine: rec.engine,
         startedAt: rec.startedAt,
         lastEventAt: rec.lastEventAt,
+        elapsedSec,
         idleSec,
+        idleTimeoutSec,
         eventCount: rec.eventCount,
         lastEventType: rec.lastEventType,
         lastActivitySummary: rec.lastActivitySummary,
         bytesReceived: rec.bytesReceived,
         pidAlive,
-        killRecommendation: computeKillRecommendation(idleSec, rec.idleTimeoutSec || rec.effort || null)
+        killRecommendation: computeKillRecommendation(idleSec, idleTimeoutSec)
       });
     }
     return out;
@@ -1600,6 +1729,7 @@ export class ColonyRunner extends EventEmitter {
   getSlotStats(colonyId) {
     const activeQueued = this.codexQueue.filter((q) => !q.cancelled);
     const backpressure = this.isCodexBackpressureActive();
+    const runningSet = new Set([...this.runningProcs.keys(), ...this.runningAppServerTurns.keys()]);
     return {
       activeCodex: this.activeCodex,
       queuedCodex: activeQueued.length,
@@ -1607,7 +1737,7 @@ export class ColonyRunner extends EventEmitter {
       configuredMaxCodexConcurrency: this.getConfiguredMaxCodexConcurrency(colonyId),
       codexBackpressure: backpressure,
       ...(backpressure ? { backpressureUntil: this._codexBackpressureUntil } : {}),
-      runningAnts: Array.from(this.runningProcs.keys()),
+      runningAnts: Array.from(runningSet),
       queuedAnts: activeQueued.map((q) => q.key)
     };
   }
@@ -1619,13 +1749,19 @@ export class ColonyRunner extends EventEmitter {
     }
   }
 
-  _clearLiveActivity(key, runToken, colonyId, name) {
+  _clearLiveActivity(key, runToken, colonyId, name, { syncStore = true } = {}) {
     const current = this.liveActivities.get(key);
     if (current && current.runToken === runToken) {
+      if (current.flushTimer) {
+        clearTimeout(current.flushTimer);
+        current.flushTimer = null;
+      }
       this.liveActivities.delete(key);
-      try {
-        this.store?.updateAntActivity?.(colonyId, name, { lastActivityAt: Date.now(), lastActivitySummary: "" });
-      } catch {}
+      if (syncStore) {
+        try {
+          this.store?.updateAntActivity?.(colonyId, name, { lastActivityAt: Date.now(), lastActivitySummary: "" });
+        } catch {}
+      }
     }
   }
 
@@ -1648,14 +1784,26 @@ export class ColonyRunner extends EventEmitter {
     });
   }
 
-  _releaseCodexSlot() {
+  _drainCodexQueue() {
     while (this.codexQueue.length > 0) {
-      const next = this.codexQueue.shift();
-      if (!next || next.cancelled) continue;
-      next.resolve({ acquired: true, cancelled: false });
-      return;
+      const head = this.codexQueue[0];
+      if (!head || head.cancelled) {
+        this.codexQueue.shift();
+        continue;
+      }
+      const maxSlots = Math.max(1, Number(this.getMaxCodexConcurrency(head.colonyId)) || 1);
+      if (this.activeCodex > 0 && this.activeCodex >= maxSlots) {
+        break;
+      }
+      this.codexQueue.shift();
+      this.activeCodex += 1;
+      head.resolve({ acquired: true, cancelled: false });
     }
+  }
+
+  _releaseCodexSlot() {
     this.activeCodex = Math.max(0, this.activeCodex - 1);
+    this._drainCodexQueue();
   }
 
   cancelAnt(colonyId, name) {
@@ -1673,14 +1821,29 @@ export class ColonyRunner extends EventEmitter {
       }
     }
 
-    // Terminate any active CLI process for this ant
+    // Interrupt any active app-server turn for this ant
+    const asEntry = this.runningAppServerTurns.get(key);
+    if (asEntry) {
+      this.runningAppServerTurns.delete(key);
+      try {
+        asEntry.cancel?.();
+      } catch {}
+      cancelled = true;
+    }
+
+    // Terminate any active CLI process for this ant asynchronously
     const procEntry = this.runningProcs.get(key);
     if (procEntry && procEntry.child) {
       this.runningProcs.delete(key);
-      killChildProcess(procEntry.child);
+      void killChildProcessAsync(procEntry.child);
       cancelled = true;
     }
     if (this.liveActivities.has(key)) {
+      const act = this.liveActivities.get(key);
+      if (act?.flushTimer) {
+        clearTimeout(act.flushTimer);
+        act.flushTimer = null;
+      }
       this.liveActivities.delete(key);
       try {
         this.store?.updateAntActivity?.(colonyId, name, { lastActivityAt: Date.now(), lastActivitySummary: "" });
@@ -1691,6 +1854,10 @@ export class ColonyRunner extends EventEmitter {
   }
 
   shutdownAll() {
+    if (this._backpressureTimer) {
+      clearTimeout(this._backpressureTimer);
+      this._backpressureTimer = null;
+    }
     let dequeuedWaiters = 0;
     while (this.codexQueue.length > 0) {
       const entry = this.codexQueue.shift();
@@ -1701,12 +1868,25 @@ export class ColonyRunner extends EventEmitter {
       }
     }
 
+    for (const [key, asEntry] of Array.from(this.runningAppServerTurns.entries())) {
+      this.runningAppServerTurns.delete(key);
+      try {
+        asEntry?.cancel?.();
+      } catch {}
+    }
+
     let killedProcesses = 0;
     for (const [key, entry] of Array.from(this.runningProcs.entries())) {
       this.runningProcs.delete(key);
       if (entry?.child) {
         killChildProcess(entry.child);
         killedProcesses += 1;
+      }
+    }
+    for (const act of this.liveActivities.values()) {
+      if (act?.flushTimer) {
+        clearTimeout(act.flushTimer);
+        act.flushTimer = null;
       }
     }
     this.liveActivities.clear();
@@ -1750,19 +1930,27 @@ export class ColonyRunner extends EventEmitter {
     const isEphemeral = Boolean(ephemeral && !resume);
     let acquiredCodex = false;
     let liveSessionId = "";
+    let pidsCleared = false;
+    const runStoreTx = (fn) =>
+      typeof this.store.withTransaction === "function" ? this.store.withTransaction(fn) : fn();
 
     const safeClearOwnedPids = () => {
       try {
         const procOwner = this.runningProcs.get(key);
+        const asOwner = this.runningAppServerTurns.get(key);
         const actOwner = this.liveActivities.get(key);
         const ownedInMem =
-          (procOwner && procOwner.runToken === runToken) || (actOwner && actOwner.runToken === runToken);
+          (procOwner && procOwner.runToken === runToken) ||
+          (asOwner && asOwner.runToken === runToken) ||
+          (actOwner && actOwner.runToken === runToken);
         const cur = this.store.getAnt(colonyId, name);
         if (!cur) return;
         const ownedInDb = Number(cur.owner_pid || 0) === process.pid;
-        if (ownedInMem || ownedInDb) {
+        const hasNonZeroPids = Number(cur.owner_pid || 0) !== 0 || Number(cur.worker_pid || 0) !== 0;
+        if ((ownedInMem || ownedInDb) && hasNonZeroPids) {
           this.store.updateAntState(colonyId, name, { ownerPid: 0, workerPid: 0 });
         }
+        pidsCleared = true;
       } catch {}
     };
 
@@ -1830,7 +2018,14 @@ export class ColonyRunner extends EventEmitter {
         lastEventType: "started",
         lastActivitySummary: "starting worker",
         bytesReceived: 0,
-        lastDbSyncAt: 0
+        lastDbSyncAt: 0,
+        flushTimer: null
+      };
+      const clearActivityFlushTimer = () => {
+        if (activityRec.flushTimer) {
+          clearTimeout(activityRec.flushTimer);
+          activityRec.flushTimer = null;
+        }
       };
       this.liveActivities.set(key, activityRec);
       try {
@@ -1851,7 +2046,26 @@ export class ColonyRunner extends EventEmitter {
 
       const syncActivityToStore = (force = false) => {
         const now = Date.now();
-        if (!force && now - activityRec.lastDbSyncAt < ACTIVITY_SQLITE_THROTTLE_MS) return;
+        if (!force && now - activityRec.lastDbSyncAt < ACTIVITY_SQLITE_THROTTLE_MS) {
+          if (!activityRec.flushTimer) {
+            const timer = setTimeout(() => {
+              activityRec.flushTimer = null;
+              const cur = this.liveActivities.get(key);
+              if (!cur || cur.runToken !== runToken) return;
+              activityRec.lastDbSyncAt = Date.now();
+              try {
+                this.store.updateAntActivity?.(colonyId, name, {
+                  lastActivityAt: activityRec.lastEventAt,
+                  lastActivitySummary: activityRec.lastActivitySummary
+                });
+              } catch {}
+            }, ACTIVITY_TRAILING_FLUSH_MS);
+            timer.unref?.();
+            activityRec.flushTimer = timer;
+          }
+          return;
+        }
+        clearActivityFlushTimer();
         activityRec.lastDbSyncAt = now;
         try {
           this.store.updateAntActivity?.(colonyId, name, {
@@ -1935,6 +2149,8 @@ export class ColonyRunner extends EventEmitter {
         if (isAppServerEnabled() && !fresh.worktree) {
           try {
             appServerResult = await this._tryRunCodexViaAppServer({
+              key,
+              runToken,
               fresh,
               runPrompt,
               runEffort,
@@ -1958,12 +2174,18 @@ export class ColonyRunner extends EventEmitter {
                 syncActivityToStore(activityRec.eventCount <= 2);
               }
             });
-          } catch {
+          } catch (asErr) {
+            if (asErr?.cancelled) {
+              clearActivityFlushTimer();
+              this.emit("ant-finished", { colonyId, name, ok: false, killed: true });
+              return { ok: false, skipped: true, reason: "killed" };
+            }
             // Safe zero-risk fallback to stable `codex exec` transport
             appServerResult = null;
           }
           const afterAppServer = this.store.getAnt(colonyId, name);
           if (!afterAppServer || afterAppServer.state === "killed") {
+            clearActivityFlushTimer();
             this.emit("ant-finished", { colonyId, name, ok: false, killed: true });
             return { ok: false, skipped: true, reason: "killed" };
           }
@@ -2172,54 +2394,69 @@ export class ColonyRunner extends EventEmitter {
         return { ok: false, skipped: true, reason: "killed" };
       }
 
-      // P1-3: Lightweight post-turn git diff --stat manifest for workspace-write CLI turns
+      // P1-3: Lightweight non-blocking post-turn git diff --stat manifest for workspace-write CLI turns
       if (fresh.sandbox === "workspace-write" && fresh.cwd) {
-        const diffStat = readPostTurnGitDiffStat(fresh.cwd, { maxLines: 4 });
+        const diffStat = await readPostTurnGitDiffStat(fresh.cwd, { maxLines: 4, timeoutMs: 2000 });
         if (diffStat && !resultText.includes("[git diff --stat]")) {
           resultText = `${resultText}\n\n[git diff --stat]\n${diffStat}`;
         }
       }
 
-      const elapsed = Date.now() - startedAt;
-      const msg = this.store.postMessage({
-        colonyId,
-        channel: fresh.channel || "main",
-        sender: name,
-        senderEngine: fresh.engine,
-        senderModel: fresh.model + (fresh.effort ? ` (${fresh.effort})` : ""),
-        recipient,
-        kind,
-        content: resultText,
-        refs,
-        durationMs: elapsed,
-        totalTokens,
-        inputTokens,
-        cachedInputTokens,
-        reasoningTokens
-      });
+      const afterDiffCheck = this.store.getAnt(colonyId, name);
+      if (!afterDiffCheck || afterDiffCheck.state === "killed") {
+        clearActivityFlushTimer();
+        this.emit("ant-finished", { colonyId, name, ok: false, killed: true });
+        return { ok: false, skipped: true, reason: "killed" };
+      }
 
-      // v1.1: Mark completed worker turn as 'done' (已完成子任务) instead of 'waiting'
-      this.store.updateAntState(colonyId, name, {
-        state: "done",
-        sessionId: nextSessionId,
-        incrementTurn: true,
-        lastDurationMs: elapsed,
-        lastError: "",
-        lastActivityAt: Date.now(),
-        lastActivitySummary: "",
-        ownerPid: 0,
-        workerPid: 0,
-        ...(fresh.engine === "codex" && nextSessionId && !isEphemeral ? { codexArchived: 0 } : {}),
-        addTokens: totalTokens,
-        addInputTokens: inputTokens,
-        addCachedInputTokens: cachedInputTokens,
-        addReasoningTokens: reasoningTokens
+      clearActivityFlushTimer();
+      const elapsed = Date.now() - startedAt;
+      const msg = runStoreTx(() => {
+        const posted = this.store.postMessage({
+          colonyId,
+          channel: fresh.channel || "main",
+          sender: name,
+          senderEngine: fresh.engine,
+          senderModel: fresh.model + (fresh.effort ? ` (${fresh.effort})` : ""),
+          recipient,
+          kind,
+          content: resultText,
+          refs,
+          durationMs: elapsed,
+          totalTokens,
+          inputTokens,
+          cachedInputTokens,
+          reasoningTokens
+        });
+
+        this.store.updateAntState(colonyId, name, {
+          state: "done",
+          sessionId: nextSessionId,
+          incrementTurn: true,
+          lastDurationMs: elapsed,
+          lastError: "",
+          lastActivityAt: Date.now(),
+          lastActivitySummary: "",
+          ownerPid: 0,
+          workerPid: 0,
+          ...(fresh.engine === "codex" && nextSessionId && !isEphemeral ? { codexArchived: 0 } : {}),
+          addTokens: totalTokens,
+          addInputTokens: inputTokens,
+          addCachedInputTokens: cachedInputTokens,
+          addReasoningTokens: reasoningTokens
+        });
+        const updatedTask = this.store.updateTaskForAssignee?.(colonyId, name, {
+          status: "done",
+          resultSeq: posted.seq,
+          taskId
+        });
+        if (!updatedTask) {
+          this.store.finalizeIncidentsForReplacement?.(colonyId, name, { taskId });
+        }
+        return posted;
       });
-      this.store.updateTaskForAssignee?.(colonyId, name, {
-        status: "done",
-        resultSeq: msg.seq,
-        taskId
-      });
+      pidsCleared = true;
+      this._clearLiveActivity(key, runToken, colonyId, name, { syncStore: false });
 
       this.emit("ant-finished", {
         colonyId,
@@ -2246,6 +2483,7 @@ export class ColonyRunner extends EventEmitter {
       this._clearRunningProc(key, runToken);
       const currentOnErr = this.store.getAnt(colonyId, name);
       if (!currentOnErr || currentOnErr.state === "killed") {
+        this._clearLiveActivity(key, runToken, colonyId, name, { syncStore: true });
         safeClearOwnedPids();
         this.emit("ant-finished", { colonyId, name, ok: false, killed: true });
         return { ok: false, skipped: true, reason: "killed" };
@@ -2255,35 +2493,41 @@ export class ColonyRunner extends EventEmitter {
       if (ant.engine === "codex") {
         this.recordCodexFailure(errMsg);
       }
-      this.store.updateAntState(colonyId, name, {
-        state: "error",
-        lastDurationMs: elapsed,
-        lastError: errMsg,
-        lastActivityAt: Date.now(),
-        lastActivitySummary: "",
-        ownerPid: 0,
-        workerPid: 0,
-        ...(!isEphemeral && liveSessionId && !currentOnErr.session_id ? { sessionId: liveSessionId } : {})
+      const msg = runStoreTx(() => {
+        this.store.updateAntState(colonyId, name, {
+          state: "error",
+          lastDurationMs: elapsed,
+          lastError: errMsg,
+          lastActivityAt: Date.now(),
+          lastActivitySummary: "",
+          ownerPid: 0,
+          workerPid: 0,
+          ...(!isEphemeral && liveSessionId && !currentOnErr.session_id ? { sessionId: liveSessionId } : {})
+        });
+        this.store.updateTaskForAssignee?.(colonyId, name, { status: "error", taskId });
+        return this.store.postMessage({
+          colonyId,
+          channel: ant.channel || "main",
+          sender: name,
+          senderEngine: ant.engine,
+          senderModel: ant.model,
+          recipient: "coordinator",
+          kind: "error",
+          content: `[error] ${errMsg}`,
+          refs,
+          durationMs: elapsed
+        });
       });
-      this.store.updateTaskForAssignee?.(colonyId, name, { status: "error", taskId });
-      const msg = this.store.postMessage({
-        colonyId,
-        channel: ant.channel || "main",
-        sender: name,
-        senderEngine: ant.engine,
-        senderModel: ant.model,
-        recipient: "coordinator",
-        kind: "error",
-        content: `[error] ${errMsg}`,
-        refs,
-        durationMs: elapsed
-      });
+      pidsCleared = true;
+      this._clearLiveActivity(key, runToken, colonyId, name, { syncStore: false });
       this.emit("ant-finished", { colonyId, name, seq: msg.seq, ok: false, error: errMsg });
       return { ok: false, seq: msg.seq, durationMs: elapsed, error: errMsg };
     } finally {
-      safeClearOwnedPids();
       this._clearRunningProc(key, runToken);
-      this._clearLiveActivity(key, runToken, colonyId, name);
+      this._clearLiveActivity(key, runToken, colonyId, name, { syncStore: !pidsCleared });
+      if (!pidsCleared) {
+        safeClearOwnedPids();
+      }
       if (acquiredCodex) {
         this._releaseCodexSlot();
       }
@@ -2299,14 +2543,24 @@ export class ColonyRunner extends EventEmitter {
     });
   }
 
+  _isQueuedInMemory(colonyId, antName = "") {
+    if (antName) {
+      const k = `${colonyId}:${antName}`;
+      return this.codexQueue.some((q) => q && !q.cancelled && q.key === k);
+    }
+    const prefix = `${colonyId}:`;
+    return this.codexQueue.some((q) => q && !q.cancelled && String(q.key || "").startsWith(prefix));
+  }
+
   _hasLiveInMemoryHandle(colonyId, antName = "") {
     const isLiveProc = (entry) => Boolean(entry?.child && !entry.child.killed && entry.child.exitCode === null);
     if (antName) {
       const k = `${colonyId}:${antName}`;
       const proc = this.runningProcs.get(k);
       if (isLiveProc(proc)) return true;
+      if (this.runningAppServerTurns.has(k)) return true;
       const act = this.liveActivities.get(k);
-      if (act && (act.pidAlive === true || isLiveProc(proc))) return true;
+      if (act && (act.pidAlive === true || isLiveProc(proc) || this.runningAppServerTurns.has(k))) return true;
       return false;
     }
 
@@ -2316,33 +2570,61 @@ export class ColonyRunner extends EventEmitter {
       if (entry?.engine === "native") continue;
       if (isLiveProc(entry)) return true;
     }
+    for (const k of this.runningAppServerTurns.keys()) {
+      if (k.startsWith(prefix)) return true;
+    }
     for (const [k, act] of this.liveActivities.entries()) {
       if (!k.startsWith(prefix)) continue;
       if (act?.engine === "native") continue;
-      if (act?.pidAlive === true || isLiveProc(this.runningProcs.get(k))) return true;
+      if (act?.pidAlive === true || isLiveProc(this.runningProcs.get(k)) || this.runningAppServerTurns.has(k)) return true;
     }
     return false;
   }
 
   waitForCompletion(colonyId, { targetAnt = "", timeoutSec = 120 } = {}) {
-    const isTargetDone = () => {
-      if (this._hasLiveInMemoryHandle(colonyId, targetAnt)) {
-        return false;
+    const isCliAntActuallyLive = (a) => {
+      if (!a || a.engine === "native") return false;
+      const k = `${colonyId}:${a.name}`;
+      if (this._hasLiveInMemoryHandle(colonyId, a.name)) return true;
+      if (this.liveActivities.has(k)) return true;
+      if (this._isQueuedInMemory(colonyId, a.name)) return true;
+      if (isPidAlive(a.owner_pid) || isPidAlive(a.worker_pid)) return true;
+      return false;
+    };
+
+    const evaluateWaitState = () => {
+      if (this._hasLiveInMemoryHandle(colonyId, targetAnt) || this._isQueuedInMemory(colonyId, targetAnt)) {
+        return { done: false, nativeTarget: false };
       }
       const ants = this.store.listAnts(colonyId);
       if (targetAnt) {
         const a = ants.find((x) => x.name === targetAnt);
-        return !a || (a.state !== "working" && a.state !== "queued");
+        if (!a) return { done: true, nativeTarget: false };
+        if (a.state !== "working" && a.state !== "queued") {
+          return { done: true, nativeTarget: false };
+        }
+        if (a.engine === "native") {
+          return { done: false, nativeTarget: false };
+        }
+        return { done: !isCliAntActuallyLive(a), nativeTarget: false };
       }
-      // When targetAnt is omitted, ONLY wait for CLI ants (codex/dsh) so native ants never cause a timeout hang
+      // When targetAnt is omitted, ONLY wait for live CLI ants (codex/dsh) so native or dead-PID ants never cause a timeout hang
       const busy = ants.filter(
-        (x) => (x.engine === "codex" || x.engine === "dsh") && (x.state === "working" || x.state === "queued")
+        (x) =>
+          (x.engine === "codex" || x.engine === "dsh") &&
+          (x.state === "working" || x.state === "queued") &&
+          isCliAntActuallyLive(x)
       );
-      return busy.length === 0;
+      return { done: busy.length === 0, nativeTarget: false };
     };
 
-    if (isTargetDone()) {
-      return Promise.resolve({ timedOut: false, alreadyIdle: true });
+    const initial = evaluateWaitState();
+    if (initial.done) {
+      return Promise.resolve({
+        timedOut: false,
+        alreadyIdle: true,
+        ...(initial.nativeTarget ? { nativeTarget: true } : {})
+      });
     }
 
     return new Promise((resolve) => {

@@ -11,8 +11,19 @@ export const DEFAULT_HUD_BRIDGE_PORT = 39421;
 export const HUD_HOST_SCRIPT = path.join(__dirname, "hud-host.ps1");
 export const HUD_MAC_HOST_SCRIPT = path.join(__dirname, "hud-host-mac.js");
 
+export const HUD_SKINS = Object.freeze([
+  "frosted",
+  "lumina",
+  "aegis",
+  "mochi",
+  "tactile",
+  "cyber",
+  "tokusatsu",
+  "meadow",
+  "avengers"
+]);
 const VALID_HUD_THEMES = new Set(["auto", "light", "dark"]);
-const VALID_HUD_SKINS = new Set(["frosted", "tactile", "cyber", "tokusatsu", "meadow", "avengers"]);
+const VALID_HUD_SKINS = new Set(HUD_SKINS);
 const SAFE_COLONY_ID_RE = /^[a-zA-Z0-9._:-]{1,128}$/;
 
 let _bridgeState = null; // { server, port, apiBase }

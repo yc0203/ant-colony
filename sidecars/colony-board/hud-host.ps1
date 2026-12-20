@@ -7,7 +7,7 @@ param(
     [string]$ColonyId = "",
     [ValidateSet("auto", "light", "dark")]
     [string]$Theme = "auto",
-    [ValidateSet("frosted", "tactile", "cyber", "tokusatsu", "meadow", "avengers")]
+    [ValidateSet("frosted", "lumina", "aegis", "mochi", "tactile", "cyber", "tokusatsu", "meadow", "avengers")]
     [string]$Skin = "frosted",
     [int]$ParentPid = 0,
     [switch]$SelfTest
@@ -21,7 +21,7 @@ $ApiBase = ($ApiBase + "").Trim().TrimEnd("/")
 if (-not $ApiBase) { $ApiBase = "http://127.0.0.1:39420" }
 $script:ExplicitTheme = $PSBoundParameters.ContainsKey("Theme") -and ($Theme -ne "auto")
 $script:ExplicitSkin = $PSBoundParameters.ContainsKey("Skin")
-$script:HudSkins = @("frosted", "tactile", "cyber", "tokusatsu", "meadow", "avengers")
+$script:HudSkins = @("frosted", "lumina", "aegis", "mochi", "tactile", "cyber", "tokusatsu", "meadow", "avengers")
 $script:ExplicitColonyId = ($ColonyId + "").Trim()
 
 if ($ParentPid -le 0 -and $env:ANT_COLONY_HUD_PARENT_PID) {
@@ -534,11 +534,21 @@ $script:EmojiWarn   = ([char]0x26A0) + ([char]0xFE0F)
 $script:EmojiBolt   = [char]0x26A1
 $script:EmojiDone   = [char]0x2713
 
+$script:SolidBrushCache = @{}
+$script:LinearBrushCache = @{}
+$script:PendingPrefsToSave = $null
+$script:FlushPrefsAtUtc = [DateTime]::MinValue
+$script:MainTimer = $null
+
 function ConvertTo-Brush {
     param([string]$Hex)
+    if ($script:SolidBrushCache.ContainsKey($Hex)) {
+        return $script:SolidBrushCache[$Hex]
+    }
     $color = [System.Windows.Media.ColorConverter]::ConvertFromString($Hex)
     $b = New-Object System.Windows.Media.SolidColorBrush($color)
-    $b.Freeze()
+    if ($b.CanFreeze) { $b.Freeze() }
+    $script:SolidBrushCache[$Hex] = $b
     return $b
 }
 
@@ -551,10 +561,15 @@ function New-LinearBrush {
         [double]$EndX = 1,
         [double]$EndY = 0
     )
+    $cacheKey = "$StartHex|$EndHex|$StartX|$StartY|$EndX|$EndY"
+    if ($script:LinearBrushCache.ContainsKey($cacheKey)) {
+        return $script:LinearBrushCache[$cacheKey]
+    }
     $c1 = [System.Windows.Media.ColorConverter]::ConvertFromString($StartHex)
     $c2 = [System.Windows.Media.ColorConverter]::ConvertFromString($EndHex)
     $b = New-Object System.Windows.Media.LinearGradientBrush($c1, $c2, (New-Object System.Windows.Point($StartX, $StartY)), (New-Object System.Windows.Point($EndX, $EndY)))
-    $b.Freeze()
+    if ($b.CanFreeze) { $b.Freeze() }
+    $script:LinearBrushCache[$cacheKey] = $b
     return $b
 }
 
@@ -638,8 +653,15 @@ function Read-HudPrefs {
 function Save-HudPrefs {
     param(
         $Prefs,
-        [string]$Path = $script:PrefsPath
+        [string]$Path = $script:PrefsPath,
+        [switch]$Immediate
     )
+    if ((-not $Immediate) -and (-not $PSBoundParameters.ContainsKey("Path")) -and ($null -ne $script:MainTimer) -and $script:MainTimer.IsEnabled) {
+        $script:PendingPrefsToSave = $Prefs
+        $script:FlushPrefsAtUtc = [DateTime]::UtcNow.AddMilliseconds(350)
+        return
+    }
+    $script:PendingPrefsToSave = $null
     try {
         $dir = Split-Path -Parent $Path
         if ($dir -and -not (Test-Path -LiteralPath $dir)) {
@@ -1575,13 +1597,103 @@ $script:HudXaml = @'
 '@
 
 # ==============================================================================
-# 6. Theme & Skin Palettes (6 skins x Light | Dark)
+# 6. Theme & Skin Palettes (9 skins x Light | Dark = 18 palettes)
 # ==============================================================================
 
 function New-HudSkinPalette {
     param([bool]$IsDark, [string]$Skin)
 
     switch ($Skin) {
+        "lumina" {
+            $geometry = @{
+                BorderThickness = 1.0; GoalBorderThickness = 1.0
+                PillRadius = 18.0; CardRadius = 22.0; InnerRadius = 16.0
+                ControlRadius = 12.0; DanmakuRadius = 18.0
+                ShadowBlur = 18.0; CardShadowBlur = 26.0
+                ShadowDepth = 4.0; CardShadowDepth = 6.0
+                ShadowOpacity = $(if ($IsDark) { 0.56 } else { 0.18 })
+                GoalShadowOpacity = $(if ($IsDark) { 0.22 } else { 0.08 })
+            }
+            $colors = if ($IsDark) {
+                @{
+                    Base = "#0A0812"; Rim = "#1A132B"; Inner = "#1C152C"; Surface = "#281E3D"; Hover = "#352850"
+                    Line = "#5E4B6B"; Strong = "#B8955A"; Shadow = "#04020A"
+                    Fg = "#FAF5FF"; Secondary = "#DFD2EC"; Muted = "#A998BA"; Faint = "#7E6D90"
+                    Accent = "#F3C978"; AccentInk = "#16101F"; Detail = "#D896FF"; Energy = "#F3C978"
+                    Native = "#D896FF"; Done = "#5EEAD4"; Dsh = "#93C5FD"
+                    Warn = "#F3C978"; WarnEdge = "#F3C978"; Error = "#FDA4AF"; ErrorBg = "#341B2B"
+                }
+            } else {
+                @{
+                    Base = "#FAF7F2"; Rim = "#FFFFFF"; Inner = "#FFFFFF"; Surface = "#F2EAE5"; Hover = "#E9DCD5"
+                    Line = "#C8AFBE"; Strong = "#B4866F"; Shadow = "#4A3142"
+                    Fg = "#231926"; Secondary = "#46354B"; Muted = "#6E5A73"; Faint = "#8C7891"
+                    Accent = "#8B44B8"; AccentInk = "#FFFFFF"; Detail = "#C06C84"; Energy = "#9D4EDD"
+                    Native = "#7E22CE"; Done = "#0F766E"; Dsh = "#2563EB"
+                    Warn = "#A16207"; WarnEdge = "#C08457"; Error = "#BE123C"; ErrorBg = "#FCE7EE"
+                }
+            }
+        }
+        "aegis" {
+            $geometry = @{
+                BorderThickness = 1.2; GoalBorderThickness = 1.0
+                PillRadius = 4.0; CardRadius = 6.0; InnerRadius = 4.0
+                ControlRadius = 4.0; DanmakuRadius = 4.0
+                ShadowBlur = 14.0; CardShadowBlur = 24.0
+                ShadowDepth = 4.0; CardShadowDepth = 6.0
+                ShadowOpacity = $(if ($IsDark) { 0.58 } else { 0.20 })
+                GoalShadowOpacity = $(if ($IsDark) { 0.20 } else { 0.08 })
+            }
+            $colors = if ($IsDark) {
+                @{
+                    Base = "#050911"; Rim = "#0C1729"; Inner = "#0C1729"; Surface = "#122138"; Hover = "#192D4A"
+                    Line = "#155E75"; Strong = "#00E5FF"; Shadow = "#00050E"
+                    Fg = "#E8F4FF"; Secondary = "#B8D4EE"; Muted = "#7B9BB8"; Faint = "#557491"
+                    Accent = "#00E5FF"; AccentInk = "#031018"; Detail = "#0284C7"; Energy = "#00E5FF"
+                    Native = "#C4B5FD"; Done = "#34D399"; Dsh = "#00E5FF"
+                    Warn = "#FBBF24"; WarnEdge = "#FBBF24"; Error = "#FB7185"; ErrorBg = "#2E1522"
+                }
+            } else {
+                @{
+                    Base = "#EEF3F8"; Rim = "#F8FBFF"; Inner = "#FCFEFF"; Surface = "#DCE7F3"; Hover = "#CEDDED"
+                    Line = "#7DD3FC"; Strong = "#0284C7"; Shadow = "#0B1626"
+                    Fg = "#0B1626"; Secondary = "#243852"; Muted = "#4B627E"; Faint = "#6B829E"
+                    Accent = "#0284C7"; AccentInk = "#FFFFFF"; Detail = "#0369A1"; Energy = "#00B4D8"
+                    Native = "#6D28D9"; Done = "#047857"; Dsh = "#0369A1"
+                    Warn = "#B45309"; WarnEdge = "#D97706"; Error = "#BE123C"; ErrorBg = "#FEE2E2"
+                }
+            }
+        }
+        "mochi" {
+            $geometry = @{
+                BorderThickness = 2.2; GoalBorderThickness = 2.0
+                PillRadius = 18.0; CardRadius = 24.0; InnerRadius = 16.0
+                ControlRadius = 13.0; DanmakuRadius = 16.0
+                ShadowBlur = 0.0; CardShadowBlur = 0.0
+                ShadowDepth = 4.0; CardShadowDepth = 4.0
+                ShadowOpacity = 0.95
+                GoalShadowOpacity = 0.0
+            }
+            $colors = if ($IsDark) {
+                @{
+                    Base = "#1B1424"; Rim = "#251C32"; Inner = "#2F243F"; Surface = "#392B4C"; Hover = "#46355C"
+                    Line = "#9D7AA0"; Strong = "#B794BA"; Shadow = "#0E0914"
+                    Fg = "#FFF5FA"; Secondary = "#F0D9E8"; Muted = "#C7A9C4"; Faint = "#9D7AA0"
+                    Accent = "#FF85B3"; AccentInk = "#1B1424"; Detail = "#FF85B3"; Energy = "#FFD082"
+                    Native = "#E9A8FF"; Done = "#6EE7B7"; Dsh = "#7DD3FC"
+                    Warn = "#FCD34D"; WarnEdge = "#FCD34D"; Error = "#FDA4AF"; ErrorBg = "#3B1E2E"
+                }
+            } else {
+                @{
+                    Base = "#FFF9F2"; Rim = "#FFFDF9"; Inner = "#FFFFFF"; Surface = "#FCEEE6"; Hover = "#F9DFD2"
+                    Line = "#5C3D2E"; Strong = "#5C3D2E"; Shadow = "#5C3D2E"
+                    Fg = "#3E2723"; Secondary = "#5C3D2E"; Muted = "#7D5A4B"; Faint = "#9C7A6B"
+                    Accent = "#E11D74"; AccentInk = "#FFFFFF"; Detail = "#FF6B9D"; Energy = "#FFB36B"
+                    Native = "#7E22CE"; Done = "#15803D"; Dsh = "#0369A1"
+                    Warn = "#B45309"; WarnEdge = "#D97706"; Error = "#BE123C"; ErrorBg = "#FFE4E6"
+                }
+            }
+        }
         "tokusatsu" {
             $geometry = @{
                 BorderThickness = 1.5; GoalBorderThickness = 1.0
@@ -1757,14 +1869,14 @@ function New-HudSkinPalette {
 
 function Get-HudCornerRadius {
     param([hashtable]$Palette, [string]$Key, [double]$Default)
-    $radius = if ($null -ne $Palette[$Key]) { $Palette[$Key] } else { $Default }
-    return [System.Windows.CornerRadius]::new($radius)
+    $radius = if ($null -ne $Palette -and $Palette.ContainsKey($Key) -and $null -ne $Palette[$Key]) { [double]$Palette[$Key] } else { $Default }
+    return (New-Object System.Windows.CornerRadius($radius))
 }
 
 function Get-ThemePalette {
     param(
         [bool]$IsDark,
-        [ValidateSet("frosted", "tactile", "cyber", "tokusatsu", "meadow", "avengers")]
+        [ValidateSet("frosted", "lumina", "aegis", "mochi", "tactile", "cyber", "tokusatsu", "meadow", "avengers")]
         [string]$Skin = "frosted"
     )
     if ($Skin -eq "tactile") {
@@ -2294,7 +2406,7 @@ if ($SelfTest) {
     if ($null -ne ($testWin.FindName("BottomDanmakuPanel")).Background) { throw "BottomDanmakuPanel.Background must be null" }
     $checksPassed++
 
-    # 7.2 Verify all 12 skin x theme palettes have usable brushes and geometry
+    # 7.2 Verify all 18 skin x theme palettes have usable brushes and geometry
     $requiredBrushes = @(
         "PillBg", "PillBorder", "CardBg", "CardBorder", "GoalBg"
         "GoalBorder", "PickerBg", "PickerBorder", "PickerItemHover", "TextPrimary"
@@ -2314,7 +2426,10 @@ if ($SelfTest) {
         "BorderThickness", "GoalBorderThickness", "ShadowBlur", "ShadowDepth",
         "CardShadowBlur", "CardShadowDepth", "ShadowOpacity", "GoalShadowOpacity"
     )
-    $expectedBorders = @{ frosted = 1.2; tactile = 1.6; cyber = 1.0; tokusatsu = 1.5; meadow = 2.0; avengers = 1.0 }
+    $expectedBorders = @{
+        frosted = 1.2; lumina = 1.0; aegis = 1.2; mochi = 2.2
+        tactile = 1.6; cyber = 1.0; tokusatsu = 1.5; meadow = 2.0; avengers = 1.0
+    }
     $paletteCombos = 0
     foreach ($sk in $script:HudSkins) {
         foreach ($dk in @($false, $true)) {
@@ -2328,17 +2443,19 @@ if ($SelfTest) {
             }
             if ($null -eq [System.Windows.Media.ColorConverter]::ConvertFromString($pal.ShadowColor)) { throw "Missing shadow color in $sk/$dk" }
             if ($pal.BorderThickness -ne $expectedBorders[$sk]) { throw "Border thickness mismatch for $sk/$dk" }
-            if ($sk -in @("tactile", "meadow") -and $pal.ShadowBlur -ne 0.0) { throw "Shadow blur mismatch for $sk/$dk" }
-            if ($sk -in @("tokusatsu", "meadow", "avengers")) {
+            if ($sk -in @("tactile", "meadow", "mochi") -and $pal.ShadowBlur -ne 0.0) { throw "Shadow blur mismatch for $sk/$dk" }
+            if ($sk -in @("lumina", "aegis", "mochi", "tokusatsu", "meadow", "avengers")) {
                 if ($pal["EnergyColor"] -isnot [System.Windows.Media.SolidColorBrush]) { throw "Missing energy brush in $sk/$dk" }
                 foreach ($key in @("PillRadius", "CardRadius", "InnerRadius", "ControlRadius", "DanmakuRadius")) {
                     if ($pal[$key] -isnot [double] -or $pal[$key] -le 0) { throw "Invalid corner radius $key in $sk/$dk" }
                 }
             }
+            if ($sk -eq "aegis" -and ($pal.PillRadius -ne 4.0 -or $pal.CardRadius -ne 6.0)) { throw "Aegis sharp tactical radii mismatch" }
+            if ($sk -eq "mochi" -and ($pal.PillRadius -ne 18.0 -or $pal.CardRadius -ne 24.0 -or $pal.ShadowDepth -ne 4.0)) { throw "Mochi soft vinyl geometry mismatch" }
             $paletteCombos++
         }
     }
-    if ($paletteCombos -ne 12) { throw "Expected 12 skin x theme palettes" }
+    if ($paletteCombos -ne 18) { throw "Expected 18 skin x theme palettes" }
     $checksPassed++
 
     # 7.3 Verify Top-Center default anchor, 262px pill clamping & top-edge danmaku flip
@@ -2819,12 +2936,15 @@ function Get-EffectiveIsDark {
 function Get-SkinDisplayName {
     param([string]$SkinName)
     switch ($SkinName) {
-        "tactile" { return "手账" }
-        "cyber"   { return "荧光" }
+        "lumina"    { return "流光艺境" }
+        "aegis"     { return "星舰战术" }
+        "mochi"     { return "蜜糖蚁国" }
+        "tactile"   { return "手账" }
+        "cyber"     { return "荧光" }
         "tokusatsu" { return "光之巨人" }
         "meadow"    { return "青青草原" }
         "avengers"  { return "复仇者战术" }
-        default   { return "毛玻璃" }
+        default     { return "毛玻璃" }
     }
 }
 
@@ -2852,6 +2972,9 @@ function Apply-HudTheme {
     $script:PillPctText.Foreground = $p.TextSecondary
     $script:PillBarTrack.Background = $p.TrackBg
     $script:PillBarFill.Background = $p.BarFill
+    $pillTrackRadius = if ($skinName -in @("aegis", "avengers")) { 1.5 } else { 3.0 }
+    $script:PillBarTrack.CornerRadius = New-Object System.Windows.CornerRadius($pillTrackRadius)
+    $script:PillBarFill.CornerRadius = New-Object System.Windows.CornerRadius($pillTrackRadius)
     $script:PillBarGlow.Color = $progressGlow
     $script:PillDivider.Fill = $p.Divider
     $script:PillStatusText.Foreground = $p.TextPrimary
@@ -2880,6 +3003,9 @@ function Apply-HudTheme {
     $script:GoalPctText.Foreground = $p.PctPillFg
     $script:GoalBarTrack.Background = $p.TrackBg
     $script:GoalBarFill.Background = $p.BarFill
+    $goalTrackRadius = if ($skinName -in @("aegis", "avengers")) { 2.0 } else { 4.0 }
+    $script:GoalBarTrack.CornerRadius = New-Object System.Windows.CornerRadius($goalTrackRadius)
+    $script:GoalBarFill.CornerRadius = New-Object System.Windows.CornerRadius($goalTrackRadius)
     $script:GoalBarGlow.Color = $progressGlow
     $script:FollowTitleText.Foreground = $p.TextSecondary
     $script:FollowChevronText.Foreground = $p.TextMuted
@@ -3988,6 +4114,9 @@ $script:ExpandedCardBorder.Add_MouseEnter({
 $script:ExpandedCardBorder.Add_MouseLeave({
     if ($script:IsExpanded -and -not $script:Prefs.pinned -and -not $script:ColonyPickerOpen -and -not $script:IsDragging) {
         $script:HoverLeaveAtUtc = [DateTime]::UtcNow
+        if ($script:MainTimer.Interval.TotalMilliseconds -gt 80) {
+            $script:MainTimer.Interval = [TimeSpan]::FromMilliseconds(80)
+        }
     }
 })
 
@@ -4145,8 +4274,13 @@ $script:MainTimer.Add_Tick({
         }
     }
 
-    # 1. Drain Named Pipe IPC commands from re-launch attempts
+    # 1. Drain Named Pipe IPC commands from re-launch attempts & flush debounced prefs
     Process-IpcMessages
+    if ($null -ne $script:PendingPrefsToSave -and $now -ge $script:FlushPrefsAtUtc) {
+        $toSave = $script:PendingPrefsToSave
+        $script:PendingPrefsToSave = $null
+        Save-HudPrefs -Prefs $toSave -Immediate
+    }
 
     # 1b. Complete staged cross-fade transitions & flush any render deferred during animation
     if ($null -ne $script:PendingPillHideAtUtc -and $now -ge $script:PendingPillHideAtUtc) {
@@ -4292,9 +4426,9 @@ $script:MainTimer.Add_Tick({
         Start-AsyncStatePoll
     }
 
-    # 8. Adaptive timer cadence (40ms during morph, 80ms active/hover, 250ms idle -> ~0% idle CPU)
+    # 8. Adaptive timer cadence (40ms during morph, 80ms hover/drag/danmaku/pill-pulse, 250ms steady-state expanded/idle -> ~0% idle CPU)
     $inTransition = ($now -lt $script:TransitionUntilUtc) -or ($null -ne $script:PendingPillHideAtUtc) -or ($null -ne $script:PendingCollapseHideAtUtc)
-    $needsFastTick = $script:IsExpanded -or $script:IsDragging -or ($null -ne $script:HoverEnterAtUtc) -or ($null -ne $script:HoverLeaveAtUtc) -or ($script:LastRenderedActiveCount -gt 0) -or ($script:ActiveDanmakus.Count -gt 0) -or ($null -ne $script:PendingPollTask)
+    $needsFastTick = $script:IsDragging -or ($null -ne $script:HoverEnterAtUtc) -or ($null -ne $script:HoverLeaveAtUtc) -or ($script:ActiveDanmakus.Count -gt 0) -or ((-not $script:IsExpanded) -and ($script:LastRenderedActiveCount -gt 0))
     $targetMs = if ($inTransition) { 40 } elseif ($needsFastTick) { 80 } else { 250 }
     if ([int]$script:MainTimer.Interval.TotalMilliseconds -ne $targetMs) {
         $script:MainTimer.Interval = [TimeSpan]::FromMilliseconds($targetMs)
@@ -4355,7 +4489,7 @@ $script:Window.Add_Closed({
     try {
         $script:Prefs.left = $script:AnchorLeft
         $script:Prefs.top = $script:AnchorTop
-        Save-HudPrefs -Prefs $script:Prefs
+        Save-HudPrefs -Prefs $script:Prefs -Immediate
     } catch { }
     try { $script:PipeServer.Dispose() } catch { }
     try {

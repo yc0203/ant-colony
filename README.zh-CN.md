@@ -11,7 +11,7 @@
 零第三方依赖 · 仅走官方 CLI 与原生 RPC · 内置实时 Sidecar 看板
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
-[![Version v1.4.0](https://img.shields.io/badge/Version-v1.4.0-f59e0b.svg)](plugin.json)
+[![Version v1.5.0](https://img.shields.io/badge/Version-v1.5.0-f59e0b.svg)](plugin.json)
 [![Node.js 22.16+ or 24+](https://img.shields.io/badge/Node.js-22.16%2B_(22.x)_or_24%2B-38bdf8.svg)](plugin.json)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-3b82f6.svg)](server/mcp-server.mjs)
 [![Official CLIs Only](https://img.shields.io/badge/Channel-Official%20CLI%20Only-22c55e.svg)](SECURITY.md)
@@ -88,7 +88,7 @@
    - 把自定义路径以 JSON 字符串写入 `~/.gemini/antigravity/plugin_data/ant-colony/local-config.json`。切勿为本机路径直接修改仓库里的 `mcp_config.json` 或 `sidecars/colony-board/sidecar.json`，以免一键更新或热加载时发生冲突。
    - 如果本机未安装其中某项 CLI：**切勿报错**，直接告知会自动使用 Antigravity 原生模型（Gemini / Claude）替代运行；
    - 仅当检测到本机**存在**该 CLI 可执行文件、但实测**无法正常使用**时，才报错并给出排查建议。
-4. 运行 `node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs`，确认全部 15 项测试通过且 stderr 为 0 字节。
+4. 运行 `node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs`，确认全部 16 项测试通过且 stderr 为 0 字节。
 5. 完成后提醒我重启/重载 Antigravity 窗口，以激活 `ant_colony` MCP 服务和右侧「Ant Colony」面板。
 ```
 
@@ -108,7 +108,7 @@ git clone https://github.com/yc0203/ant-colony ~/.gemini/config/plugins/ant-colo
 node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs
 ```
 
-预期输出：**15/15 全部通过、退出码 0、0-byte stderr**。安装或更新后请重启或重载 Antigravity 窗口以激活最新 MCP 服务。
+预期输出：**16/16 全部通过、退出码 0、0-byte stderr**。安装或更新后请重启或重载 Antigravity 窗口以激活最新 MCP 服务。
 
 ---
 
@@ -164,14 +164,14 @@ node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs
 
 ```text
 ant-colony/
-├── plugin.json                  # 插件清单（v1.4.0）与推荐提示词
+├── plugin.json                  # 插件清单（v1.5.0）与推荐提示词
 ├── mcp_config.json              # 零依赖 stdio MCP 服务配置
 ├── SECURITY.md                  # 安全境界与零凭据红线说明
 ├── assets/                      # Logo、深浅色自适应架构 SVG 与演示视频资源
 ├── server/                      # mcp-server.mjs, store.mjs, runners.mjs, app-server-client.mjs, quota.mjs, routing.mjs, updater.mjs
 ├── sidecars/colony-board/       # Sidecar HTTP/SDK 服务、单页看板与桌面悬浮窗（Web/WPF/macOS）
 ├── skills/ant-colony/SKILL.md   # 协调者编排技能与核心铁律
-└── tests/smoke.test.mjs         # 15 项端到端、Mock CLI、UI 契约与安全回归测试套件
+└── tests/smoke.test.mjs         # 16 项端到端、Mock CLI、UI 契约与安全回归测试套件
 ```
 
 </details>
@@ -181,7 +181,18 @@ ant-colony/
 ## 更新日志
 
 <details>
-<summary><b>查看完整版本更新记录（当前最新 v1.4.0，点击展开）</b></summary>
+<summary><b>查看完整版本更新记录（当前最新 v1.5.0，点击展开）</b></summary>
+
+### v1.5.0
+- **三大全新重构级旗舰 UI 模式（告别单纯换皮，扩展至 9 套风格 × 明暗 = 18 套跨端主题）**：引入 `data-ui-arch` 空间形态架构引擎，同步打通主看板、Web `/hud` 与 Windows 原生 WPF 悬浮窗（`palettes=18`）：
+  - **流光艺境 (`lumina`，唯美画廊 UI)**：悬浮水晶岛顶栏、`1.24fr : 0.88fr` 黄金比例画廊舞台、罗马数字展签、高定衬线数字与标题栈、2.5D 丝绸贝塞尔极光视差、制表刻度星环仪（随进度公转四芒星珠）、切面水晶香水瓶额度仪与折纸金丝宝石工蚁。
+  - **星舰战术舱 (`aegis`，硬核科技 UI)**：新增 `#tacticalTelemetryBar` 实时战术遥测副顶栏（真实 `SYS.UTC` 时钟、SSE/POLL 链路态、消息游标、缓存率与 10 格动态 `ENG.LOAD` 波形柱）、四角光学锁定准星 `┌┐└┘` 与 `SECTOR` 舱区铭牌、八角切角 `clip-path` 舰桥底控台、方位角雷达扫描进度环、10 格离散等离子反应堆燃料匣与发光目镜机甲侦察工蚁。
+  - **蜜糖蚁国 (`mochi`，治愈可爱 UI)**：原生内联 SVG **Q 版麻薯蚂蚁吉祥物引擎**（随角色与实时状态切换 6 套表情道具：蚁后爱心金冠+星星眼+魔杖、执行工蚁黄安全帽+火花、审查侦探圆眼镜+放大镜、排队蜂蜜滴、完工月牙笑眼+四叶草嫩芽、休眠鼻涕泡+`Zzz` vs 异常蚊香眼+创可贴）、`32px` 手工缝纫虚线奶油胖卡片、果冻弹簧物理与**波霸奶茶额度杯**（斜插吸管+芝士奶盖+浮动黑糖珍珠）。
+- **全栈性能跃升（SQLite 修订号门禁 + 原子事务 + Sidecar Gzip/ETag + `<50ms` WAL 实时 SSE）**：
+  - `ColonyStore` 新增 `PRAGMA data_version` + `_localWriteRev` 跨进程修订号 `getStoreRevision()`、可重入 `withTransaction()`（工蚁收尾落盘合并为单次 WAL 提交，消除 `finally` 冗余写库）、4 条高频复合索引与 `includeContent: false` 轻量列投影。
+  - Sidecar `/api/state` 支持 `clientStateRev` O(1) 零表扫描短路（无变化响应从 `~35 KB` 降至 `~140 B`）与 `clientStaticRev` 静态目录去重；内置 `zlib` 内存预压缩 Gzip（`index.html` 体积缩减 **79.6%**）与 `ETag/304`；通过 `fs.watch` WAL 监听新增 `GET /api/state/stream` 实时 SSE 推送（`<50ms` 感知延迟）。
+  - 修复 `_releaseCodexSlot()` 429 背压上限绕过 Bug、异步化 `git diff --stat` 与运行期 `taskkill`、增加尾沿心跳合并刷盘、过期低额度重置点（`resetAt <= now`）自愈，以及隐藏/折叠侧栏 `:root[data-paused="1"]` 全量动画零 GPU 休眠、列表 `content-visibility: auto` 与惰性富文本渲染。
+- **高频交互与编排可观测性升级**：新增活跃工蚁实时读秒计时器（修复热复用第 2 轮误显旧耗时）、直觉化缓存省 Token 徽标（`⚡ 省 XXk · 缓存 XX%`）、`🔥 热会话待命 / 📦 已归档` 标识、子任务 `#seq` 结果直达、Board 一键复制全文 / 代码块复制与超长折叠 / `★ 仅看交付` 筛选、一键复制本次蚁群复盘摘要 Markdown、`Incident Log` `@ant` 联动定位、380px 窄栏精修，以及 `colony_status(compact: true)` 前置 `reuseCandidates` 与 `colony_wait` 增强。
 
 ### v1.4.0
 - **两步式「基础模型 → 思考强度」选型器、6 核心卡与折叠高级区**：`#cfgDropdownPortal` 重构为去重基础模型下拉（`splitNativeModelId` / `composeNativeModelId`，归一化 `5.5 → 5-5` 并动态读取 Codex `models_cache.json`），点选后在行内显示 `role="radiogroup"` 独立思考强度胶囊（完整键盘导航、高耗模型/档位 `--ac-warn` `⚠ 高耗` 角标、托管生图模型只读 `宿主自动选版（免 Key）`）。主网格精简为 **6 组核心卡（2×3）**，其余高级槽位折入默认收起的 `<details class="cfg-advanced">` 并纳入 `lastConfigSig` 防 2.5s 轮询重置；同步补漏 `tactile` 去模糊及 `tokusatsu`/`meadow`/`avengers` 卡片形态覆盖。

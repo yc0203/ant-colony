@@ -318,7 +318,7 @@ process.exit(0);
 test("1. Static v1.3 manifest, portable binary resolution, routing defaults, security redlines, NTFS junction fix & v1.3 UI checks", () => {
   const pluginJson = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, "plugin.json"), "utf8"));
   assert.equal(pluginJson.name, "ant-colony");
-  assert.equal(pluginJson.version, "1.4.0");
+  assert.equal(pluginJson.version, "1.5.0");
   assert.equal(pluginJson.logo, "assets/logo.svg");
   assert.ok(Array.isArray(pluginJson.suggestedPrompts) && pluginJson.suggestedPrompts.length >= 1);
 
@@ -364,6 +364,7 @@ test("1. Static v1.3 manifest, portable binary resolution, routing defaults, sec
     path.join(PLUGIN_ROOT, "server", "routing.mjs"),
     path.join(PLUGIN_ROOT, "server", "quota.mjs"),
     path.join(PLUGIN_ROOT, "server", "runners.mjs"),
+    path.join(PLUGIN_ROOT, "server", "app-server-client.mjs"),
     path.join(PLUGIN_ROOT, "server", "updater.mjs"),
     path.join(PLUGIN_ROOT, "server", "mcp-server.mjs"),
     SIDECAR_SERVER_PATH
@@ -389,7 +390,7 @@ test("1. Static v1.3 manifest, portable binary resolution, routing defaults, sec
   assert.equal(QUOTA_TTL_MS, 300_000, "QUOTA_TTL_MS must be 300000ms (5 minutes)");
   const quotaSrc = fs.readFileSync(path.join(PLUGIN_ROOT, "server", "quota.mjs"), "utf8");
   const runnersSrc = fs.readFileSync(path.join(PLUGIN_ROOT, "server", "runners.mjs"), "utf8");
-  assert.match(quotaSrc, /version:\s*"1\.4\.0"/, "quota.mjs clientInfo.version must be 1.4.0");
+  assert.match(quotaSrc, /version:\s*"1\.5\.0"/, "quota.mjs clientInfo.version must be 1.5.0");
   const uiHtml = fs.readFileSync(path.join(PLUGIN_ROOT, "sidecars", "colony-board", "index.html"), "utf8");
   assert.match(uiHtml, /<span class="q-name-text">Antigravity<\/span>/, "Antigravity quota card title must be concise");
   assert.doesNotMatch(uiHtml, /class="q-models-row"/, "Antigravity quota card omits redundant model breakdown rows");
@@ -1088,18 +1089,20 @@ test("3. P0-4 Mock CLI Execution (ColonyRunner real turn, resume sandbox upgrade
     assert.equal(runner.getSlotStats(col.id).activeCodex, 0);
     assert.equal(runner.getSlotStats(col.id).queuedCodex, 0);
 
-    // 3d. Timeout cancellation (minimum timeoutSec is clamped to 15s in ColonyRunner)
+    // 3d. Timeout cancellation (fast sub-second idleTimeoutMs override + 15s floor unit check)
     store.upsertAnt({ colonyId: col.id, name: "timeout-ant", role: "coder-sol", engine: "codex", model: "gpt-6.2-sol", sandbox: "read-only", cwd: tmpDir, state: "idle" });
     store.upsertTask({ colonyId: col.id, taskId: "task-timeout", title: "Timeout Test", assignee: "timeout-ant", status: "queued" });
     const resTimeout = await runner.runAntTurn({
       colonyId: col.id,
       name: "timeout-ant",
-      prompt: "Hang MOCK_SLEEP_MS=30000",
+      prompt: "Hang MOCK_SLEEP_MS=5000",
       timeoutSec: 15,
+      idleTimeoutMs: 280,
+      maxTimeoutMs: 1200,
       taskId: "task-timeout"
     });
     assert.equal(resTimeout.ok, false);
-    assert.match(resTimeout.error || "", /timed out after 15s/i);
+    assert.match(resTimeout.error || "", /timed out/i);
     assert.equal(store.getAnt(col.id, "timeout-ant").state, "error");
     assert.equal(store.getTask(col.id, "task-timeout").status, "error");
     assert.equal(runner.getSlotStats(col.id).activeCodex, 0);
@@ -1183,7 +1186,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     const initResp = await client.request("initialize", { protocolVersion: "2024-11-05" });
     assert.equal(initResp.jsonrpc, "2.0");
     assert.equal(initResp.result.serverInfo.name, "ant-colony");
-    assert.equal(initResp.result.serverInfo.version, "1.4.0");
+    assert.equal(initResp.result.serverInfo.version, "1.5.0");
     assert.equal(initResp.result.protocolVersion, "2024-11-05");
     assert.ok(initResp.result.capabilities.tools);
 
@@ -1211,7 +1214,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     // Verify startup P0-1 recovery marked pre-restart orphaned CLI ant & task as error
     const preStatus = await client.callTool("colony_status", { colonyId: "pre-restart", conversationId: "conv-pre" });
     assert.equal(preStatus.isError, false);
-    assert.equal(preStatus.data.serverVersion, "1.4.0");
+    assert.equal(preStatus.data.serverVersion, "1.5.0");
     assert.equal(preStatus.data.ants.find((a) => a.name === "stale-codex").state, "error");
     assert.equal(preStatus.data.tasks.find((t) => t.task_id === "task-stale-codex").status, "error");
 
@@ -1219,7 +1222,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     const modelsRes = await client.callTool("colony_models", {});
     assert.equal(modelsRes.isError, false);
     assert.equal(modelsRes.data.ok, true);
-    assert.equal(modelsRes.data.serverVersion, "1.4.0");
+    assert.equal(modelsRes.data.serverVersion, "1.5.0");
     assert.ok(modelsRes.data.codexConcurrency && typeof modelsRes.data.codexConcurrency.maxCodexConcurrency === "number");
     assert.equal(modelsRes.data.hardMaxCodexConcurrency, 4);
     assert.equal(modelsRes.data.roleRouting.architect.engine, "native");
@@ -1241,7 +1244,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
       maxCodexConcurrency: 99
     });
     assert.equal(initRound1.isError, false);
-    assert.equal(initRound1.data.serverVersion, "1.4.0");
+    assert.equal(initRound1.data.serverVersion, "1.5.0");
     assert.equal(initRound1.data.reusedColony, false);
     assert.equal(initRound1.data.configConfirmed, false, "New colony must start unconfirmed before role config gate");
     assert.equal(initRound1.data.roleConfig?.mode, "economy", "Default roleConfig mode should be economy");
@@ -1801,7 +1804,7 @@ test("5. Sidecar v1.3 (strict missingConversationId refusal, 3-engine engineSlot
     const healthJson = await healthRes.json();
     assert.equal(healthJson.ok, true);
     assert.equal(healthJson.mode, "standalone");
-    assert.equal(healthJson.version, "1.4.0");
+    assert.equal(healthJson.version, "1.5.0");
 
     // HTTP Security checks
     assert.equal((await fetch(`${baseUrl}/api/state`)).status, 405);
@@ -1867,7 +1870,7 @@ test("5. Sidecar v1.3 (strict missingConversationId refusal, 3-engine engineSlot
     assert.equal(standaloneAll.status, 200);
     assert.equal(standaloneAll.json.isolatedByConversation, false);
     assert.equal(standaloneAll.json.colonies.length, 2);
-    assert.equal(standaloneAll.json.pluginVersion, "1.4.0");
+    assert.equal(standaloneAll.json.pluginVersion, "1.5.0");
     assert.equal(standaloneAll.json.autoUpdateEnabled, false);
 
     // /api/auto-update persistence
@@ -2004,8 +2007,8 @@ test("7. Updater SemVer/GitHub check, merged LS GetUserStatus quota & missing-vs
 
   try {
     // 7a. Updater SemVer & release/manifest check
-    assert.equal(readLocalVersion(PLUGIN_ROOT), "1.4.0");
-    assert.equal(compareVersions("1.4.0", "1.3.8"), 1);
+    assert.equal(readLocalVersion(PLUGIN_ROOT), "1.5.0");
+    assert.equal(compareVersions("1.5.0", "1.4.0"), 1);
     assert.equal(compareVersions("v1.3.1", "1.3.1"), 0);
     assert.equal(parseVersion("1.3.1-beta.1")?.pre[0], "beta");
 
@@ -3340,7 +3343,7 @@ test("11. Floating HUD v1.3.7 (hud-launcher, Sidecar HTTP bridge, /hud & /api/hu
   assert.equal(normalizeHudTheme("DARK"), "dark");
   assert.equal(normalizeHudTheme("light"), "light");
   assert.equal(normalizeHudTheme("invalid"), "auto");
-  const hudSkins = ["frosted", "tactile", "cyber", "tokusatsu", "meadow", "avengers"];
+  const hudSkins = ["frosted", "lumina", "aegis", "mochi", "tactile", "cyber", "tokusatsu", "meadow", "avengers"];
   assert.equal(normalizeHudSkin("TACTILE"), "tactile");
   assert.equal(normalizeHudSkin("cyber"), "cyber");
   assert.equal(normalizeHudSkin("frosted"), "frosted");
@@ -3854,7 +3857,7 @@ test("11. Floating HUD v1.3.7 (hud-launcher, Sidecar HTTP bridge, /hud & /api/hu
     );
     assert.equal(selfTestRes.status, 0, `hud-host.ps1 -SelfTest failed: ${selfTestRes.stderr}`);
     assert.match(selfTestRes.stdout, /SELFTEST_OK/);
-    assert.match(selfTestRes.stdout, /\bpalettes=12\b/);
+    assert.match(selfTestRes.stdout, /\bpalettes=18\b/);
     assert.match(selfTestRes.stdout, /noactivate=ok/);
   }
 });
@@ -5133,7 +5136,7 @@ process.stdin.on("end", () => {
   );
   assert.match(indexHtml, /--ac-canvas-blur:\s*blur\(/, "--ac-canvas-blur must define blur(...)");
   assert.match(indexHtml, /id="parallaxStage"/, "index.html must preserve #parallaxStage");
-  for (const skin of ["frosted", "tactile", "cyber", "tokusatsu", "meadow", "avengers"]) {
+  for (const skin of ["frosted", "lumina", "aegis", "mochi", "tactile", "cyber", "tokusatsu", "meadow", "avengers"]) {
     assert.ok(indexHtml.includes(`"${skin}"`), `index.html must preserve skin '${skin}'`);
   }
 });
@@ -5718,7 +5721,7 @@ process.stdin.on("end", () => {
   });
   try {
     const init = await client.request("initialize", { protocolVersion: "2024-11-05" });
-    assert.equal(init.result.serverInfo.version, "1.4.0");
+    assert.equal(init.result.serverInfo.version, "1.5.0");
     client.notify("notifications/initialized");
     const tools = (await client.request("tools/list")).result.tools;
     assert.equal(tools.length, 13);
@@ -5922,32 +5925,345 @@ process.stdin.on("end", () => {
   new vm.Script(hudScript[1], { filename: "sidecars/colony-board/hud.html" });
   assert.match(hudHtml, /hud-expert-tag/);
 
-  // hud-host.ps1: UTF-8 BOM + PS 5.1 AST + -SelfTest palettes=12
+  // hud-host.ps1: UTF-8 BOM + 9-skin palette token check (full PS 5.1 AST & -SelfTest palettes=18 verified in Test 11d)
   const ps1Bytes = fs.readFileSync(HUD_HOST_PS1_PATH);
   assert.deepEqual([...ps1Bytes.subarray(0, 3)], [0xef, 0xbb, 0xbf], "hud-host.ps1 must preserve UTF-8 BOM");
-  const psExe = resolveWindowsPowerShellExecutable();
-  if (psExe) {
-    const astCheck = spawnSync(
-      psExe,
-      [
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-Command",
-        `$tokens = $null; $errs = $null; [void][System.Management.Automation.Language.Parser]::ParseFile('${HUD_HOST_PS1_PATH.replace(/'/g, "''")}', [ref]$tokens, [ref]$errs); Write-Output ("PARSE_ERRORS=" + $errs.Count); if ($errs.Count -gt 0) { exit 1 }`
-      ],
-      { encoding: "utf8", windowsHide: true, timeout: 15000 }
-    );
-    assert.equal(astCheck.status, 0, `hud-host.ps1 AST check failed: ${astCheck.stdout} ${astCheck.stderr}`);
-    assert.match(astCheck.stdout, /PARSE_ERRORS=0/);
+  const ps1Src = ps1Bytes.toString("utf8");
+  for (const s of ["lumina", "aegis", "mochi"]) {
+    assert.ok(ps1Src.includes(`"${s}"`), `hud-host.ps1 must support flagship skin '${s}'`);
+  }
+});
 
-    const selfTest = spawnSync(
-      psExe,
-      ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", HUD_HOST_PS1_PATH, "-SelfTest"],
-      { encoding: "utf8", windowsHide: true, timeout: 25000 }
+test("16. v1.5.0 Performance Engine, UX Upgrades & 3 Flagship Architectural UIs (storeRevision, withTransaction, backpressure, expired quota, stateRev/gzip/SSE, lumina/aegis/mochi)", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ant-colony-v150-reg-"));
+  const isoCodexHome = path.join(tmpDir, "iso-codex-home");
+  fs.mkdirSync(isoCodexHome, { recursive: true });
+  const prevEnv = {
+    ANT_COLONY_DB_PATH: process.env.ANT_COLONY_DB_PATH,
+    ANT_COLONY_SKIP_LIVE_QUOTA: process.env.ANT_COLONY_SKIP_LIVE_QUOTA,
+    CODEX_HOME: process.env.CODEX_HOME,
+    CODEX_INSTALL_DIR: process.env.CODEX_INSTALL_DIR,
+    DSH_INSTALL_DIR: process.env.DSH_INSTALL_DIR
+  };
+
+  try {
+    // 16.1 ColonyStore v1.5.0: getStoreRevision(), nested withTransaction(), 4 new composite indexes & lightweight includeContent:false projection
+    const dbPath = path.join(tmpDir, "store-v150.db");
+    const store = new ColonyStore(dbPath);
+    try {
+      const rev0 = store.getStoreRevision();
+      assert.match(rev0, /^\d+:\d+$/);
+      const col = store.createColony({ id: "col-v150", conversationId: "conv-v150", title: "v1.5.0 Perf Suite", goal: "Verify perf & flagship UIs", cwd: tmpDir });
+      const rev1 = store.getStoreRevision();
+      assert.notEqual(rev1, rev0, "getStoreRevision must advance on local writes");
+
+      // Verify all 9 hot-path indexes (5 classic + 4 new v1.5.0 composite indexes)
+      const idxNames = store.db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map((r) => r.name);
+      for (const reqIdx of [
+        "idx_messages_colony_channel_seq",
+        "idx_ants_engine_state",
+        "idx_ants_colony_engine",
+        "idx_tasks_colony_assignee_updated",
+        "idx_colonies_updated_at",
+        "idx_ants_colony_created",
+        "idx_tasks_colony_created",
+        "idx_incidents_colony_rep",
+        "idx_messages_colony_sender_seq"
+      ]) {
+        assert.ok(idxNames.includes(reqIdx), `Missing required SQLite index: ${reqIdx}`);
+      }
+
+      // Re-entrant withTransaction: inner rollback must roll back nested savepoint while keeping outer transaction intact
+      store.withTransaction(() => {
+        store.upsertAnt({ colonyId: col.id, name: "outer-ant", role: "coder-sol", engine: "codex", model: "gpt-6.2-sol", state: "idle" });
+        assert.throws(() => {
+          store.withTransaction(() => {
+            store.upsertAnt({ colonyId: col.id, name: "inner-rolled-back", role: "coder-sol", engine: "codex", model: "gpt-6.2-sol", state: "idle" });
+            throw new Error("abort-inner");
+          });
+        }, /abort-inner/);
+      });
+      assert.ok(store.getAnt(col.id, "outer-ant"), "Outer transaction write must commit");
+      assert.equal(store.getAnt(col.id, "inner-rolled-back"), null, "Inner failed savepoint must roll back cleanly");
+
+      // Lightweight includeContent: false column projection
+      const hugeBody = "HUGE_PAYLOAD_" + "X".repeat(8000);
+      store.postMessage({ colonyId: col.id, sender: "outer-ant", recipient: "coordinator", channel: "code", kind: "done", content: hugeBody, totalTokens: 500 });
+      const projected = store.readBoard(col.id, { includeContent: false });
+      assert.equal(projected.length, 1);
+      assert.ok(projected[0].content.length <= 400, `Expected projected content <= 400 chars, got ${projected[0].content.length}`);
+      const fullRead = store.readBoard(col.id, { includeContent: true });
+      assert.equal(fullRead[0].content.length, hugeBody.length);
+    } finally {
+      store.close();
+    }
+
+    // 16.2 ColonyRunner _releaseCodexSlot strict backpressure enforcement & expired low-quota window self-healing
+    const bpDbPath = path.join(tmpDir, "bp-v150.db");
+    const bpStore = new ColonyStore(bpDbPath);
+    const { codexDir, dshDir } = createMockCliInstallDirs(tmpDir);
+    process.env.CODEX_INSTALL_DIR = codexDir;
+    process.env.DSH_INSTALL_DIR = dshDir;
+    process.env.CODEX_HOME = isoCodexHome;
+    try {
+      const bpCol = bpStore.createColony({ id: "col-bp", conversationId: "conv-bp", title: "Backpressure", cwd: tmpDir, maxCodexConcurrency: 3 });
+      for (const n of ["c1", "c2", "c3", "c4"]) {
+        bpStore.upsertAnt({ colonyId: bpCol.id, name: n, role: "coder-sol", engine: "codex", model: "gpt-6.2-sol", sandbox: "read-only", cwd: tmpDir, state: "idle" });
+      }
+      const bpRunner = new ColonyRunner(bpStore);
+      // Force backpressure cap = 1 (2 consecutive failures)
+      bpRunner.recordCodexFailure("429 rate limit");
+      bpRunner.recordCodexFailure("429 rate limit");
+      assert.equal(bpRunner.getMaxCodexConcurrency(bpCol.id), 1, "Backpressure must cap concurrency to 1");
+
+      let peakActive = 0;
+      const sampleTimer = setInterval(() => {
+        peakActive = Math.max(peakActive, bpRunner.getSlotStats(bpCol.id).activeCodex);
+      }, 15);
+      sampleTimer.unref();
+      try {
+        const runs = await Promise.all([
+          bpRunner.runAntTurn({ colonyId: bpCol.id, name: "c1", prompt: "Work MOCK_SLEEP_MS=80" }),
+          bpRunner.runAntTurn({ colonyId: bpCol.id, name: "c2", prompt: "Work MOCK_SLEEP_MS=80" }),
+          bpRunner.runAntTurn({ colonyId: bpCol.id, name: "c3", prompt: "Work MOCK_SLEEP_MS=80" })
+        ]);
+        assert.ok(runs.every((r) => r.ok), "Queued Codex ants must drain cleanly under backpressure=1");
+        assert.ok(peakActive <= 1, `Expected activeCodex <= 1 under backpressure, got peak ${peakActive}`);
+      } finally {
+        clearInterval(sampleTimer);
+        bpRunner.shutdownAll();
+      }
+
+      // Expired resetAt window self-healing in routing/quota
+      const pastIso = new Date(Date.now() - 120_000).toISOString();
+      bpStore.setQuotaCache("codex", {
+        provider: "codex",
+        status: "quota_exceeded",
+        effectiveRemainingPct: 0,
+        primaryRemainingPct: 0,
+        primaryResetAt: pastIso,
+        secondaryRemainingPct: 80,
+        ordinaryUsageAllowed: false,
+        updatedAt: Date.now() - 10_000
+      });
+      resetQuotaMemoryCache();
+      const qCached = getCachedQuotas(bpStore, bpCol.id);
+      assert.notEqual(qCached.codex.status, "quota_exceeded", "Expired primaryResetAt low-quota lock must self-heal");
+      assert.ok((qCached.codex.effectiveRemainingPct ?? 100) >= 50, "Expired primary window must fall back to healthy secondary or neutral pct");
+    } finally {
+      bpStore.close();
+    }
+
+    // 16.3 Live MCP v1.5.0 Ergonomics: colony_status(compact:true) + upfront reuseCandidates, colony_wait openIncidents/waitAdvice/channel/recipient, colony_plan configuredArch fallback
+    const mcpDbPath = path.join(tmpDir, "mcp-v150.db");
+    const client = new McpTestClient(mcpDbPath, {
+      CODEX_HOME: isoCodexHome,
+      CODEX_INSTALL_DIR: codexDir,
+      DSH_INSTALL_DIR: dshDir,
+      ANT_COLONY_SKIP_LIVE_QUOTA: "1"
+    });
+    try {
+      await client.request("initialize", { protocolVersion: "2024-11-05" });
+      client.notify("notifications/initialized");
+      const convId = "conv-v150-mcp";
+      await client.callTool("colony_init", { conversationId: convId, title: "v1.5.0 MCP", goal: "Test ergonomics", cwd: tmpDir });
+      await client.callTool("colony_configure", {
+        conversationId: convId,
+        mode: "economy",
+        applyPreset: true,
+        confirm: true
+      });
+
+      // colony_plan with omitted model respects confirmed economy architect ('gemini-4-neon-high') when live quota is absent
+      const planAuto = await client.callTool("colony_plan", {
+        conversationId: convId,
+        goal: "Design v1.5.0 architecture"
+      });
+      assert.equal(planAuto.isError, false);
+      assert.equal(planAuto.data.model, "gemini-4-neon-high", "colony_plan auto-selection must respect confirmed roleConfig architect");
+      await client.callTool("colony_post", {
+        conversationId: convId,
+        sender: "architect",
+        recipient: "coordinator",
+        channel: "plan",
+        kind: "plan",
+        content: "Plan ready",
+        markAntState: "done",
+        nativeConvId: "native-conv-arch-150"
+      });
+
+      // Spawn a warm Codex ant so reuseCandidates is populated upfront in colony_status
+      await client.callTool("colony_spawn", {
+        conversationId: convId,
+        name: "warm-coder",
+        role: "coder-sol",
+        expertTitle: "后端加速专家",
+        engine: "codex",
+        model: "gpt-6.2-sol",
+        sandbox: "read-only",
+        brief: "Audit SQL",
+        wait: true
+      });
+
+      const fullStatus = await client.callTool("colony_status", { conversationId: convId });
+      const compactStatus = await client.callTool("colony_status", { conversationId: convId, compact: true });
+      assert.ok(Array.isArray(fullStatus.data.reuseCandidates) && fullStatus.data.reuseCandidates.some((r) => r.name === "warm-coder"), "colony_status must expose upfront reuseCandidates");
+      assert.ok(
+        JSON.stringify(compactStatus.data).length < JSON.stringify(fullStatus.data).length,
+        "colony_status(compact: true) must shrink serialized payload size"
+      );
+
+      const waitCheck = await client.callTool("colony_wait", { conversationId: convId, since: 0, timeoutSec: 5 });
+      assert.equal(waitCheck.isError, false);
+      assert.ok(waitCheck.data.newMessages.length >= 2);
+      assert.ok(waitCheck.data.newMessages.every((m) => typeof m.channel === "string" && typeof m.recipient === "string"), "colony_wait newMessages must include channel & recipient");
+      assert.equal(Buffer.byteLength(client.stderrText, "utf8"), 0);
+    } finally {
+      await client.close();
+    }
+
+    // 16.4 Sidecar HTTP v1.5.0: stateRev unchanged short-circuit (preserving hostFocusEvent), staticRev dedup, pre-cached Gzip + 304 ETag, and /api/state/stream WAL SSE
+    const scDbPath = path.join(tmpDir, "sc-v150.db");
+    const scSeed = new ColonyStore(scDbPath);
+    scSeed.createColony({ id: "col-sc-150", conversationId: "conv-sc-150", title: "Sidecar v1.5.0", goal: "Test SSE & Gzip", cwd: tmpDir });
+    scSeed.upsertAnt({ colonyId: "col-sc-150", name: "mochi-worker", role: "coder-sol", expertTitle: "萌系UI专家", engine: "codex", model: "gpt-6.2-sol", state: "working" });
+    scSeed.close();
+
+    const scProc = spawn(process.execPath, [SIDECAR_SERVER_PATH], {
+      cwd: path.dirname(SIDECAR_SERVER_PATH),
+      env: {
+        ...process.env,
+        ANT_COLONY_DB_PATH: scDbPath,
+        CODEX_HOME: isoCodexHome,
+        ANT_COLONY_SKIP_LIVE_QUOTA: "1",
+        SIDECAR_FORCE_HTTP: "1",
+        ANT_COLONY_PORT: "0"
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true
+    });
+    let scStderr = "";
+    scProc.stderr.setEncoding("utf8");
+    scProc.stderr.on("data", (d) => { scStderr += d; });
+
+    const scBaseUrl = await new Promise((resolve, reject) => {
+      let out = "";
+      const timer = setTimeout(() => reject(new Error(`Sidecar v1.5.0 start timeout: ${out} | ${scStderr}`)), 8000);
+      scProc.stdout.setEncoding("utf8");
+      scProc.stdout.on("data", (c) => {
+        out += c;
+        const m = out.match(/http:\/\/127\.0\.0\.1:(\d+)/);
+        if (m) { clearTimeout(timer); resolve(m[0]); }
+      });
+    });
+
+    try {
+      // Gzip + ETag 304 on GET /
+      const gzRes = await new Promise((resolve, reject) => {
+        const u = new URL(scBaseUrl + "/");
+        http.get({ hostname: u.hostname, port: u.port, path: "/", headers: { "Accept-Encoding": "gzip" } }, (res) => {
+          const chunks = [];
+          res.on("data", (c) => chunks.push(c));
+          res.on("end", () => resolve({ statusCode: res.statusCode, headers: res.headers, rawBytes: Buffer.concat(chunks).length }));
+        }).on("error", reject);
+      });
+      assert.equal(gzRes.statusCode, 200);
+      assert.equal(gzRes.headers["content-encoding"], "gzip", "GET / with Accept-Encoding: gzip must serve pre-compressed gzip");
+      assert.ok(gzRes.headers.etag, "GET / must include ETag header");
+      assert.ok(gzRes.rawBytes < 220_000, `Expected gzipped index.html < 220KB, got ${gzRes.rawBytes}B`);
+
+      const notModRes = await fetch(`${scBaseUrl}/`, { headers: { "If-None-Match": gzRes.headers.etag } });
+      assert.equal(notModRes.status, 304, "Matching If-None-Match must return 304 Not Modified");
+
+      // stateRev short-circuit & staticRev omission on POST /api/state
+      const firstState = await (await fetch(`${scBaseUrl}/api/state`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: scBaseUrl },
+        body: JSON.stringify({ conversationId: "conv-sc-150" })
+      })).json();
+      assert.equal(firstState.ok, true);
+      assert.ok(typeof firstState.stateRev === "string" && firstState.stateRev.length > 0);
+      assert.ok(typeof firstState.staticRev === "string" && firstState.staticRev.length > 0);
+      assert.ok(Array.isArray(firstState.modelCatalog) && firstState.modelCatalog.length > 0);
+
+      const shortCircuit = await (await fetch(`${scBaseUrl}/api/state`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: scBaseUrl },
+        body: JSON.stringify({ conversationId: "conv-sc-150", clientStateRev: firstState.stateRev, clientStaticRev: firstState.staticRev })
+      })).json();
+      assert.equal(shortCircuit.unchanged, true, "Matching clientStateRev must short-circuit with unchanged: true");
+      assert.equal(shortCircuit.ants, undefined, "Short-circuited state response must omit heavy entity arrays");
+
+      // Mutate DB externally and verify staticOmitted: true when only dynamic state changed
+      const writer = new ColonyStore(scDbPath);
+      writer.postMessage({ colonyId: "col-sc-150", sender: "mochi-worker", recipient: "coordinator", channel: "code", kind: "status", content: "Progress update" });
+      writer.close();
+
+      const deltaState = await (await fetch(`${scBaseUrl}/api/state`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: scBaseUrl },
+        body: JSON.stringify({ conversationId: "conv-sc-150", clientStateRev: firstState.stateRev, clientStaticRev: firstState.staticRev })
+      })).json();
+      assert.notEqual(deltaState.stateRev, firstState.stateRev, "External WAL write must advance stateRev");
+      assert.equal(deltaState.staticOmitted, true, "Matching clientStaticRev must omit static catalog on delta updates");
+      assert.equal(deltaState.modelCatalog, undefined);
+
+      // GET /api/state/stream SSE live push & security checks
+      assert.equal((await fetch(`${scBaseUrl}/api/state/stream`, { method: "POST" })).status, 405);
+      assert.equal((await fetch(`${scBaseUrl}/api/state/stream`, { headers: { Origin: "https://evil.example" } })).status, 403);
+      const sseCtrl = new AbortController();
+      const streamRes = await fetch(`${scBaseUrl}/api/state/stream?conversationId=conv-sc-150`, { signal: sseCtrl.signal });
+      assert.equal(streamRes.status, 200);
+      assert.match(streamRes.headers.get("content-type") || "", /text\/event-stream/i);
+      const reader = streamRes.body.getReader();
+      const dec = new TextDecoder();
+      let sseBuf = "";
+      try {
+        while (!sseBuf.includes("data:") || !sseBuf.includes("\n\n")) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          sseBuf += dec.decode(value, { stream: true });
+        }
+      } finally {
+        sseCtrl.abort();
+        try { await reader.cancel(); } catch {}
+      }
+      assert.match(sseBuf, /stateRev/);
+      assert.equal(Buffer.byteLength(scStderr, "utf8"), 0, `Sidecar v1.5.0 emitted stderr: ${scStderr}`);
+    } finally {
+      scProc.kill("SIGTERM");
+      await new Promise((r) => {
+        if (scProc.exitCode !== null) return r();
+        const t = setTimeout(r, 3000);
+        scProc.once("exit", () => { clearTimeout(t); r(); });
+      });
+    }
+
+    // 16.5 Flagship Architectural UIs ('lumina', 'aegis', 'mochi') & UX Power Tools Contract Verification
+    const idxHtml = fs.readFileSync(SIDECAR_HTML_PATH, "utf8");
+    for (const flagship of ["lumina", "aegis", "mochi"]) {
+      assert.match(idxHtml, new RegExp(`:root\\[data-skin="${flagship}"\\]`), `index.html must define flagship skin '${flagship}'`);
+    }
+    assert.match(idxHtml, /dataset\.uiArch/, "index.html must switch architectural UI mode via data-ui-arch");
+    assert.match(idxHtml, /id="tacticalTelemetryBar"/, "Aegis sci-fi mode must include #tacticalTelemetryBar");
+    assert.match(idxHtml, /antSvgLuminaHtml|antSvgAegisHtml|antSvgMochiHtml/, "index.html must include polymorphic SVG ant renderers for lumina/aegis/mochi");
+    assert.match(idxHtml, /data-live-elapsed-since/, "index.html must render live stopwatch timestamps for active workers");
+    assert.match(idxHtml, /content-visibility:\s*auto/, "Board message rows must enable content-visibility: auto");
+    assert.match(idxHtml, /data-paused="1"/, "index.html must pause CSS animations when hidden");
+    assert.match(idxHtml, /复盘/, "index.html must provide 1-click colony retro Markdown export");
+    assert.match(idxHtml, /仅看交付/, "Board toolbar must provide deliverables quick filter");
+    assert.match(
+      idxHtml,
+      /:root\[data-skin="mochi"\]\s+\.skin-gallery-popover\s*\{[^}]*\bposition:\s*fixed;/,
+      "Mochi skin must keep .skin-gallery-popover position: fixed so opening gallery never expands header"
     );
-    assert.equal(selfTest.status, 0, `hud-host.ps1 -SelfTest failed: ${selfTest.stdout} ${selfTest.stderr}`);
-    assert.match(selfTest.stdout, /SELFTEST_OK/);
-    assert.match(selfTest.stdout, /palettes=12/);
+  } finally {
+    closeRuntimeStore();
+    resetQuotaMemoryCache();
+    for (const [k, v] of Object.entries(prevEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    cleanupTempDir(tmpDir);
   }
 });

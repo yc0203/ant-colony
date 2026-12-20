@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Ant Colony v1.4.0 MCP Stdio Server (Zero-dependency JSON-RPC 2.0 over newline-delimited stdio)
+// Ant Colony v1.5.0 MCP Stdio Server (Zero-dependency JSON-RPC 2.0 over newline-delimited stdio)
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
@@ -26,6 +26,7 @@ import {
   getConfigurableModelCatalog,
   loadCodexModelCatalog,
   normalizeRoleConfig,
+  resolveCodexHome,
   resolveEffectiveRoles,
   resolveExpertTitle,
   resolveModelWithQuotaFallback,
@@ -47,7 +48,7 @@ import { getQuotasWithAdvice } from "./quota.mjs";
 
 const SERVER_INFO = {
   name: "ant-colony",
-  version: "1.4.0"
+  version: "1.5.0"
 };
 
 const OPEN_BOARD_LINK = "[Open Ant Colony Board](sidecar://ant-colony/colony-board/)";
@@ -79,8 +80,9 @@ const store = new ColonyStore(resolveColonyDbPath());
 // P0-1: Recover any orphaned CLI ants left in working/queued after a prior MCP server restart
 store.recoverOrphanedCliAnts();
 const runner = new ColonyRunner(store);
+const _startingAnts = new Set();
 
-// Wave 3: Automatically record English incidents on CLI timeouts / errors & finalize on replacement completion
+// Wave 3: Automatically record English incidents on CLI timeouts / errors
 runner.on("ant-finished", (ev) => {
   if (!ev || !ev.colonyId || !ev.name) return;
   try {
@@ -104,12 +106,6 @@ runner.on("ant-finished", (ev) => {
         taskId: task?.task_id || "",
         message,
         resolved: false
-      });
-    } else if (ev.ok === true) {
-      const task = store.getLatestTaskForAssignee?.(ev.colonyId, ev.name) || null;
-      store.finalizeIncidentsForReplacement?.(ev.colonyId, ev.name, {
-        taskId: task?.task_id || "",
-        taskTitle: task?.title || ""
       });
     }
   } catch {
@@ -316,7 +312,7 @@ let _cachedCatalogAt = 0;
 
 function getCachedCatalogs() {
   const now = Date.now();
-  const key = String(process.env.CODEX_HOME || "");
+  const key = resolveCodexHome();
   if (_cachedCodexCatalog && _cachedConfigCatalog && _cachedCatalogKey === key && now - _cachedCatalogAt < MODEL_CATALOG_TTL_MS) {
     return { codexModels: _cachedCodexCatalog, modelCatalog: _cachedConfigCatalog };
   }
@@ -335,11 +331,27 @@ function formatColonyForMcp(col) {
   return rest;
 }
 
-function formatAntForMcp(ant) {
+function formatAntForMcp(ant, live = null) {
   if (!ant || typeof ant !== "object") return ant;
   const resolvedExpert = resolveExpertTitle(ant.role, ant.expert_title || ant.expertTitle || "");
+  const liveAt = live?.lastEventAt
+    ? Math.max(Number(ant.last_activity_at || 0), Number(live.lastEventAt))
+    : Number(ant.last_activity_at || 0);
+  const liveSummary = live?.lastActivitySummary || ant.last_activity_summary || "";
   return {
     ...ant,
+    last_activity_at: liveAt,
+    last_activity_summary: liveSummary,
+    ...(liveAt ? { lastActivityAt: liveAt } : {}),
+    ...(liveSummary ? { lastActivitySummary: liveSummary } : {}),
+    ...(live
+      ? {
+          elapsedSec: live.elapsedSec,
+          idleSec: live.idleSec,
+          idleTimeoutSec: live.idleTimeoutSec,
+          killRecommendation: live.killRecommendation
+        }
+      : {}),
     expert_title: resolvedExpert,
     expertTitle: resolvedExpert,
     totalTokens: Number(ant.total_tokens || 0),
@@ -347,6 +359,47 @@ function formatAntForMcp(ant) {
     cachedInputTokens: Number(ant.cached_input_tokens || 0),
     reasoningTokens: Number(ant.reasoning_tokens || 0)
   };
+}
+
+function buildReuseCandidatesList(ants = [], { excludeName = "", filterEngine = "", filterRole = "" } = {}) {
+  const dormantStates = new Set(["done", "waiting", "idle"]);
+  return ants
+    .filter(
+      (a) =>
+        a &&
+        a.name !== "coordinator" &&
+        a.name !== excludeName &&
+        dormantStates.has(a.state) &&
+        (!filterEngine && !filterRole ? true : a.engine === filterEngine || a.role === filterRole)
+    )
+    .map((a) => {
+      const candExpert = resolveExpertTitle(a.role, a.expert_title || "");
+      return {
+        name: a.name,
+        role: a.role,
+        expertTitle: candExpert,
+        expert_title: candExpert,
+        engine: a.engine,
+        model: a.model,
+        effort: a.effort || "",
+        sandbox: a.sandbox || "read-only",
+        state: a.state,
+        hasSession: Boolean(a.session_id),
+        nativeConvId: a.native_conv_id || ""
+      };
+    });
+}
+
+function collectActiveTaskIdsByAssignee(tasks = []) {
+  const map = new Map();
+  for (let i = tasks.length - 1; i >= 0; i--) {
+    const t = tasks[i];
+    if (!t || !t.assignee) continue;
+    if ((t.status === "working" || t.status === "queued") && !map.has(t.assignee)) {
+      map.set(t.assignee, t.task_id);
+    }
+  }
+  return map;
 }
 
 function applyExpertHeaderToPrompt(prompt, { role = "", expertTitle = "", name = "", sandbox = "", channel = "", taskTitle = "" } = {}) {
@@ -809,13 +862,17 @@ const TOOLS = [
   {
     name: "colony_status",
     description:
-      "Inspect colony metadata, every ant's live state/model/turns/tokens/latency, subtask progress (N/M), tasks list, live 3-engine quotas, quota-aware routing advice, and Codex concurrency slots.",
+      "Inspect colony metadata, upfront dormant reuseCandidates, every ant's live state/model/turns/tokens/latency (merged with live in-memory heartbeats), subtask progress (N/M), tasks list, live 3-engine quotas, quota-aware routing advice, and Codex concurrency slots. Pass compact=true to trim static fields and save 50%+ tokens.",
     inputSchema: {
       type: "object",
       properties: {
         colonyId: { type: "string" },
         conversationId: { type: "string", description: "Optional Conversation ID for strict per-conversation scoping." },
         refresh: { type: "boolean", description: "Force refresh live quotas synchronously." },
+        compact: {
+          type: "boolean",
+          description: "When true, omit verbose static roleConfig/quotas/duplicate columns to save 50%+ context tokens."
+        },
         includeCheckpoint: {
           type: "boolean",
           description: "When true, include a deterministic zero-LLM Markdown checkpoint (<=4.5KB) for lossless recovery after /compact or handoff."
@@ -1248,7 +1305,7 @@ async function handleToolCall(name, args = {}) {
 
     case "colony_plan": {
       let col = requireColony(args.colonyId, args.conversationId);
-      const { config: roleConfig } = resolveColonyRoleConfig(col);
+      const { confirmed: configConfirmed, config: roleConfig } = resolveColonyRoleConfig(col);
 
       // Wave 3: Support batch task upsert / reassignment / error recovery via colony_plan({ tasks: [...] })
       const upsertedTasks = [];
@@ -1311,22 +1368,43 @@ async function handleToolCall(name, args = {}) {
         col.goal;
       if (!specText) throw new Error("Provide 'spec' or 'contextRefs' pointing to the refined prompt.");
 
+      const isConfigConfirmed = Boolean(configConfirmed || roleConfig?.configuredOnce);
       const { quotas, quotaRoutingAdvice } = await getQuotasWithAdvice(store, {
         colonyId: col.id,
         blocking: false,
-        roleConfig
+        roleConfig: isConfigConfirmed ? roleConfig : null
       });
       const dormantAnts = store
         .listAnts(col.id)
         .filter((a) => a.name !== antName && (a.state === "done" || a.state === "waiting" || a.state === "idle"));
 
       const autoSelectedArchitect = !args.engine && !args.model;
-      const recArch = quotaRoutingAdvice?.preferredArchitect || {
-        engine: "native",
-        model: "gemini-4-carbon-high",
-        effort: "high"
-      };
       const configuredArch = roleConfig?.roles?.architect || null;
+      const validConfiguredArch =
+        configuredArch &&
+        (configuredArch.engine === "native" || configuredArch.engine === "codex") &&
+        configuredArch.model
+          ? configuredArch
+          : null;
+      const hasLiveQuotaSignal = Boolean(quotas?.antigravity?.available || quotas?.codex?.available);
+      const confirmedFallbackArch =
+        isConfigConfirmed && validConfiguredArch
+          ? {
+              engine: validConfiguredArch.engine,
+              model: validConfiguredArch.model,
+              effort: validConfiguredArch.effort || "high",
+              reason: `按已确认配置选用 ${validConfiguredArch.model}`
+            }
+          : {
+              engine: "native",
+              model: "gemini-4-carbon-high",
+              effort: "high",
+              reason: "无实时额度建议，默认使用 Gemini 4 Carbon 规划"
+            };
+      const recArch =
+        hasLiveQuotaSignal && quotaRoutingAdvice?.preferredArchitect
+          ? quotaRoutingAdvice.preferredArchitect
+          : confirmedFallbackArch;
       let appliedConfigOverride = null;
       let engine;
       let model;
@@ -1337,17 +1415,13 @@ async function handleToolCall(name, args = {}) {
         model = args.model || (engine === "codex" ? "gpt-6.2-sol" : "gemini-4-carbon-high");
         effort = args.effort || "high";
       } else if (autoSelectedArchitect) {
-        engine = recArch.engine || "native";
-        model = recArch.model || (engine === "codex" ? "gpt-6.2-sol" : "gemini-4-carbon-high");
-        effort = args.effort || recArch.effort || "high";
-      } else if (
-        configuredArch &&
-        (configuredArch.engine === "native" || configuredArch.engine === "codex") &&
-        configuredArch.model
-      ) {
-        engine = configuredArch.engine;
-        model = configuredArch.model;
-        effort = args.effort || configuredArch.effort || "high";
+        engine = recArch.engine || confirmedFallbackArch.engine;
+        model = recArch.model || confirmedFallbackArch.model;
+        effort = args.effort || recArch.effort || confirmedFallbackArch.effort || "high";
+      } else if (validConfiguredArch) {
+        engine = validConfiguredArch.engine;
+        model = validConfiguredArch.model;
+        effort = args.effort || validConfiguredArch.effort || "high";
         const reqEng = args.engine || engine;
         const reqMod = args.model || model;
         if (reqEng !== engine || reqMod !== model) {
@@ -1517,6 +1591,17 @@ async function handleToolCall(name, args = {}) {
         buildArchitectInstruction(specText, quotaRoutingAdvice?.summary || "", roleConfig, { dormantAnts }),
         { role: "architect", expertTitle: architectExpertTitle, name: antName, sandbox: "read-only", channel: "plan", taskTitle }
       );
+      const briefPost = store.postMessage({
+        colonyId: col.id,
+        channel: "plan",
+        sender: "coordinator",
+        senderEngine: "native",
+        senderModel: "Coordinator",
+        recipient: antName,
+        kind: "brief",
+        content: `@${antName} [codex:${model}${effort ? `/${effort}` : ""}] ${taskTitle}`,
+        refs: args.contextRefs || []
+      });
       const waitSync = args.wait === true;
       const runPromise = runner.runAntTurn({
         colonyId: col.id,
@@ -1542,8 +1627,11 @@ async function handleToolCall(name, args = {}) {
           engine: "codex",
           model,
           effort,
+          autoSelectedArchitect,
           configUpdatedAt: Number(roleConfig.updatedAt || 0),
           ...(appliedConfigOverride ? { appliedConfigOverride } : {}),
+          ...(substitutedArchitectFrom ? { substitutedFrom: substitutedArchitectFrom, replaceReason: quotaReplaceReason } : {}),
+          briefSeq: briefPost.seq,
           seq: res.seq,
           sessionId: res.sessionId,
           durationMs: res.durationMs,
@@ -1566,8 +1654,11 @@ async function handleToolCall(name, args = {}) {
         engine: "codex",
         model,
         effort,
+        autoSelectedArchitect,
         configUpdatedAt: Number(roleConfig.updatedAt || 0),
         ...(appliedConfigOverride ? { appliedConfigOverride } : {}),
+        ...(substitutedArchitectFrom ? { substitutedFrom: substitutedArchitectFrom, replaceReason: quotaReplaceReason } : {}),
+        briefSeq: briefPost.seq,
         task,
         progress: store.getProgress(col.id),
         status: "dispatched",
@@ -1583,281 +1674,280 @@ async function handleToolCall(name, args = {}) {
         throw new Error("Ant name must be lowercase alphanumeric/hyphen/underscore (1-32 chars).");
       }
 
-      // v1.1 stability guard: reject duplicate spawn while same-name ant is working or queued
+      // v1.1 + v1.5 stability guard: reject duplicate spawn while same-name ant is starting, working, or queued
+      const startKey = `${col.id}:${antName}`;
       const existing = store.getAnt(col.id, antName);
-      if (existing && (existing.state === "working" || existing.state === "queued")) {
-        throw new Error(
-          `Ant '${antName}' is already ${existing.state}; cannot spawn duplicate while busy (use colony_wait or colony_kill first).`
-        );
-      }
-
-      // v1.1 guardrail: DSH is strictly restricted to role 'prompt-refiner' + model 'deepseek-flash'
-      if (args.engine === "dsh") {
-        if (args.model && args.model !== "deepseek-flash") {
-          throw new Error(
-            "DSH engine in Ant Colony is strictly limited to 'deepseek-flash' and role 'prompt-refiner'."
-          );
-        }
-        if (args.role !== "prompt-refiner") {
-          throw new Error(
-            "DSH engine in Ant Colony is strictly restricted to role 'prompt-refiner' (deepseek-flash read-only)."
-          );
-        }
-      }
-
-      const rawCwd = args.cwd || col.cwd || process.cwd();
-      const cwd = validateDirectoryPath(rawCwd, { rootDir: col.cwd || "" });
-      const channel = args.channel || "main";
-      const validatedSandbox = assertValidSandbox(args.sandbox, "read-only");
-      if (args.engine === "dsh" && args.sandbox !== undefined && validatedSandbox !== "read-only") {
-        throw new Error("DSH engine in Ant Colony is strictly restricted to 'read-only' sandbox.");
-      }
-
-      let effectiveEngine = args.engine;
-      let effectiveModel = args.engine === "dsh" ? "deepseek-flash" : args.model;
-      let appliedConfigOverride = null;
-      const stageId = mapRoleToStageId(args.role, args.engine);
-      const configuredSlot = stageId ? roleConfig?.roles?.[stageId] : null;
       if (
-        args.forceModel !== true &&
-        args.engine !== "dsh" &&
-        configuredSlot &&
-        configuredSlot.model &&
-        configuredSlot.engine &&
-        configuredSlot.engine !== "dsh"
+        _startingAnts.has(startKey) ||
+        (existing && (existing.state === "working" || existing.state === "queued"))
       ) {
-        if (configuredSlot.engine !== effectiveEngine || configuredSlot.model !== effectiveModel) {
-          appliedConfigOverride = {
-            from: `${effectiveEngine}:${effectiveModel}`,
-            to: `${configuredSlot.engine}:${configuredSlot.model}`,
-            stageId
-          };
-        }
-        effectiveEngine = configuredSlot.engine;
-        effectiveModel = configuredSlot.model;
-      }
-
-      let substitutedFrom = "";
-      if (effectiveEngine === "codex" || effectiveEngine === "dsh") {
-        const cliStatus = detectCliStatus(effectiveEngine);
-        if (cliStatus.installed && !cliStatus.usable) {
-          throw new Error(cliStatus.error || `检测到已安装 ${effectiveEngine.toUpperCase()} CLI，但当前无法正常运行。`);
-        }
-        if (!cliStatus.installed) {
-          substitutedFrom = effectiveEngine;
-          effectiveEngine = "native";
-          effectiveModel = composeNativeModelId("gemini-4-hydrogen", "high");
-        }
-      }
-
-      const sandbox = effectiveEngine === "dsh" && !substitutedFrom ? "read-only" : validatedSandbox;
-      let quotaReplaceReason = "";
-      const { quotas: spawnQuotas, quotaRoutingAdvice: spawnAdvice } = await getQuotasWithAdvice(store, {
-        colonyId: col.id,
-        blocking: false,
-        roleConfig
-      });
-      if (effectiveEngine !== "dsh" && roleConfig.lowQuotaFallback !== false && args.forceModel !== true) {
-        const fb = resolveModelWithQuotaFallback({
-          stageId,
-          role: args.role,
-          engine: effectiveEngine,
-          model: effectiveModel,
-          effort: args.effort || configuredSlot?.effort || "high",
-          mode: roleConfig.mode,
-          quotas: spawnQuotas,
-          lowQuotaFallback: roleConfig.lowQuotaFallback
-        });
-        if (fb.replaced) {
-          effectiveEngine = fb.engine;
-          effectiveModel = fb.model;
-          substitutedFrom = substitutedFrom || fb.replacedFrom;
-          quotaReplaceReason = fb.replaceReason;
-        }
-      }
-      if (isCodexImageGenModel(effectiveEngine, effectiveModel) && sandbox !== "workspace-write") {
         throw new Error(
-          "codex:image_gen requires sandbox: 'workspace-write' so generated images can be saved with unique timestamped filenames."
+          `Ant '${antName}' is already ${existing && (existing.state === "working" || existing.state === "queued") ? existing.state : "starting"}; cannot spawn duplicate while busy (use colony_wait or colony_kill first).`
         );
       }
-      const model = effectiveModel;
-      const baseEffort = args.effort || (args.forceModel !== true && configuredSlot?.effort ? configuredSlot.effort : "") || "high";
-      const effort = effectiveEngine === "codex" ? assertValidEffort(baseEffort) : String(baseEffort);
-      const expertTitle = resolveExpertTitle(args.role, args.expertTitle || "");
-      const cleanNativeConvId = typeof args.nativeConvId === "string" ? args.nativeConvId.trim() : "";
-      const taskId = String(args.taskId || `task-${antName}`).trim();
-      const taskTitle = deriveTaskTitle(args.taskTitle, args.brief, antName);
-      const taskGroup = resolveTaskGroup({
-        channel: args.channel || "",
-        role: args.role,
-        groupId: args.groupId,
-        groupTitle: args.groupTitle,
-        groupDesc: args.groupDesc
-      });
 
-      // v1.3: Find dormant ants matching same engine or role to encourage warm-cache reuse via colony_send
-      const dormantStates = new Set(["done", "waiting", "idle"]);
-      const reuseCandidates = store
-        .listAnts(col.id)
-        .filter(
-          (a) =>
-            a.name !== antName &&
-            dormantStates.has(a.state) &&
-            (a.engine === args.engine || a.role === args.role)
-        )
-        .map((a) => {
-          const candExpert = resolveExpertTitle(a.role, a.expert_title || "");
-          return {
-            name: a.name,
-            role: a.role,
-            expertTitle: candExpert,
-            expert_title: candExpert,
-            engine: a.engine,
-            model: a.model,
-            state: a.state,
-            hasSession: Boolean(a.session_id),
-            nativeConvId: a.native_conv_id || ""
-          };
-        });
-      const reuseMeta =
-        reuseCandidates.length > 0
-          ? {
-              reuseCandidates,
-              reuseHint: `可复用休眠工蚁: ${reuseCandidates
-                .map((c) => `${c.name}[${c.role}/${c.engine}${c.hasSession ? "/warm" : ""}]`)
-                .join(", ")}。返工/同类任务优先 colony_send 保留热缓存（可传 sandbox='workspace-write' 原地升权）。`
-            }
-          : {};
+      _startingAnts.add(startKey);
+      let runPromise = null;
+      let briefPost = null;
+      let task = null;
+      let effectiveEngine;
+      let model;
+      let expertTitle;
+      let appliedConfigOverride = null;
+      let substitutedFrom = "";
+      let quotaReplaceReason = "";
+      let compactSpawnAdvice = null;
+      let reuseMeta = {};
+      try {
+        // v1.1 guardrail: DSH is strictly restricted to role 'prompt-refiner' + model 'deepseek-flash'
+        if (args.engine === "dsh") {
+          if (args.model && args.model !== "deepseek-flash") {
+            throw new Error(
+              "DSH engine in Ant Colony is strictly limited to 'deepseek-flash' and role 'prompt-refiner'."
+            );
+          }
+          if (args.role !== "prompt-refiner") {
+            throw new Error(
+              "DSH engine in Ant Colony is strictly restricted to role 'prompt-refiner' (deepseek-flash read-only)."
+            );
+          }
+        }
 
-      col = ensureColonyActive(col);
+        const rawCwd = args.cwd || col.cwd || process.cwd();
+        const cwd = validateDirectoryPath(rawCwd, { rootDir: col.cwd || "" });
+        const channel = args.channel || "main";
+        const validatedSandbox = assertValidSandbox(args.sandbox, "read-only");
+        if (args.engine === "dsh" && args.sandbox !== undefined && validatedSandbox !== "read-only") {
+          throw new Error("DSH engine in Ant Colony is strictly restricted to 'read-only' sandbox.");
+        }
 
-      store.upsertAnt({
-        colonyId: col.id,
-        name: antName,
-        role: args.role,
-        expertTitle,
-        engine: effectiveEngine,
-        model,
-        effort,
-        sandbox,
-        cwd,
-        worktree: Boolean(args.worktree),
-        channel,
-        state: effectiveEngine === "native" ? "working" : "idle",
-        nativeConvId: cleanNativeConvId
-      });
+        effectiveEngine = args.engine;
+        let effectiveModel = args.engine === "dsh" ? "deepseek-flash" : args.model;
+        const stageId = mapRoleToStageId(args.role, args.engine);
+        const configuredSlot = stageId ? roleConfig?.roles?.[stageId] : null;
+        if (
+          args.forceModel !== true &&
+          args.engine !== "dsh" &&
+          configuredSlot &&
+          configuredSlot.model &&
+          configuredSlot.engine &&
+          configuredSlot.engine !== "dsh"
+        ) {
+          if (configuredSlot.engine !== effectiveEngine || configuredSlot.model !== effectiveModel) {
+            appliedConfigOverride = {
+              from: `${effectiveEngine}:${effectiveModel}`,
+              to: `${configuredSlot.engine}:${configuredSlot.model}`,
+              stageId
+            };
+          }
+          effectiveEngine = configuredSlot.engine;
+          effectiveModel = configuredSlot.model;
+        }
 
-      // Capture Failover Frontier Delta before recoverTaskError clears stale ant last_error
-      const failoverDelta =
-        args.replacesTaskId || args.replacesAnt || args.recoveredFrom
-          ? buildFailoverFrontierDelta(col.id, {
-              replacesTaskId: args.replacesTaskId || "",
-              replacesAnt: args.replacesAnt || "",
-              recoveredFrom: args.recoveredFrom || "",
-              cwd
-            })
-          : "";
+        if (effectiveEngine === "codex" || effectiveEngine === "dsh") {
+          const cliStatus = detectCliStatus(effectiveEngine);
+          if (cliStatus.installed && !cliStatus.usable) {
+            throw new Error(cliStatus.error || `检测到已安装 ${effectiveEngine.toUpperCase()} CLI，但当前无法正常运行。`);
+          }
+          if (!cliStatus.installed) {
+            substitutedFrom = effectiveEngine;
+            effectiveEngine = "native";
+            effectiveModel = composeNativeModelId("gemini-4-hydrogen", "high");
+          }
+        }
 
-      const task = store.upsertTask({
-        colonyId: col.id,
-        taskId,
-        title: taskTitle,
-        assignee: antName,
-        status: effectiveEngine === "native" ? "working" : "queued",
-        groupId: taskGroup.groupId,
-        groupTitle: taskGroup.groupTitle,
-        groupDesc: taskGroup.groupDesc,
-        replacesTaskId: args.replacesTaskId || "",
-        recoveredFrom: args.recoveredFrom || ""
-      });
-      if (args.replacesAnt && !args.replacesTaskId && !args.recoveredFrom) {
-        store.recoverTaskError(col.id, {
-          failedAnt: String(args.replacesAnt).trim(),
-          replacementAnt: antName,
-          newTaskId: taskId,
-          newTaskTitle: taskTitle,
-          completed: false
-        });
-      }
-
-      const briefPost = store.postMessage({
-        colonyId: col.id,
-        channel,
-        sender: "coordinator",
-        senderEngine: "native",
-        senderModel: "Coordinator",
-        recipient: antName,
-        kind: "brief",
-        content: `@${antName} [${effectiveEngine}:${model}${effort ? `/${effort}` : ""}] ${args.brief}`,
-        refs: args.contextRefs || []
-      });
-
-      const compactSpawnAdvice = compactAdviceForMcp(spawnAdvice);
-      if (effectiveEngine === "native") {
-        const roleConstraint =
-          args.roleIdentity === false
-            ? ""
-            : buildRoleIdentityConstraint({
-                role: args.role,
-                expertTitle,
-                name: antName,
-                sandbox,
-                channel,
-                taskTitle,
-                isWarmResume: false
-              });
-        return {
-          ok: true,
+        const sandbox = effectiveEngine === "dsh" && !substitutedFrom ? "read-only" : validatedSandbox;
+        const { quotas: spawnQuotas, quotaRoutingAdvice: spawnAdvice } = await getQuotasWithAdvice(store, {
           colonyId: col.id,
-          colonyStatus: store.getColony(col.id)?.status || col.status,
-          ant: formatAntForMcp(store.getAnt(col.id, antName)),
+          blocking: false,
+          roleConfig
+        });
+        if (effectiveEngine !== "dsh" && roleConfig.lowQuotaFallback !== false && args.forceModel !== true) {
+          const fb = resolveModelWithQuotaFallback({
+            stageId,
+            role: args.role,
+            engine: effectiveEngine,
+            model: effectiveModel,
+            effort: args.effort || configuredSlot?.effort || "high",
+            mode: roleConfig.mode,
+            quotas: spawnQuotas,
+            lowQuotaFallback: roleConfig.lowQuotaFallback
+          });
+          if (fb.replaced) {
+            effectiveEngine = fb.engine;
+            effectiveModel = fb.model;
+            substitutedFrom = substitutedFrom || fb.replacedFrom;
+            quotaReplaceReason = fb.replaceReason;
+          }
+        }
+        if (isCodexImageGenModel(effectiveEngine, effectiveModel) && sandbox !== "workspace-write") {
+          throw new Error(
+            "codex:image_gen requires sandbox: 'workspace-write' so generated images can be saved with unique timestamped filenames."
+          );
+        }
+        model = effectiveModel;
+        const baseEffort = args.effort || (args.forceModel !== true && configuredSlot?.effort ? configuredSlot.effort : "") || "high";
+        const effort = effectiveEngine === "codex" ? assertValidEffort(baseEffort) : String(baseEffort);
+        expertTitle = resolveExpertTitle(args.role, args.expertTitle || "");
+        const cleanNativeConvId = typeof args.nativeConvId === "string" ? args.nativeConvId.trim() : "";
+        const taskId = String(args.taskId || `task-${antName}`).trim();
+        const taskTitle = deriveTaskTitle(args.taskTitle, args.brief, antName);
+        const taskGroup = resolveTaskGroup({
+          channel: args.channel || "",
+          role: args.role,
+          groupId: args.groupId,
+          groupTitle: args.groupTitle,
+          groupDesc: args.groupDesc
+        });
+
+        const reuseCandidates = buildReuseCandidatesList(store.listAnts(col.id), {
+          excludeName: antName,
+          filterEngine: args.engine,
+          filterRole: args.role
+        });
+        reuseMeta =
+          reuseCandidates.length > 0
+            ? {
+                reuseCandidates,
+                reuseHint: `可复用休眠工蚁: ${reuseCandidates
+                  .map((c) => `${c.name}[${c.role}/${c.engine}${c.hasSession ? "/warm" : ""}]`)
+                  .join(", ")}。返工/同类任务优先 colony_send 保留热缓存（可传 sandbox='workspace-write' 原地升权）。`
+              }
+            : {};
+
+        col = ensureColonyActive(col);
+
+        store.upsertAnt({
+          colonyId: col.id,
+          name: antName,
+          role: args.role,
           expertTitle,
-          task,
-          progress: store.getProgress(col.id),
-          briefSeq: briefPost.seq,
-          configUpdatedAt: Number(roleConfig.updatedAt || 0),
-          ...(appliedConfigOverride ? { appliedConfigOverride } : {}),
-          ...(roleConstraint ? { roleConstraint } : {}),
-          ...(failoverDelta ? { failoverDelta } : {}),
-          ...(substitutedFrom ? { substitutedFrom } : {}),
-          ...(quotaReplaceReason ? { quotaReplaceReason } : {}),
-          ...(compactSpawnAdvice ? { quotaRoutingAdvice: compactSpawnAdvice } : {}),
-          ...reuseMeta,
-          note: substitutedFrom
-            ? `未检测到 ${substitutedFrom.toUpperCase()} CLI，已切原生 (${model}) 替代执行；派发原生子代理时请将 roleConstraint 置于提示词开头，完成后调用 colony_post(markAntState='done')。`
-            : "Native ant registered. Prepend roleConstraint to your native subagent brief, then log result via colony_post(markAntState='done')."
-        };
+          engine: effectiveEngine,
+          model,
+          effort,
+          sandbox,
+          cwd,
+          worktree: Boolean(args.worktree),
+          channel,
+          state: effectiveEngine === "native" ? "working" : "idle",
+          nativeConvId: cleanNativeConvId
+        });
+
+        // Capture Failover Frontier Delta before recoverTaskError clears stale ant last_error
+        const failoverDelta =
+          args.replacesTaskId || args.replacesAnt || args.recoveredFrom
+            ? buildFailoverFrontierDelta(col.id, {
+                replacesTaskId: args.replacesTaskId || "",
+                replacesAnt: args.replacesAnt || "",
+                recoveredFrom: args.recoveredFrom || "",
+                cwd
+              })
+            : "";
+
+        task = store.upsertTask({
+          colonyId: col.id,
+          taskId,
+          title: taskTitle,
+          assignee: antName,
+          status: effectiveEngine === "native" ? "working" : "queued",
+          groupId: taskGroup.groupId,
+          groupTitle: taskGroup.groupTitle,
+          groupDesc: taskGroup.groupDesc,
+          replacesTaskId: args.replacesTaskId || "",
+          recoveredFrom: args.recoveredFrom || ""
+        });
+        if (args.replacesAnt && !args.replacesTaskId && !args.recoveredFrom) {
+          store.recoverTaskError(col.id, {
+            failedAnt: String(args.replacesAnt).trim(),
+            replacementAnt: antName,
+            newTaskId: taskId,
+            newTaskTitle: taskTitle,
+            completed: false
+          });
+        }
+
+        briefPost = store.postMessage({
+          colonyId: col.id,
+          channel,
+          sender: "coordinator",
+          senderEngine: "native",
+          senderModel: "Coordinator",
+          recipient: antName,
+          kind: "brief",
+          content: `@${antName} [${effectiveEngine}:${model}${effort ? `/${effort}` : ""}] ${args.brief}`,
+          refs: args.contextRefs || []
+        });
+
+        compactSpawnAdvice = compactAdviceForMcp(spawnAdvice);
+        if (effectiveEngine === "native") {
+          const roleConstraint =
+            args.roleIdentity === false
+              ? ""
+              : buildRoleIdentityConstraint({
+                  role: args.role,
+                  expertTitle,
+                  name: antName,
+                  sandbox,
+                  channel,
+                  taskTitle,
+                  isWarmResume: false
+                });
+          return {
+            ok: true,
+            colonyId: col.id,
+            colonyStatus: store.getColony(col.id)?.status || col.status,
+            ant: formatAntForMcp(store.getAnt(col.id, antName)),
+            expertTitle,
+            task,
+            progress: store.getProgress(col.id),
+            briefSeq: briefPost.seq,
+            configUpdatedAt: Number(roleConfig.updatedAt || 0),
+            ...(appliedConfigOverride ? { appliedConfigOverride } : {}),
+            ...(roleConstraint ? { roleConstraint } : {}),
+            ...(failoverDelta ? { failoverDelta } : {}),
+            ...(substitutedFrom ? { substitutedFrom } : {}),
+            ...(quotaReplaceReason ? { quotaReplaceReason } : {}),
+            ...(compactSpawnAdvice ? { quotaRoutingAdvice: compactSpawnAdvice } : {}),
+            ...reuseMeta,
+            note: substitutedFrom
+              ? `未检测到 ${substitutedFrom.toUpperCase()} CLI，已切原生 (${model}) 替代执行；派发原生子代理时请将 roleConstraint 置于提示词开头，完成后调用 colony_post(markAntState='done')。`
+              : "Native ant registered. Prepend roleConstraint to your native subagent brief, then log result via colony_post(markAntState='done')."
+          };
+        }
+
+        const refMsgs = store.getMessagesBySeqs(col.id, args.contextRefs || []);
+        const isolatedPrompt = composeIsolatedPrompt(args.brief, refMsgs, {
+          role: args.role,
+          expertTitle,
+          name: antName,
+          sandbox,
+          channel,
+          taskTitle,
+          isWarmResume: false,
+          roleIdentity: args.roleIdentity,
+          failoverDelta
+        });
+        if (refMsgs.length > 0) {
+          store.recordAntInjectedSeqs(col.id, antName, refMsgs.map((m) => m.seq));
+        }
+        runPromise = runner.runAntTurn({
+          colonyId: col.id,
+          name: antName,
+          prompt: isolatedPrompt,
+          timeoutSec: args.timeoutSec || 300,
+          explicitTimeout: args.timeoutSec !== undefined && args.timeoutSec !== null,
+          resume: false,
+          ephemeral: Boolean(args.ephemeral),
+          recipient: "coordinator",
+          kind: "reply",
+          refs: args.contextRefs || [],
+          taskId
+        });
+      } finally {
+        _startingAnts.delete(startKey);
       }
 
-      const refMsgs = store.getMessagesBySeqs(col.id, args.contextRefs || []);
-      const isolatedPrompt = composeIsolatedPrompt(args.brief, refMsgs, {
-        role: args.role,
-        expertTitle,
-        name: antName,
-        sandbox,
-        channel,
-        taskTitle,
-        isWarmResume: false,
-        roleIdentity: args.roleIdentity,
-        failoverDelta
-      });
-      if (refMsgs.length > 0) {
-        store.recordAntInjectedSeqs(col.id, antName, refMsgs.map((m) => m.seq));
-      }
-      const runPromise = runner.runAntTurn({
-        colonyId: col.id,
-        name: antName,
-        prompt: isolatedPrompt,
-        timeoutSec: args.timeoutSec || 300,
-        explicitTimeout: args.timeoutSec !== undefined && args.timeoutSec !== null,
-        resume: false,
-        ephemeral: Boolean(args.ephemeral),
-        recipient: "coordinator",
-        kind: "reply",
-        refs: args.contextRefs || [],
-        taskId
-      });
-
+      const spawnedTaskId = task.task_id;
       if (args.wait === true) {
         const res = await runPromise;
         const bounded = boundMcpText(res.content || "", MCP_SYNC_CONTENT_MAX_CHARS, res.seq || 0);
@@ -1867,7 +1957,7 @@ async function handleToolCall(name, args = {}) {
           colonyStatus: store.getColony(col.id)?.status || col.status,
           ant: formatAntForMcp(store.getAnt(col.id, antName)),
           expertTitle,
-          task: store.getTask(col.id, taskId),
+          task: store.getTask(col.id, spawnedTaskId),
           progress: store.getProgress(col.id),
           briefSeq: briefPost.seq,
           replySeq: res.seq,
@@ -1894,7 +1984,7 @@ async function handleToolCall(name, args = {}) {
         colonyStatus: store.getColony(col.id)?.status || col.status,
         ant: formatAntForMcp(store.getAnt(col.id, antName)),
         expertTitle,
-        task: store.getTask(col.id, taskId),
+        task: store.getTask(col.id, spawnedTaskId),
         progress: store.getProgress(col.id),
         briefSeq: briefPost.seq,
         configUpdatedAt: Number(roleConfig.updatedAt || 0),
@@ -1916,210 +2006,229 @@ async function handleToolCall(name, args = {}) {
       if (ant.state === "killed") {
         throw new Error(`Ant '${ant.name}' has been killed and cannot receive messages.`);
       }
-      if (ant.state === "working" || ant.state === "queued") {
-        throw new Error(`Ant '${ant.name}' is currently ${ant.state}; wait for it to finish before sending a follow-up.`);
-      }
-
-      let configDriftHint = "";
-      if (ant.engine !== "dsh") {
-        const driftStageId = mapRoleToStageId(ant.role, ant.engine);
-        const cfgRole = driftStageId ? roleConfig?.roles?.[driftStageId] : null;
-        const modelDrift = Boolean(cfgRole?.model && cfgRole.model !== ant.model);
-        const effortDrift = Boolean(
-          cfgRole &&
-            cfgRole.effort !== undefined &&
-            String(cfgRole.effort || "") !== "" &&
-            String(cfgRole.effort || "") !== String(ant.effort || "")
+      const sendStartKey = `${col.id}:${ant.name}`;
+      if (_startingAnts.has(sendStartKey) || ant.state === "working" || ant.state === "queued") {
+        throw new Error(
+          `Ant '${ant.name}' is currently ${ant.state === "working" || ant.state === "queued" ? ant.state : "starting"}; wait for it to finish before sending a follow-up.`
         );
-        if (modelDrift || effortDrift) {
-          const curDesc = `${ant.engine}:${ant.model}${ant.effort ? `(${ant.effort})` : ""}`;
-          const nextDesc = `${cfgRole.engine}:${cfgRole.model}${cfgRole.effort ? `(${cfgRole.effort})` : ""}`;
-          configDriftHint = `配置表 [${driftStageId}] 已更新为 ${nextDesc}，当前休眠工蚁 @${ant.name} 仍使用 ${curDesc}；本次${ant.session_id ? "保持热缓存续跑" : "将按当前配置执行"}，如需对齐新配置请调 colony_switch_model(name="${ant.name}", model="${cfgRole.model}"${cfgRole.effort ? `, effort="${cfgRole.effort}"` : ""})（会重置 session_id）。`;
+      }
+
+      _startingAnts.add(sendStartKey);
+      let runPromise = null;
+      let post = null;
+      let configDriftHint = "";
+      let hasActiveSession = false;
+      let promptCachePreserved = false;
+      let sessionReset = false;
+      let effectiveExpertTitle = "";
+      try {
+        if (ant.engine !== "dsh") {
+          const driftStageId = mapRoleToStageId(ant.role, ant.engine);
+          const cfgRole = driftStageId ? roleConfig?.roles?.[driftStageId] : null;
+          const modelDrift = Boolean(cfgRole?.model && cfgRole.model !== ant.model);
+          const effortDrift = Boolean(
+            cfgRole &&
+              cfgRole.effort !== undefined &&
+              String(cfgRole.effort || "") !== "" &&
+              String(cfgRole.effort || "") !== String(ant.effort || "")
+          );
+          if (modelDrift || effortDrift) {
+            const curDesc = `${ant.engine}:${ant.model}${ant.effort ? `(${ant.effort})` : ""}`;
+            const nextDesc = `${cfgRole.engine}:${cfgRole.model}${cfgRole.effort ? `(${cfgRole.effort})` : ""}`;
+            configDriftHint = `配置表 [${driftStageId}] 已更新为 ${nextDesc}，当前休眠工蚁 @${ant.name} 仍使用 ${curDesc}；本次${ant.session_id ? "保持热缓存续跑" : "将按当前配置执行"}，如需对齐新配置请调 colony_switch_model(name="${ant.name}", model="${cfgRole.model}"${cfgRole.effort ? `, effort="${cfgRole.effort}"` : ""})（会重置 session_id）。`;
+          }
         }
-      }
 
-      // v1.4: Optional sandbox, effort, expertTitle & nativeConvId update on wakeup
-      // Active effort change clears session_id + injected_seqs_json to protect Prompt Cache semantics (#117 option A)
-      const antPatch = {};
-      let effortChanged = false;
-      if (args.sandbox !== undefined) {
-        const validatedSandbox = assertValidSandbox(args.sandbox);
-        if (ant.engine === "dsh" && validatedSandbox !== "read-only") {
-          throw new Error("DSH engine in Ant Colony is strictly restricted to 'read-only' sandbox.");
+        // v1.4: Optional sandbox, effort, expertTitle & nativeConvId update on wakeup
+        // Active effort change clears session_id + injected_seqs_json to protect Prompt Cache semantics (#117 option A)
+        const antPatch = {};
+        let effortChanged = false;
+        if (args.sandbox !== undefined) {
+          const validatedSandbox = assertValidSandbox(args.sandbox);
+          if (ant.engine === "dsh" && validatedSandbox !== "read-only") {
+            throw new Error("DSH engine in Ant Colony is strictly restricted to 'read-only' sandbox.");
+          }
+          antPatch.sandbox = validatedSandbox;
         }
-        antPatch.sandbox = validatedSandbox;
-      }
-      if (args.effort !== undefined) {
-        const nextEffort = ant.engine === "codex" ? assertValidEffort(args.effort) : String(args.effort || "");
-        antPatch.effort = nextEffort;
-        effortChanged = String(nextEffort || "") !== String(ant.effort || "");
-      }
-      if (args.expertTitle !== undefined && String(args.expertTitle || "").trim()) {
-        antPatch.expertTitle = sanitizeExpertTitle(args.expertTitle);
-      }
-      if (typeof args.nativeConvId === "string" && args.nativeConvId.trim()) {
-        antPatch.nativeConvId = args.nativeConvId.trim();
-      }
-      const sessionReset = Boolean(effortChanged && (ant.session_id || ant.native_conv_id));
-      if (effortChanged) {
-        antPatch.sessionId = "";
-        antPatch.injectedSeqs = [];
-        if (ant.engine === "codex") antPatch.codexArchived = 0;
-      }
-      const hasActiveSession = Boolean(ant.session_id && !sessionReset && !effortChanged);
-      const effectiveExpertTitle = resolveExpertTitle(ant.role, antPatch.expertTitle || ant.expert_title || "");
+        if (args.effort !== undefined) {
+          const nextEffort = ant.engine === "codex" ? assertValidEffort(args.effort) : String(args.effort || "");
+          antPatch.effort = nextEffort;
+          effortChanged = String(nextEffort || "") !== String(ant.effort || "");
+        }
+        if (args.expertTitle !== undefined && String(args.expertTitle || "").trim()) {
+          antPatch.expertTitle = sanitizeExpertTitle(args.expertTitle);
+        }
+        if (typeof args.nativeConvId === "string" && args.nativeConvId.trim()) {
+          antPatch.nativeConvId = args.nativeConvId.trim();
+        }
+        sessionReset = Boolean(effortChanged && (ant.session_id || ant.native_conv_id));
+        if (effortChanged) {
+          antPatch.sessionId = "";
+          antPatch.injectedSeqs = [];
+          if (ant.engine === "codex") antPatch.codexArchived = 0;
+        }
+        hasActiveSession = Boolean(ant.session_id && !sessionReset && !effortChanged);
+        effectiveExpertTitle = resolveExpertTitle(ant.role, antPatch.expertTitle || ant.expert_title || "");
 
-      col = ensureColonyActive(col);
+        col = ensureColonyActive(col);
 
-      let taskId = "";
-      const hasGroupOverride = Boolean(args.groupId || args.groupTitle || args.groupDesc);
-      if (args.taskId || args.taskTitle || hasGroupOverride) {
-        taskId = String(args.taskId || `task-${ant.name}`).trim();
-        const existingTask = store.getTask(col.id, taskId);
-        const taskGroup = resolveTaskGroup({
-          channel: ant.channel,
-          role: ant.role,
-          groupId: args.groupId || existingTask?.group_id || "",
-          groupTitle: args.groupTitle || existingTask?.group_title || "",
-          groupDesc: args.groupDesc || existingTask?.group_desc || ""
+        let taskId = "";
+        const hasGroupOverride = Boolean(args.groupId || args.groupTitle || args.groupDesc);
+        if (args.taskId || args.taskTitle || hasGroupOverride) {
+          taskId = String(args.taskId || `task-${ant.name}`).trim();
+          const existingTask = store.getTask(col.id, taskId);
+          const taskGroup = resolveTaskGroup({
+            channel: ant.channel,
+            role: ant.role,
+            groupId: args.groupId || existingTask?.group_id || "",
+            groupTitle: args.groupTitle || existingTask?.group_title || "",
+            groupDesc: args.groupDesc || existingTask?.group_desc || ""
+          });
+          const nextTitle = args.taskTitle
+            ? deriveTaskTitle(args.taskTitle, args.message, ant.name)
+            : existingTask?.title || deriveTaskTitle("", args.message, ant.name);
+          store.upsertTask({
+            colonyId: col.id,
+            taskId,
+            title: nextTitle,
+            assignee: ant.name,
+            status: ant.engine === "native" ? "working" : "queued",
+            groupId: taskGroup.groupId,
+            groupTitle: taskGroup.groupTitle,
+            groupDesc: taskGroup.groupDesc,
+            replacesTaskId: args.replacesTaskId || "",
+            recoveredFrom: args.recoveredFrom || ""
+          });
+          if (args.replacesAnt && !args.replacesTaskId && !args.recoveredFrom) {
+            store.recoverTaskError(col.id, {
+              failedAnt: String(args.replacesAnt).trim(),
+              replacementAnt: ant.name,
+              newTaskId: taskId,
+              newTaskTitle: nextTitle,
+              completed: false
+            });
+          }
+        } else {
+          const updatedTask = store.updateTaskForAssignee(col.id, ant.name, {
+            status: ant.engine === "native" ? "working" : "queued"
+          });
+          taskId = updatedTask?.task_id || "";
+          if (args.replacesTaskId || args.replacesAnt || args.recoveredFrom) {
+            store.recoverTaskError(col.id, {
+              oldTaskId: args.replacesTaskId || "",
+              failedAnt: args.replacesAnt || "",
+              recoveredFrom: args.recoveredFrom || "",
+              replacementAnt: ant.name,
+              newTaskId: taskId,
+              newTaskTitle: updatedTask?.title || "",
+              completed: false
+            });
+          }
+        }
+
+        post = store.postMessage({
+          colonyId: col.id,
+          channel: ant.channel || "main",
+          sender: "coordinator",
+          senderEngine: "native",
+          senderModel: "Coordinator",
+          recipient: ant.name,
+          kind: "handoff",
+          content: `@${ant.name} ${args.message}`,
+          refs: args.contextRefs || []
         });
-        const nextTitle = args.taskTitle
+
+        const previousSandbox = ant.sandbox || "read-only";
+        const previousRole = ant.role || "";
+        const nextSandbox = antPatch.sandbox ?? previousSandbox;
+        const isWarmResume = Boolean(!effortChanged && (ant.session_id || Number(ant.turns || 0) > 0));
+        promptCachePreserved = hasActiveSession;
+        const effectiveTaskTitle = args.taskTitle
           ? deriveTaskTitle(args.taskTitle, args.message, ant.name)
-          : existingTask?.title || deriveTaskTitle("", args.message, ant.name);
-        store.upsertTask({
-          colonyId: col.id,
-          taskId,
-          title: nextTitle,
-          assignee: ant.name,
-          status: ant.engine === "native" ? "working" : "queued",
-          groupId: taskGroup.groupId,
-          groupTitle: taskGroup.groupTitle,
-          groupDesc: taskGroup.groupDesc,
-          replacesTaskId: args.replacesTaskId || "",
-          recoveredFrom: args.recoveredFrom || ""
-        });
-        if (args.replacesAnt && !args.replacesTaskId && !args.recoveredFrom) {
-          store.recoverTaskError(col.id, {
-            failedAnt: String(args.replacesAnt).trim(),
-            replacementAnt: ant.name,
-            newTaskId: taskId,
-            newTaskTitle: nextTitle,
-            completed: false
-          });
+          : (taskId ? store.getTask(col.id, taskId)?.title : "") || "";
+
+        if (ant.engine === "native") {
+          store.updateAntState(col.id, ant.name, { ...antPatch, state: "working", lastError: "" });
+          const roleUpdate =
+            args.roleIdentity === false
+              ? ""
+              : buildRoleIdentityConstraint({
+                  role: ant.role,
+                  expertTitle: effectiveExpertTitle,
+                  name: ant.name,
+                  sandbox: nextSandbox,
+                  channel: ant.channel,
+                  taskTitle: effectiveTaskTitle,
+                  isWarmResume,
+                  previousSandbox,
+                  previousRole
+                });
+          return {
+            ok: true,
+            colonyId: col.id,
+            colonyStatus: store.getColony(col.id)?.status || col.status,
+            ant: formatAntForMcp(store.getAnt(col.id, ant.name)),
+            expertTitle: effectiveExpertTitle,
+            seq: post.seq,
+            configUpdatedAt,
+            ...(configDriftHint ? { configDriftHint } : {}),
+            promptCachePreserved,
+            sessionReset,
+            ...(roleUpdate ? (isWarmResume ? { roleDelta: roleUpdate } : { roleConstraint: roleUpdate }) : {}),
+            progress: store.getProgress(col.id),
+            note: sessionReset
+              ? "Logged handoff for native ant; effort changed so session was reset (cold start)."
+              : "Logged handoff for native ant and switched state back to working."
+          };
         }
-      } else {
-        const updatedTask = store.updateTaskForAssignee(col.id, ant.name, {
-          status: ant.engine === "native" ? "working" : "queued"
-        });
-        taskId = updatedTask?.task_id || "";
-        if (args.replacesTaskId || args.replacesAnt || args.recoveredFrom) {
-          store.recoverTaskError(col.id, {
-            oldTaskId: args.replacesTaskId || "",
-            failedAnt: args.replacesAnt || "",
-            recoveredFrom: args.recoveredFrom || "",
-            replacementAnt: ant.name,
-            newTaskId: taskId,
-            newTaskTitle: updatedTask?.title || "",
-            completed: false
-          });
+
+        if (ant.engine === "codex" && hasActiveSession && Number(ant.codex_archived || 0) === 1) {
+          await runCodexArchiveCmd(ant.session_id, "unarchive");
+          antPatch.codexArchived = 0;
         }
-      }
 
-      const post = store.postMessage({
-        colonyId: col.id,
-        channel: ant.channel || "main",
-        sender: "coordinator",
-        senderEngine: "native",
-        senderModel: "Coordinator",
-        recipient: ant.name,
-        kind: "handoff",
-        content: `@${ant.name} ${args.message}`,
-        refs: args.contextRefs || []
-      });
+        const curAntAfterUnarchive = store.getAnt(col.id, ant.name);
+        if (!curAntAfterUnarchive || curAntAfterUnarchive.state === "killed") {
+          throw new Error(`Ant '${ant.name}' was killed while preparing follow-up.`);
+        }
 
-      const previousSandbox = ant.sandbox || "read-only";
-      const previousRole = ant.role || "";
-      const nextSandbox = antPatch.sandbox ?? previousSandbox;
-      const isWarmResume = Boolean(!effortChanged && (ant.session_id || Number(ant.turns || 0) > 0));
-      const promptCachePreserved = hasActiveSession;
-      const effectiveTaskTitle = args.taskTitle
-        ? deriveTaskTitle(args.taskTitle, args.message, ant.name)
-        : (taskId ? store.getTask(col.id, taskId)?.title : "") || "";
+        if (Object.keys(antPatch).length > 0) {
+          store.updateAntState(col.id, ant.name, antPatch);
+        }
 
-      if (ant.engine === "native") {
-        store.updateAntState(col.id, ant.name, { ...antPatch, state: "working", lastError: "" });
-        const roleUpdate =
-          args.roleIdentity === false
-            ? ""
-            : buildRoleIdentityConstraint({
-                role: ant.role,
-                expertTitle: effectiveExpertTitle,
-                name: ant.name,
-                sandbox: nextSandbox,
-                channel: ant.channel,
-                taskTitle: effectiveTaskTitle,
-                isWarmResume,
-                previousSandbox,
-                previousRole
-              });
-        return {
-          ok: true,
-          colonyId: col.id,
-          colonyStatus: store.getColony(col.id)?.status || col.status,
-          ant: formatAntForMcp(store.getAnt(col.id, ant.name)),
+        const refMsgs = store.getMessagesBySeqs(col.id, args.contextRefs || []);
+        const alreadyInjectedSeqs = isWarmResume ? store.getAntInjectedSeqs(col.id, ant.name) : [];
+        const isolatedPrompt = composeIsolatedPrompt(args.message, refMsgs, {
+          role: ant.role,
           expertTitle: effectiveExpertTitle,
-          seq: post.seq,
-          configUpdatedAt,
-          ...(configDriftHint ? { configDriftHint } : {}),
-          promptCachePreserved,
-          sessionReset,
-          ...(roleUpdate ? (isWarmResume ? { roleDelta: roleUpdate } : { roleConstraint: roleUpdate }) : {}),
-          progress: store.getProgress(col.id),
-          note: sessionReset
-            ? "Logged handoff for native ant; effort changed so session was reset (cold start)."
-            : "Logged handoff for native ant and switched state back to working."
-        };
+          name: ant.name,
+          sandbox: nextSandbox,
+          channel: ant.channel,
+          taskTitle: effectiveTaskTitle,
+          isWarmResume,
+          previousSandbox,
+          previousRole,
+          roleIdentity: args.roleIdentity,
+          alreadyInjectedSeqs
+        });
+        if (refMsgs.length > 0) {
+          store.recordAntInjectedSeqs(col.id, ant.name, refMsgs.map((m) => m.seq));
+        }
+        runPromise = runner.runAntTurn({
+          colonyId: col.id,
+          name: ant.name,
+          prompt: isolatedPrompt,
+          timeoutSec: args.timeoutSec || 300,
+          explicitTimeout: args.timeoutSec !== undefined && args.timeoutSec !== null,
+          resume: hasActiveSession,
+          recipient: "coordinator",
+          kind: "reply",
+          refs: args.contextRefs || [],
+          taskId
+        });
+      } finally {
+        _startingAnts.delete(sendStartKey);
       }
-
-      if (ant.engine === "codex" && hasActiveSession && Number(ant.codex_archived || 0) === 1) {
-        await runCodexArchiveCmd(ant.session_id, "unarchive");
-        antPatch.codexArchived = 0;
-      }
-
-      if (Object.keys(antPatch).length > 0) {
-        store.updateAntState(col.id, ant.name, antPatch);
-      }
-
-      const refMsgs = store.getMessagesBySeqs(col.id, args.contextRefs || []);
-      const alreadyInjectedSeqs = isWarmResume ? store.getAntInjectedSeqs(col.id, ant.name) : [];
-      const isolatedPrompt = composeIsolatedPrompt(args.message, refMsgs, {
-        role: ant.role,
-        expertTitle: effectiveExpertTitle,
-        name: ant.name,
-        sandbox: nextSandbox,
-        channel: ant.channel,
-        taskTitle: effectiveTaskTitle,
-        isWarmResume,
-        previousSandbox,
-        previousRole,
-        roleIdentity: args.roleIdentity,
-        alreadyInjectedSeqs
-      });
-      if (refMsgs.length > 0) {
-        store.recordAntInjectedSeqs(col.id, ant.name, refMsgs.map((m) => m.seq));
-      }
-      const runPromise = runner.runAntTurn({
-        colonyId: col.id,
-        name: ant.name,
-        prompt: isolatedPrompt,
-        timeoutSec: args.timeoutSec || 300,
-        explicitTimeout: args.timeoutSec !== undefined && args.timeoutSec !== null,
-        resume: hasActiveSession,
-        recipient: "coordinator",
-        kind: "reply",
-        refs: args.contextRefs || [],
-        taskId
-      });
 
       if (args.wait === true) {
         const res = await runPromise;
@@ -2327,14 +2436,15 @@ async function handleToolCall(name, args = {}) {
         };
       }
       const explicitSeqs = Array.isArray(args.seqs) && args.seqs.length > 0;
+      const compact = Boolean(args.compact);
       const rows = explicitSeqs
         ? store.getMessagesBySeqs(col.id, args.seqs)
         : store.readBoard(col.id, {
             since: args.since || 0,
             channel: args.channel || "",
-            limit: args.limit || 30
+            limit: args.limit || 30,
+            includeContent: !compact
           });
-      const compact = Boolean(args.compact);
       return {
         ok: true,
         colonyId: col.id,
@@ -2377,6 +2487,117 @@ async function handleToolCall(name, args = {}) {
         timeoutMs: 4000,
         roleConfig: roleState.config
       });
+      const liveActivity = runner.getLiveActivities(col.id);
+      const liveByAnt = new Map(liveActivity.map((item) => [item.name, item]));
+      const rawAnts = store.listAnts(col.id);
+      const rawTasks = store.listTasks(col.id);
+      const reuseCandidates = buildReuseCandidatesList(rawAnts);
+      const compact = Boolean(args.compact);
+
+      if (compact) {
+        const activeTaskByAssignee = collectActiveTaskIdsByAssignee(rawTasks);
+        const openIncidents =
+          typeof store.listOpenIncidents === "function"
+            ? store.listOpenIncidents(col.id, 15)
+            : store.listIncidents(col.id, 50).filter((inc) => !Number(inc.resolved || 0));
+        return {
+          ok: true,
+          compact: true,
+          serverVersion: SERVER_INFO.version,
+          colony: {
+            id: col.id,
+            title: col.title,
+            status: col.status,
+            conversation_id: col.conversation_id,
+            max_codex_concurrency: col.max_codex_concurrency,
+            cwd: col.cwd
+          },
+          configConfirmed: roleState.confirmed,
+          configUpdatedAt: Number(roleState.config?.updatedAt || 0),
+          mode: roleState.config?.mode || "economy",
+          head: store.getLatestSeq(col.id),
+          slots: runner.getSlotStats(col.id),
+          codexBackpressure: runner.isCodexBackpressureActive(),
+          liveActivity,
+          progress: store.getProgress(col.id),
+          reuseCandidates: reuseCandidates.map((c) => ({
+            name: c.name,
+            role: c.role,
+            expertTitle: c.expertTitle,
+            engine: c.engine,
+            model: c.model,
+            state: c.state,
+            hasSession: c.hasSession,
+            ...(c.nativeConvId ? { nativeConvId: c.nativeConvId } : {})
+          })),
+          tasks: rawTasks.map((t) => ({
+            task_id: t.task_id,
+            title: t.title,
+            assignee: t.assignee,
+            status: t.status,
+            ...(t.result_seq ? { result_seq: t.result_seq } : {}),
+            ...(t.group_id ? { group_id: t.group_id } : {})
+          })),
+          ants: rawAnts.map((a) => {
+            const live = liveByAnt.get(a.name) || null;
+            const resolvedExpert = resolveExpertTitle(a.role, a.expert_title || "");
+            const liveAt = live?.lastEventAt
+              ? Math.max(Number(a.last_activity_at || 0), Number(live.lastEventAt))
+              : Number(a.last_activity_at || 0);
+            const liveSummary = live?.lastActivitySummary || a.last_activity_summary || "";
+            return {
+              name: a.name,
+              role: a.role,
+              expertTitle: resolvedExpert,
+              engine: a.engine,
+              model: a.model,
+              ...(a.effort ? { effort: a.effort } : {}),
+              sandbox: a.sandbox || "read-only",
+              state: a.state,
+              turns: a.turns,
+              hasSession: Boolean(a.session_id),
+              activeTaskId: activeTaskByAssignee.get(a.name) || null,
+              ...(a.native_conv_id ? { nativeConvId: a.native_conv_id } : {}),
+              totalTokens: Number(a.total_tokens || 0),
+              cachedInputTokens: Number(a.cached_input_tokens || 0),
+              ...(liveAt ? { lastActivityAt: liveAt } : {}),
+              ...(liveSummary ? { lastActivitySummary: liveSummary } : {}),
+              ...(live
+                ? {
+                    elapsedSec: live.elapsedSec,
+                    idleSec: live.idleSec,
+                    idleTimeoutSec: live.idleTimeoutSec,
+                    killRecommendation: live.killRecommendation
+                  }
+                : {}),
+              ...(a.last_error ? { lastError: String(a.last_error).slice(0, 160) } : {})
+            };
+          }),
+          incidents: openIncidents.map((inc) => ({
+            id: inc.id,
+            severity: inc.severity,
+            kind: inc.kind,
+            failed_ant: inc.failed_ant,
+            task_id: inc.task_id,
+            message: inc.message
+          })),
+          ...(args.includeCheckpoint ? { checkpoint: store.buildColonyCheckpoint(col.id, { cwd: col.cwd }) } : {}),
+          quotas: {
+            geminiPct: quotas?.antigravity?.gemini?.effectiveRemainingPct ?? null,
+            claudePct: quotas?.antigravity?.claude?.effectiveRemainingPct ?? null,
+            codexPct: quotas?.codex?.effectiveRemainingPct ?? null,
+            dshStatus: quotas?.dsh?.status || "unknown"
+          },
+          quotaRoutingAdvice: {
+            preferredPool: quotaRoutingAdvice?.preferredPool || "gemini",
+            preferredArchitect: quotaRoutingAdvice?.preferredArchitect?.model || "gemini-4-carbon-high",
+            recommendedCodexConcurrency: quotaRoutingAdvice?.recommendedCodexConcurrency ?? DEFAULT_MAX_CODEX_CONCURRENCY,
+            primarySplitPct: quotaRoutingAdvice?.primarySplitPct || null,
+            summary: quotaRoutingAdvice?.summary || ""
+          }
+        };
+      }
+
       return {
         ok: true,
         serverVersion: SERVER_INFO.version,
@@ -2387,10 +2608,11 @@ async function handleToolCall(name, args = {}) {
         head: store.getLatestSeq(col.id),
         slots: runner.getSlotStats(col.id),
         codexBackpressure: runner.isCodexBackpressureActive(),
-        liveActivity: runner.getLiveActivities(col.id),
+        liveActivity,
         progress: store.getProgress(col.id),
-        tasks: store.listTasks(col.id),
-        ants: store.listAnts(col.id).map(formatAntForMcp),
+        reuseCandidates,
+        tasks: rawTasks,
+        ants: rawAnts.map((a) => formatAntForMcp(a, liveByAnt.get(a.name) || null)),
         incidents: store.listIncidents(col.id, 50),
         ...(args.includeCheckpoint ? { checkpoint: store.buildColonyCheckpoint(col.id, { cwd: col.cwd }) } : {}),
         quotas: compactQuotasForMcp(quotas),
@@ -2404,19 +2626,77 @@ async function handleToolCall(name, args = {}) {
         targetAnt: args.targetAnt || "",
         timeoutSec: args.timeoutSec || 120
       });
-      const newMessages = store.readBoard(col.id, { since: args.since || 0, limit: 20 });
       const compact = Boolean(args.compact);
+      const pageLimit = 20;
+      const sinceSeq = Math.max(0, Math.trunc(Number(args.since) || 0));
+      const rawMessages = store.readBoard(col.id, {
+        since: sinceSeq,
+        limit: pageLimit + 1,
+        includeContent: !compact
+      });
+      const hasMoreMessages = rawMessages.length > pageLimit;
+      const newMessages = hasMoreMessages ? rawMessages.slice(0, pageLimit) : rawMessages;
+      const nextSince = newMessages.length > 0 ? newMessages[newMessages.length - 1].seq : sinceSeq;
+      const head = store.getLatestSeq(col.id);
+      const slots = runner.getSlotStats(col.id);
+      const liveActivity = runner.getLiveActivities(col.id);
+      const liveByAnt = new Map(liveActivity.map((item) => [item.name, item]));
+      const rawTasks = store.listTasks(col.id);
+      const activeTaskByAssignee = collectActiveTaskIdsByAssignee(rawTasks);
+      const rawAnts = store.listAnts(col.id);
+      const openIncidents =
+        typeof store.listOpenIncidents === "function"
+          ? store.listOpenIncidents(col.id, 20)
+          : store.listIncidents(col.id, 50).filter((inc) => !Number(inc.resolved || 0));
+      const pendingNativeAnts = rawAnts
+        .filter((a) => a.engine === "native" && (a.state === "working" || a.state === "queued"))
+        .map((a) => ({
+          name: a.name,
+          role: a.role,
+          model: a.model,
+          state: a.state,
+          activeTaskId: activeTaskByAssignee.get(a.name) || null,
+          ...(a.native_conv_id ? { nativeConvId: a.native_conv_id } : {})
+        }));
+
+      let waitAdvice = "";
+      if (waitRes.timedOut) {
+        const staleList = liveActivity.filter((x) => x.killRecommendation === "STALE");
+        const slowList = liveActivity.filter((x) => x.killRecommendation === "WARN_SLOW");
+        if (staleList.length > 0) {
+          waitAdvice = `检测到超时静默工蚁 ${staleList.map((x) => `@${x.name}(idle ${x.idleSec}s/${x.idleTimeoutSec}s)`).join(", ")} [STALE]，可调用 colony_kill(replacedBy/resolveErrors:true) 终止并安排替补工蚁接管。`;
+        } else if (slowList.length > 0) {
+          waitAdvice = `工蚁 ${slowList.map((x) => `@${x.name}(idle ${x.idleSec}s/${x.idleTimeoutSec}s)`).join(", ")} 正在深度长考 [WARN_SLOW，未达空闲超时阈值]，切勿盲杀，请继续调用 colony_wait(since:${nextSince}) 等待。`;
+        } else if (liveActivity.length > 0) {
+          waitAdvice = `工蚁 ${liveActivity.map((x) => `@${x.name}`).join(", ")} 仍在活跃输出 [DO_NOT_KILL]，请继续调用 colony_wait(since:${nextSince}) 等待下一时间片。`;
+        } else {
+          waitAdvice = `后台 CLI 队列仍有任务运行或排队 (active=${slots.activeCodex}, queued=${slots.queuedCodex})，请继续调用 colony_wait(since:${nextSince}) 等待。`;
+        }
+      } else if (waitRes.alreadyIdle && pendingNativeAnts.length > 0) {
+        waitAdvice = `后台 CLI 工蚁已全部空闲；仍有原生工蚁 ${pendingNativeAnts.map((a) => `@${a.name}`).join(", ")} 处于运行态，请回收原生子代理结果后调用 colony_post(markAntState:"done")。`;
+      }
+
       return {
         ok: true,
         colonyId: col.id,
         wait: waitRes,
-        head: store.getLatestSeq(col.id),
-        slots: runner.getSlotStats(col.id),
+        ...(waitAdvice ? { waitAdvice } : {}),
+        head,
+        hasMoreMessages,
+        nextSince,
+        slots,
         codexBackpressure: runner.isCodexBackpressureActive(),
-        liveActivity: runner.getLiveActivities(col.id),
+        liveActivity,
         progress: store.getProgress(col.id),
-        ants: store.listAnts(col.id).map((a) => {
+        openIncidents,
+        ...(waitRes.alreadyIdle || pendingNativeAnts.length > 0 ? { pendingNativeAnts } : {}),
+        ants: rawAnts.map((a) => {
           const resolvedExpert = resolveExpertTitle(a.role, a.expert_title || "");
+          const live = liveByAnt.get(a.name) || null;
+          const liveAt = live?.lastEventAt
+            ? Math.max(Number(a.last_activity_at || 0), Number(live.lastEventAt))
+            : Number(a.last_activity_at || 0);
+          const liveSummary = live?.lastActivitySummary || a.last_activity_summary || "";
           return {
             name: a.name,
             role: a.role,
@@ -2425,22 +2705,35 @@ async function handleToolCall(name, args = {}) {
             engine: a.engine,
             model: a.model,
             effort: a.effort,
+            sandbox: a.sandbox || "read-only",
             state: a.state,
+            hasSession: Boolean(a.session_id),
+            activeTaskId: activeTaskByAssignee.get(a.name) || null,
             turns: a.turns,
             totalTokens: Number(a.total_tokens || 0),
             inputTokens: Number(a.input_tokens || 0),
             cachedInputTokens: Number(a.cached_input_tokens || 0),
             reasoningTokens: Number(a.reasoning_tokens || 0),
             lastDurationMs: a.last_duration_ms,
-            ...(a.last_activity_at ? { lastActivityAt: a.last_activity_at } : {}),
-            ...(a.last_activity_summary ? { lastActivitySummary: a.last_activity_summary } : {}),
+            ...(liveAt ? { lastActivityAt: liveAt } : {}),
+            ...(liveSummary ? { lastActivitySummary: liveSummary } : {}),
+            ...(live
+              ? {
+                  elapsedSec: live.elapsedSec,
+                  idleSec: live.idleSec,
+                  idleTimeoutSec: live.idleTimeoutSec,
+                  killRecommendation: live.killRecommendation
+                }
+              : {}),
             ...(a.last_error ? { lastError: a.last_error } : {})
           };
         }),
         newMessages: newMessages.map((r) => {
           const base = {
             seq: r.seq,
+            channel: r.channel,
             sender: r.sender,
+            recipient: r.recipient,
             model: r.sender_model,
             kind: r.kind,
             durationMs: r.duration_ms,
@@ -2526,6 +2819,7 @@ async function handleToolCall(name, args = {}) {
         workerPid: 0,
         ...(shouldResolve ? { lastError: "" } : {})
       });
+      _startingAnts.delete(`${col.id}:${ant.name}`);
       const terminated = runner.cancelAnt(col.id, args.name);
       scheduleCodexArchiveInBackground(col.id, [ant]);
       if (shouldResolve) {
