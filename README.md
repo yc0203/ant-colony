@@ -11,7 +11,7 @@
 Zero third-party dependencies · Official CLIs & RPC only · Built-in Sidecar dashboard
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
-[![Version v1.5.0](https://img.shields.io/badge/Version-v1.5.0-f59e0b.svg)](plugin.json)
+[![Version v1.5.1](https://img.shields.io/badge/Version-v1.5.1-f59e0b.svg)](plugin.json)
 [![Node.js 22.16+ or 24+](https://img.shields.io/badge/Node.js-22.16%2B_(22.x)_or_24%2B-38bdf8.svg)](plugin.json)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-3b82f6.svg)](server/mcp-server.mjs)
 [![Official CLIs Only](https://img.shields.io/badge/Channel-Official%20CLI%20Only-22c55e.svg)](SECURITY.md)
@@ -164,7 +164,7 @@ For custom paths, put the three supported keys below in `~/.gemini/antigravity/p
 
 ```text
 ant-colony/
-├── plugin.json                  # Plugin manifest (v1.5.0) & starter prompts
+├── plugin.json                  # Plugin manifest (v1.5.1) & starter prompts
 ├── mcp_config.json              # Zero-dependency stdio MCP config
 ├── SECURITY.md                  # Security & zero-credential policy
 ├── assets/                      # Logo, adaptive dark/light SVGs & demo video assets
@@ -181,10 +181,13 @@ ant-colony/
 ## Changelog
 
 <details>
-<summary><b>Release History — Latest v1.5.0 (click to expand)</b></summary>
+<summary><b>Release History — Latest v1.5.1 (click to expand)</b></summary>
+
+### v1.5.1
+- **Curated 4-Theme Gallery (`frosted` Classic / `lumina` Aesthetic / `aegis` Sci-Fi / `mochi` Cute — 4 Styles × Light/Dark = 8 Themes Across Board, Web HUD & WPF HUD)**: Retires legacy skins (`tactile` / `cyber` / `tokusatsu` / `meadow` / `avengers`) and legacy WebP backdrops (`-60 KB` HTML footprint), upgrades `#skinGalleryPopover` to a balanced `2 × 2` grid, and syncs all 4 themes across `index.html`, `hud.html`, and `hud-host.ps1` (`palettes=8`, with graceful fallback to `frosted` for legacy saved preferences).
 
 ### v1.5.0
-- **Three Reimagined Flagship Architectural UIs (Beyond Reskinning — 9 Styles × Light/Dark = 18 Themes Across Board, Web HUD & WPF HUD)**: Introduces the `data-ui-arch` layout/instrument polymorphism engine synced across `index.html`, `hud.html`, and `hud-host.ps1` (`palettes=18`):
+- **3 Architectural Flagship UIs (`lumina` Aesthetic / `aegis` Sci-Fi / `mochi` Cute)**: Introduces the `data-ui-arch` layout/instrument polymorphism engine synced across Board, Web `/hud`, and Windows WPF HUD:
   - **Lumina Atelier (`lumina` — Editorial Spatial Glass)**: Detached floating island header, asymmetric `1.24fr : 0.88fr` gallery stage, Roman numeral salon placards, Didone/Songti serif display typography, 2.5D silk-aurora vector parallax, astrolabe star-ring progress dial with orbiting star satellite, faceted crystal perfume-flacon quota vials, and gold-filigree gem ants.
   - **Aegis Tactical Deck (`aegis` — Orbital Sci-Fi Command Deck)**: Live `#tacticalTelemetryBar` sub-header (`SYS.UTC` clock, SSE/POLL link status, `#seq` head, cache hit rate & 10-segment live `ENG.LOAD` waveform), optical reticle corner brackets `┌┐└┘` + `SECTOR` callsign plates, chamfered octagonal `clip-path` bridge console dock, azimuth radar-sweep progress ring, 10-segment discrete plasma reactor cells, and visor-lit recon mecha drones.
   - **Mochi Ant Kingdom (`mochi` — Cozy Kawaii Diorama)**: Expressive inline SVG **Chibi Mochi Ant Mascot Engine** with 6 live role/state expressions & props (Queen heart-ruby crown + starry eyes + wand, working yellow hardhat + sparkles, detective round glasses + magnifier, queued honey droplet, completed smile + 4-leaf clover sprout, sleeping snot-bubble `Zzz` vs dizzy band-aid), `32px` stitched marshmallow cloud cards, bouncy spring physics, and **Boba Milk-Tea Quota Cups** (domed lid + striped straw + cheese foam + floating brown-sugar boba pearls).

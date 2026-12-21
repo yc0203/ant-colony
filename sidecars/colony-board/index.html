@@ -214,737 +214,6 @@
     }
 
     /* =========================================================================
-       Skin 2: Tactile Ink (手账硬边) — Light Warm Cream Paper & Dark Matte Charcoal
-       ========================================================================= */
-    :root[data-skin="tactile"] {
-      --ac-bg: #f6f1e7;
-      --ac-canvas-bg: #f6f1e7;
-      --ac-canvas: radial-gradient(circle at 1px 1px, rgba(24, 24, 27, 0.06) 1px, transparent 0) 0 0 / 18px 18px, #f6f1e7;
-      --ac-canvas-glass: transparent;
-      --ac-canvas-blur: none;
-      --ac-glass: #fffdf8;
-      --ac-glass-strong: #ffffff;
-      --ac-glass-line: #18181b;
-      --ac-glass-blur: none;
-
-      --ac-card: #fffdf8;
-      --ac-float: #ffffff;
-      --ac-surface-1: #efe8da;
-      --ac-surface-2: #e6dcc9;
-      --ac-elevated: #fffdf8;
-
-      --ov-frame-border: 1.5px solid #18181b;
-      --ov-frame-shadow: 0 3px 0 #18181b;
-      --ov-card-shadow: 0 3px 0 #18181b;
-      --ov-deck-front: #ffffff;
-      --ov-deck-middle: #f7f0e2;
-      --ov-deck-bottom: #ede4d1;
-      --ov-deck-front-shadow: 0 3px 0 #18181b;
-      --ov-deck-middle-shadow: 0 2px 0 #18181b;
-      --ov-deck-bottom-shadow: 0 2px 0 rgba(24, 24, 27, 0.72);
-      --ov-channel-shadow: 0 3px 0 #18181b;
-
-      --ac-fg: #18181b;
-      --ac-fg-2: #333338;
-      --ac-fg-muted: #57534e;
-      --ac-fg-faint: #78716c;
-      --ac-code-fg: #0f5132;
-
-      --ac-lime: #a3e635;
-      --ac-lime-vivid: #84cc16;
-      --ac-lime-ink: #18181b;
-      --ac-lime-text: #3f6212;
-      --ac-lime-tint: #ecfccb;
-      --ac-lime-border: #18181b;
-      --ac-lime-glow: rgba(163, 230, 53, 0.36);
-      --ov-hub-shadow: 0 0 0 1.5px #18181b, 0 3px 0 #18181b;
-
-      --ac-cta-bg: #18181b;
-      --ac-cta-fg: #fffdf8;
-      --ac-primary: #0e7490;
-      --ac-warn: #d97706;
-
-      --ac-card-border: #18181b;
-      --ac-line: rgba(24, 24, 27, 0.22);
-      --ac-line-strong: #18181b;
-      --ac-hover: rgba(24, 24, 27, 0.06);
-      --ac-press: rgba(24, 24, 27, 0.12);
-      --ac-spotlight: none;
-      --ac-quota-bar: rgba(24, 24, 27, 0.14);
-
-      --ac-card-rim: inset 0 0 0 0 transparent;
-      --ac-shadow-sm: 0 3px 0 #18181b;
-      --ac-shadow-md: 0 4px 0 #18181b;
-      --ac-shadow-lg: 0 5px 0 #18181b;
-      --ac-card-shadow: 0 3px 0 #18181b;
-    }
-
-    :root[data-skin="tactile"][data-theme="dark"]:not([data-theme-mode="light"]),
-    :root[data-skin="tactile"][data-theme-mode="dark"] {
-      --ac-bg: #18181b;
-      --ac-canvas-bg: #18181b;
-      --ac-canvas: radial-gradient(circle at 1px 1px, rgba(244, 240, 230, 0.06) 1px, transparent 0) 0 0 / 18px 18px, #18181b;
-      --ac-canvas-glass: transparent;
-      --ac-canvas-blur: none;
-      --ac-glass: #222227;
-      --ac-glass-strong: #27272d;
-      --ac-glass-line: #52525b;
-      --ac-glass-blur: none;
-
-      --ac-card: #222227;
-      --ac-float: #2c2c33;
-      --ac-surface-1: #2a2a31;
-      --ac-surface-2: #34343d;
-      --ac-elevated: #232329;
-
-      --ov-frame-border: 1.5px solid #52525b;
-      --ov-frame-shadow: 0 3px 0 #09090b;
-      --ov-card-shadow: 0 3px 0 #09090b;
-      --ov-deck-front: #28282f;
-      --ov-deck-middle: #222227;
-      --ov-deck-bottom: #1d1d22;
-      --ov-deck-front-shadow: 0 3px 0 #09090b;
-      --ov-deck-middle-shadow: 0 2px 0 #09090b;
-      --ov-deck-bottom-shadow: 0 2px 0 #09090b;
-      --ov-channel-shadow: 0 3px 0 #09090b;
-
-      --ac-fg: #f4f0e6;
-      --ac-fg-2: #d6d1c4;
-      --ac-fg-muted: #a1a1aa;
-      --ac-fg-faint: #71717a;
-      --ac-code-fg: #a5f3fc;
-
-      --ac-lime: #bef264;
-      --ac-lime-vivid: #bef264;
-      --ac-lime-ink: #18181b;
-      --ac-lime-text: #bef264;
-      --ac-lime-tint: rgba(190, 242, 100, 0.16);
-      --ac-lime-border: #bef264;
-      --ac-lime-glow: rgba(190, 242, 100, 0.36);
-      --ov-hub-shadow: 0 0 0 1.5px #09090b, 0 3px 0 #09090b;
-
-      --ac-cta-bg: #facc15;
-      --ac-cta-fg: #18181b;
-      --ac-primary: #22d3ee;
-      --ac-warn: #facc15;
-
-      --ac-card-border: #52525b;
-      --ac-line: rgba(244, 240, 230, 0.15);
-      --ac-line-strong: #71717a;
-      --ac-hover: rgba(244, 240, 230, 0.08);
-      --ac-press: rgba(244, 240, 230, 0.14);
-      --ac-spotlight: none;
-      --ac-quota-bar: rgba(244, 240, 230, 0.14);
-
-      --ac-card-rim: inset 0 0 0 0 transparent;
-      --ac-shadow-sm: 0 3px 0 #09090b;
-      --ac-shadow-md: 0 4px 0 #09090b;
-      --ac-shadow-lg: 0 5px 0 #09090b;
-      --ac-card-shadow: 0 3px 0 #09090b;
-    }
-
-    :root[data-skin="tactile"] .app-glass-sheet,
-    :root[data-skin="tactile"] .header,
-    :root[data-skin="tactile"] .tabs,
-    :root[data-skin="tactile"] .card,
-    :root[data-skin="tactile"] .ov-workspace,
-    :root[data-skin="tactile"] .ov-wf-card,
-    :root[data-skin="tactile"] .ov-goal-wrap > .goal-card,
-    :root[data-skin="tactile"] #tab-overview > .quota-card,
-    :root[data-skin="tactile"] .cfg-dd-portal,
-    :root[data-skin="tactile"] .cfg-top-bar,
-    :root[data-skin="tactile"] .cfg-options-row,
-    :root[data-skin="tactile"] .cfg-table tbody tr,
-    :root[data-skin="tactile"] .cfg-card,
-    :root[data-skin="tactile"] .cfg-effort-seg,
-    :root[data-skin="tactile"] .cfg-advanced,
-    :root[data-skin="tactile"] .glass-popover,
-    :root[data-skin="tactile"] .q-deck-card > .q-tile,
-    :root[data-skin="tactile"] .nest-player,
-    :root[data-skin="tactile"] .nest-shell,
-    :root[data-skin="tactile"] .nest-detail,
-    :root[data-skin="tactile"] .board-toolbar,
-    :root[data-skin="tactile"] .msg-row,
-    :root[data-skin="tactile"] .m-row,
-    :root[data-skin="tactile"] .standby-hero,
-    :root[data-skin="tactile"] .standby-guide {
-      backdrop-filter: none;
-      -webkit-backdrop-filter: none;
-    }
-    :root[data-skin="tactile"] .header {
-      border-bottom: 1.5px solid var(--ac-line-strong);
-      box-shadow: none;
-    }
-    :root[data-skin="tactile"] .tabs {
-      border: 1.5px solid var(--ac-line-strong);
-      box-shadow: 0 4px 0 var(--ac-line-strong);
-    }
-    :root[data-skin="tactile"][data-theme="dark"] .tabs,
-    :root[data-skin="tactile"][data-theme-mode="dark"] .tabs {
-      box-shadow: 0 4px 0 #09090b;
-    }
-    :root[data-skin="tactile"] .q-deck-card > .q-tile,
-    :root[data-skin="tactile"] .q-deck-stage[data-quota-deck="stacked"] .q-deck-card > .q-tile.highlight {
-      background: var(--ov-deck-front);
-      border: 1.5px solid var(--ac-card-border);
-    }
-
-    /* =========================================================================
-       Skin 3: Cyber Amber (生物荧光) — Light Porcelain Telemetry & Dark Bio-Hive
-       ========================================================================= */
-    :root[data-skin="cyber"] {
-      --ac-bg: #f4efe6;
-      --ac-canvas-bg: #efe8dc;
-      --ac-canvas:
-        radial-gradient(ellipse 68% 48% at 16% 6%, rgba(217, 119, 6, 0.13), transparent 62%),
-        radial-gradient(ellipse 60% 52% at 86% 12%, rgba(13, 148, 136, 0.12), transparent 60%),
-        radial-gradient(ellipse 72% 55% at 50% 96%, rgba(180, 83, 9, 0.08), transparent 64%),
-        #efe8dc;
-      --ac-canvas-glass: rgba(246, 241, 232, 0.62);
-      --ac-canvas-blur: blur(22px) saturate(135%);
-      --ac-glass: rgba(252, 249, 243, 0.84);
-      --ac-glass-strong: rgba(255, 253, 249, 0.92);
-      --ac-glass-line: rgba(180, 83, 9, 0.24);
-      --ac-glass-blur: blur(14px) saturate(140%);
-
-      --ac-card: rgba(253, 250, 245, 0.86);
-      --ac-float: #fffdf9;
-      --ac-surface-1: rgba(239, 232, 219, 0.78);
-      --ac-surface-2: rgba(229, 219, 203, 0.82);
-      --ac-elevated: rgba(255, 252, 247, 0.97);
-
-      --ov-frame-border: 1px solid rgba(180, 83, 9, 0.26);
-      --ov-frame-shadow: inset 0 1px 0 rgba(255, 253, 249, 0.90), 0 12px 30px rgba(45, 32, 16, 0.075);
-      --ov-card-shadow: 0 8px 22px rgba(45, 32, 16, 0.07), 0 0 0 1px rgba(180, 83, 9, 0.08);
-      --ov-deck-front: rgba(255, 252, 247, 0.94);
-      --ov-deck-middle: rgba(247, 241, 231, 0.88);
-      --ov-deck-bottom: rgba(238, 230, 216, 0.82);
-      --ov-deck-front-shadow: inset 0 1px 0 rgba(255, 253, 249, 0.95), 0 14px 28px rgba(45, 32, 16, 0.10);
-      --ov-deck-middle-shadow: 0 10px 20px rgba(45, 32, 16, 0.08);
-      --ov-deck-bottom-shadow: 0 10px 22px rgba(45, 32, 16, 0.06);
-      --ov-channel-shadow: inset 0 1px 0 rgba(255, 253, 249, 0.90), 0 10px 22px rgba(45, 32, 16, 0.085);
-
-      --ac-fg: #1b2228;
-      --ac-fg-2: #3b4650;
-      --ac-fg-muted: #5d6770;
-      --ac-fg-faint: #7d868e;
-      --ac-code-fg: #0f766e;
-
-      --ac-lime: #b45309;
-      --ac-lime-vivid: #d97706;
-      --ac-lime-ink: #fffbeb;
-      --ac-lime-text: #92400e;
-      --ac-lime-tint: rgba(217, 119, 6, 0.13);
-      --ac-lime-border: rgba(180, 83, 9, 0.36);
-      --ac-lime-glow: rgba(217, 119, 6, 0.38);
-      --ov-hub-shadow: 0 0 0 3px rgba(255, 251, 240, 0.88), 0 0 0 5px rgba(180, 83, 9, 0.22), 0 10px 22px rgba(180, 83, 9, 0.34);
-
-      --ac-cta-bg: #0f766e;
-      --ac-cta-fg: #f0fdfa;
-      --ac-primary: #0f766e;
-      --ac-warn: #b45309;
-
-      --ac-card-border: rgba(180, 83, 9, 0.22);
-      --ac-line: rgba(180, 83, 9, 0.16);
-      --ac-line-strong: rgba(180, 83, 9, 0.36);
-      --ac-spotlight: radial-gradient(ellipse at 32% 0%, rgba(217, 119, 6, 0.14), transparent 68%) 0 0 / 100% 96px no-repeat;
-      --ac-shadow-sm: 0 8px 22px rgba(45, 32, 16, 0.07), 0 0 0 1px rgba(180, 83, 9, 0.08);
-      --ac-card-shadow: var(--ac-card-rim), var(--ac-shadow-sm);
-    }
-
-    :root[data-skin="cyber"][data-theme="dark"]:not([data-theme-mode="light"]),
-    :root[data-skin="cyber"][data-theme-mode="dark"] {
-      --ac-bg: #070b14;
-      --ac-canvas-bg: #050811;
-      --ac-canvas:
-        radial-gradient(ellipse 66% 48% at 18% 8%, rgba(245, 158, 11, 0.13), transparent 62%),
-        radial-gradient(ellipse 58% 50% at 84% 14%, rgba(34, 211, 238, 0.12), transparent 62%),
-        radial-gradient(ellipse 68% 54% at 48% 94%, rgba(14, 165, 233, 0.09), transparent 64%),
-        #050811;
-      --ac-canvas-glass: rgba(8, 13, 24, 0.72);
-      --ac-canvas-blur: blur(26px) saturate(155%);
-      --ac-glass: rgba(12, 19, 34, 0.80);
-      --ac-glass-strong: rgba(15, 24, 42, 0.90);
-      --ac-glass-line: rgba(34, 211, 238, 0.28);
-      --ac-glass-blur: blur(18px) saturate(160%);
-
-      --ac-card: rgba(13, 21, 38, 0.82);
-      --ac-float: #162238;
-      --ac-surface-1: rgba(17, 27, 48, 0.78);
-      --ac-surface-2: rgba(23, 36, 62, 0.78);
-      --ac-elevated: rgba(11, 18, 32, 0.96);
-
-      --ov-frame-border: 1px solid rgba(34, 211, 238, 0.28);
-      --ov-frame-shadow: inset 0 1px 0 rgba(34, 211, 238, 0.16), 0 0 22px rgba(34, 211, 238, 0.08), 0 16px 36px rgba(0, 4, 14, 0.50);
-      --ov-card-shadow: inset 0 1px 0 rgba(34, 211, 238, 0.16), 0 0 18px rgba(34, 211, 238, 0.08), 0 12px 28px rgba(0, 4, 14, 0.46);
-      --ov-deck-front: rgba(16, 26, 46, 0.92);
-      --ov-deck-middle: rgba(12, 20, 36, 0.86);
-      --ov-deck-bottom: rgba(9, 15, 28, 0.80);
-      --ov-deck-front-shadow: inset 0 1px 0 rgba(34, 211, 238, 0.20), 0 16px 32px rgba(0, 4, 14, 0.56);
-      --ov-deck-middle-shadow: inset 0 1px 0 rgba(34, 211, 238, 0.12), 0 10px 22px rgba(0, 4, 14, 0.44);
-      --ov-deck-bottom-shadow: 0 12px 24px rgba(0, 4, 14, 0.36);
-      --ov-channel-shadow: inset 0 1px 0 rgba(34, 211, 238, 0.18), 0 14px 26px rgba(0, 4, 14, 0.46);
-
-      --ac-fg: #eef6ff;
-      --ac-fg-2: #bfd2e8;
-      --ac-fg-muted: #7f97b4;
-      --ac-fg-faint: #59708d;
-      --ac-code-fg: #67e8f9;
-
-      --ac-lime: #f59e0b;
-      --ac-lime-vivid: #fbbf24;
-      --ac-lime-ink: #070b14;
-      --ac-lime-text: #fbbf24;
-      --ac-lime-tint: rgba(245, 158, 11, 0.16);
-      --ac-lime-border: rgba(245, 158, 11, 0.42);
-      --ac-lime-glow: rgba(245, 158, 11, 0.52);
-      --ov-hub-shadow: 0 0 0 2px rgba(34, 211, 238, 0.38), 0 0 28px 4px rgba(245, 158, 11, 0.50), 0 8px 20px rgba(0, 4, 14, 0.46);
-
-      --ac-cta-bg: #f59e0b;
-      --ac-cta-fg: #070b14;
-      --ac-primary: #22d3ee;
-      --ac-warn: #fbbf24;
-
-      --ac-card-border: rgba(34, 211, 238, 0.24);
-      --ac-line: rgba(34, 211, 238, 0.16);
-      --ac-line-strong: rgba(245, 158, 11, 0.42);
-      --ac-spotlight: radial-gradient(ellipse at 34% 0%, rgba(245, 158, 11, 0.15), transparent 72%) 0 0 / 100% 100px no-repeat;
-      --ac-quota-bar: rgba(34, 211, 238, 0.16);
-      --ac-card-rim: inset 0 1px 0 rgba(34, 211, 238, 0.16);
-      --ac-shadow-sm: inset 0 1px 0 rgba(34, 211, 238, 0.16), 0 0 18px rgba(34, 211, 238, 0.08), 0 12px 28px rgba(0, 4, 14, 0.46);
-      --ac-card-shadow: var(--ac-shadow-sm);
-    }
-
-    :root[data-skin="cyber"] .q-deck-card > .q-tile,
-    :root[data-skin="cyber"] .q-deck-stage[data-quota-deck="stacked"] .q-deck-card > .q-tile.highlight {
-      background: var(--ov-deck-front);
-      border-color: var(--ac-card-border);
-    }
-
-    /* =========================================================================
-       Skin 4: Tokusatsu Giant (光之巨人 · 特摄机甲) — Space Bridge Light & M78 Night Dark
-       ========================================================================= */
-    :root[data-skin="tokusatsu"] {
-      --ac-bg: #e8f1fc;
-      --ac-canvas-bg: #dbe9fa;
-      --ac-canvas:
-        radial-gradient(ellipse 68% 48% at 14% 8%, rgba(2, 132, 199, 0.18), transparent 62%),
-        radial-gradient(ellipse 62% 48% at 86% 12%, rgba(220, 38, 38, 0.14), transparent 60%),
-        #dbe9fa;
-      --ac-canvas-glass: rgba(235, 244, 255, 0.42);
-      --ac-canvas-blur: blur(8px) saturate(135%);
-      --ac-glass: rgba(244, 248, 255, 0.88);
-      --ac-glass-strong: rgba(248, 251, 255, 0.94);
-      --ac-glass-line: rgba(148, 163, 184, 0.56);
-      --ac-glass-blur: blur(14px) saturate(145%);
-
-      --ac-card: rgba(244, 248, 255, 0.88);
-      --ac-float: #f8fbff;
-      --ac-surface-1: rgba(230, 240, 252, 0.84);
-      --ac-surface-2: rgba(216, 231, 248, 0.86);
-      --ac-elevated: rgba(246, 250, 255, 0.97);
-
-      --ov-frame-border: 1.5px solid rgba(2, 132, 199, 0.42);
-      --ov-frame-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 12px 28px rgba(15, 23, 42, 0.12);
-      --ov-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 8px 22px rgba(15, 23, 42, 0.10);
-      --ov-deck-front: rgba(246, 250, 255, 0.94);
-      --ov-deck-middle: rgba(234, 243, 253, 0.88);
-      --ov-deck-bottom: rgba(221, 234, 250, 0.82);
-      --ov-deck-front-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 12px 26px rgba(15, 23, 42, 0.13);
-      --ov-deck-middle-shadow: 0 8px 18px rgba(15, 23, 42, 0.09);
-      --ov-deck-bottom-shadow: 0 8px 18px rgba(15, 23, 42, 0.07);
-      --ov-channel-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 10px 22px rgba(15, 23, 42, 0.10);
-
-      --ac-fg: #0F172A;
-      --ac-fg-2: #1E293B;
-      --ac-fg-muted: #475569;
-      --ac-fg-faint: #64748B;
-      --ac-code-fg: #0369A1;
-
-      --ac-lime: #DC2626;
-      --ac-lime-vivid: #EF4444;
-      --ac-lime-ink: #FFFFFF;
-      --ac-lime-text: #B91C1C;
-      --ac-lime-tint: rgba(220, 38, 38, 0.13);
-      --ac-lime-border: rgba(220, 38, 38, 0.44);
-      --ac-lime-glow: rgba(2, 132, 199, 0.45);
-      --ov-hub-shadow: 0 0 0 3px rgba(248, 251, 255, 0.92), 0 0 0 5px rgba(2, 132, 199, 0.34), 0 10px 24px rgba(220, 38, 38, 0.34);
-
-      --ac-cta-bg: #DC2626;
-      --ac-cta-fg: #FFFFFF;
-      --ac-primary: #0369A1;
-      --ac-info: #0284C7;
-      --ac-ok: #0F766E;
-      --ac-warn: #B45309;
-      --ac-error: #DC2626;
-
-      --ac-card-border: rgba(2, 132, 199, 0.38);
-      --ac-line: rgba(15, 23, 42, 0.14);
-      --ac-line-strong: rgba(2, 132, 199, 0.48);
-      --ac-hover: rgba(2, 132, 199, 0.08);
-      --ac-press: rgba(220, 38, 38, 0.12);
-      --ac-spotlight: radial-gradient(ellipse at 26% 0%, rgba(2, 132, 199, 0.16), transparent 68%) 0 0 / 100% 96px no-repeat;
-      --ac-quota-bar: rgba(15, 23, 42, 0.13);
-      --ac-card-rim: inset 0 1px 0 rgba(255, 255, 255, 0.92);
-      --ac-shadow-sm: 0 8px 22px rgba(15, 23, 42, 0.10), 0 2px 5px rgba(15, 23, 42, 0.05);
-      --ac-card-shadow: var(--ac-card-rim), var(--ac-shadow-sm);
-    }
-
-    :root[data-skin="tokusatsu"][data-theme="dark"]:not([data-theme-mode="light"]),
-    :root[data-skin="tokusatsu"][data-theme-mode="dark"] {
-      --ac-bg: #070d1d;
-      --ac-canvas-bg: #050a18;
-      --ac-canvas:
-        radial-gradient(ellipse 68% 48% at 16% 8%, rgba(56, 189, 248, 0.15), transparent 62%),
-        radial-gradient(ellipse 58% 48% at 86% 12%, rgba(239, 68, 68, 0.14), transparent 60%),
-        #050a18;
-      --ac-canvas-glass: rgba(6, 11, 24, 0.36);
-      --ac-canvas-blur: blur(6px) saturate(145%);
-      --ac-glass: rgba(11, 18, 36, 0.84);
-      --ac-glass-strong: rgba(15, 24, 46, 0.92);
-      --ac-glass-line: rgba(239, 68, 68, 0.42);
-      --ac-glass-blur: blur(16px) saturate(155%);
-
-      --ac-card: rgba(11, 18, 36, 0.84);
-      --ac-float: #152344;
-      --ac-surface-1: rgba(16, 27, 52, 0.82);
-      --ac-surface-2: rgba(23, 38, 70, 0.84);
-      --ac-elevated: rgba(13, 21, 40, 0.96);
-
-      --ov-frame-border: 1.5px solid rgba(56, 189, 248, 0.40);
-      --ov-frame-shadow: inset 0 1px 0 rgba(148, 197, 255, 0.16), 0 0 24px rgba(56, 189, 248, 0.10), 0 16px 36px rgba(2, 6, 18, 0.54);
-      --ov-card-shadow: inset 0 1px 0 rgba(148, 197, 255, 0.16), 0 12px 26px rgba(2, 6, 18, 0.48);
-      --ov-deck-front: rgba(15, 25, 48, 0.92);
-      --ov-deck-middle: rgba(11, 19, 38, 0.86);
-      --ov-deck-bottom: rgba(8, 14, 28, 0.80);
-      --ov-deck-front-shadow: inset 0 1px 0 rgba(56, 189, 248, 0.22), 0 16px 32px rgba(2, 6, 18, 0.58);
-      --ov-deck-middle-shadow: 0 10px 22px rgba(2, 6, 18, 0.46);
-      --ov-deck-bottom-shadow: 0 10px 22px rgba(2, 6, 18, 0.38);
-      --ov-channel-shadow: inset 0 1px 0 rgba(56, 189, 248, 0.18), 0 14px 26px rgba(2, 6, 18, 0.48);
-
-      --ac-fg: #F1F5F9;
-      --ac-fg-2: #CBD5E1;
-      --ac-fg-muted: #94A3B8;
-      --ac-fg-faint: #7B8FA8;
-      --ac-code-fg: #7DD3FC;
-
-      --ac-lime: #38BDF8;
-      --ac-lime-vivid: #7DD3FC;
-      --ac-lime-ink: #071224;
-      --ac-lime-text: #38BDF8;
-      --ac-lime-tint: rgba(56, 189, 248, 0.16);
-      --ac-lime-border: rgba(56, 189, 248, 0.46);
-      --ac-lime-glow: rgba(56, 189, 248, 0.56);
-      --ov-hub-shadow: 0 0 0 2px rgba(239, 68, 68, 0.55), 0 0 28px 4px rgba(56, 189, 248, 0.48), 0 8px 20px rgba(2, 6, 18, 0.52);
-
-      --ac-cta-bg: #DC2626;
-      --ac-cta-fg: #FFFFFF;
-      --ac-primary: #38BDF8;
-      --ac-info: #38BDF8;
-      --ac-ok: #34D399;
-      --ac-warn: #FBBF24;
-      --ac-error: #EF4444;
-
-      --ac-card-border: rgba(56, 189, 248, 0.38);
-      --ac-line: rgba(148, 163, 184, 0.20);
-      --ac-line-strong: rgba(239, 68, 68, 0.48);
-      --ac-hover: rgba(56, 189, 248, 0.10);
-      --ac-press: rgba(239, 68, 68, 0.16);
-      --ac-spotlight: radial-gradient(ellipse at 28% 0%, rgba(56, 189, 248, 0.18), transparent 70%) 0 0 / 100% 98px no-repeat;
-      --ac-quota-bar: rgba(148, 163, 184, 0.18);
-      --ac-card-rim: inset 0 1px 0 rgba(148, 197, 255, 0.16);
-      --ac-shadow-sm: inset 0 1px 0 rgba(56, 189, 248, 0.18), 0 10px 26px rgba(2, 6, 18, 0.48);
-      --ac-card-shadow: var(--ac-shadow-sm);
-    }
-
-    /* =========================================================================
-       Skin 5: Meadow Storybook (青青草原 · 童话绘本) — Sunny Paper Light & Starry Camp Dark
-       ========================================================================= */
-    :root[data-skin="meadow"] {
-      --ac-bg: #e7f6ff;
-      --ac-canvas-bg: #d9f1ff;
-      --ac-canvas:
-        radial-gradient(ellipse 70% 50% at 18% 8%, rgba(250, 204, 21, 0.18), transparent 62%),
-        radial-gradient(ellipse 64% 52% at 84% 14%, rgba(2, 132, 199, 0.14), transparent 60%),
-        radial-gradient(ellipse 74% 52% at 50% 96%, rgba(21, 128, 61, 0.14), transparent 64%),
-        #d9f1ff;
-      --ac-canvas-glass: rgba(240, 250, 255, 0.26);
-      --ac-canvas-blur: blur(4px) saturate(118%);
-      --ac-glass: rgba(255, 253, 242, 0.92);
-      --ac-glass-strong: rgba(255, 254, 247, 0.96);
-      --ac-glass-line: #4A321F;
-      --ac-glass-blur: blur(8px) saturate(118%);
-
-      --ac-card: rgba(255, 253, 242, 0.92);
-      --ac-float: #FFFDF2;
-      --ac-surface-1: rgba(252, 247, 224, 0.90);
-      --ac-surface-2: rgba(243, 234, 201, 0.92);
-      --ac-elevated: #FFFDF2;
-
-      --ov-frame-border: 2.5px solid #4A321F;
-      --ov-frame-shadow: 0 5px 0 rgba(74, 50, 31, 0.24);
-      --ov-card-shadow: 0 5px 0 rgba(74, 50, 31, 0.24);
-      --ov-deck-front: #FFFDF2;
-      --ov-deck-middle: #FAF3DC;
-      --ov-deck-bottom: #F2E8C9;
-      --ov-deck-front-shadow: 0 5px 0 rgba(74, 50, 31, 0.24);
-      --ov-deck-middle-shadow: 0 4px 0 rgba(74, 50, 31, 0.20);
-      --ov-deck-bottom-shadow: 0 3px 0 rgba(74, 50, 31, 0.16);
-      --ov-channel-shadow: 0 4px 0 rgba(74, 50, 31, 0.22);
-
-      --ac-fg: #3B2616;
-      --ac-fg-2: #523822;
-      --ac-fg-muted: #6B4D33;
-      --ac-fg-faint: #846447;
-      --ac-code-fg: #15803D;
-
-      --ac-lime: #15803D;
-      --ac-lime-vivid: #16A34A;
-      --ac-lime-ink: #FFFDF2;
-      --ac-lime-text: #166534;
-      --ac-lime-tint: rgba(21, 128, 61, 0.14);
-      --ac-lime-border: #4A321F;
-      --ac-lime-glow: rgba(21, 128, 61, 0.34);
-      --ov-hub-shadow: 0 0 0 2.5px #4A321F, 0 5px 0 rgba(74, 50, 31, 0.28);
-
-      --ac-cta-bg: #15803D;
-      --ac-cta-fg: #FFFDF2;
-      --ac-primary: #0369A1;
-      --ac-info: #0284C7;
-      --ac-ok: #15803D;
-      --ac-warn: #9A5B04;
-      --ac-error: #C2410C;
-
-      --ac-card-border: #4A321F;
-      --ac-line: rgba(74, 50, 31, 0.22);
-      --ac-line-strong: #4A321F;
-      --ac-hover: rgba(202, 138, 4, 0.12);
-      --ac-press: rgba(74, 50, 31, 0.14);
-      --ac-spotlight: radial-gradient(ellipse at 30% 0%, rgba(250, 204, 21, 0.22), transparent 68%) 0 0 / 100% 96px no-repeat;
-      --ac-quota-bar: rgba(74, 50, 31, 0.14);
-      --ac-card-rim: inset 0 2px 0 rgba(255, 255, 255, 0.78);
-      --ac-shadow-sm: 0 4px 0 rgba(74, 50, 31, 0.22);
-      --ac-shadow-md: 0 5px 0 rgba(74, 50, 31, 0.24);
-      --ac-shadow-lg: 0 7px 0 rgba(74, 50, 31, 0.26);
-      --ac-card-shadow: var(--ac-card-rim), 0 5px 0 rgba(74, 50, 31, 0.24);
-      --r-xl: 26px;
-    }
-
-    :root[data-skin="meadow"][data-theme="dark"]:not([data-theme-mode="light"]),
-    :root[data-skin="meadow"][data-theme-mode="dark"] {
-      --ac-bg: #0c1712;
-      --ac-canvas-bg: #09130f;
-      --ac-canvas:
-        radial-gradient(ellipse 68% 48% at 20% 10%, rgba(251, 191, 36, 0.14), transparent 62%),
-        radial-gradient(ellipse 62% 50% at 84% 16%, rgba(74, 222, 128, 0.12), transparent 62%),
-        #09130f;
-      --ac-canvas-glass: rgba(10, 18, 15, 0.48);
-      --ac-canvas-blur: blur(5px) saturate(125%);
-      --ac-glass: rgba(20, 32, 26, 0.88);
-      --ac-glass-strong: rgba(25, 40, 32, 0.94);
-      --ac-glass-line: #D97706;
-      --ac-glass-blur: blur(10px) saturate(130%);
-
-      --ac-card: rgba(20, 32, 26, 0.88);
-      --ac-float: #1e3328;
-      --ac-surface-1: rgba(27, 45, 36, 0.88);
-      --ac-surface-2: rgba(35, 57, 46, 0.90);
-      --ac-elevated: rgba(22, 36, 29, 0.96);
-
-      --ov-frame-border: 2.5px solid #D97706;
-      --ov-frame-shadow: 0 5px 0 rgba(6, 12, 9, 0.62);
-      --ov-card-shadow: 0 5px 0 rgba(6, 12, 9, 0.62);
-      --ov-deck-front: rgba(24, 40, 32, 0.94);
-      --ov-deck-middle: rgba(19, 32, 26, 0.90);
-      --ov-deck-bottom: rgba(15, 25, 20, 0.86);
-      --ov-deck-front-shadow: 0 5px 0 rgba(6, 12, 9, 0.64);
-      --ov-deck-middle-shadow: 0 4px 0 rgba(6, 12, 9, 0.56);
-      --ov-deck-bottom-shadow: 0 3px 0 rgba(6, 12, 9, 0.48);
-      --ov-channel-shadow: 0 4px 0 rgba(6, 12, 9, 0.58);
-
-      --ac-fg: #F4F7ED;
-      --ac-fg-2: #D8E4D1;
-      --ac-fg-muted: #A7BCA0;
-      --ac-fg-faint: #87A081;
-      --ac-code-fg: #86EFAC;
-
-      --ac-lime: #4ADE80;
-      --ac-lime-vivid: #86EFAC;
-      --ac-lime-ink: #0B1911;
-      --ac-lime-text: #4ADE80;
-      --ac-lime-tint: rgba(74, 222, 128, 0.16);
-      --ac-lime-border: #D97706;
-      --ac-lime-glow: rgba(251, 191, 36, 0.46);
-      --ov-hub-shadow: 0 0 0 2.5px #D97706, 0 5px 0 rgba(6, 12, 9, 0.68), 0 0 22px rgba(251, 191, 36, 0.34);
-
-      --ac-cta-bg: #FBBF24;
-      --ac-cta-fg: #1F160A;
-      --ac-primary: #FBBF24;
-      --ac-info: #7DD3FC;
-      --ac-ok: #4ADE80;
-      --ac-warn: #FBBF24;
-      --ac-error: #FB7185;
-
-      --ac-card-border: #D97706;
-      --ac-line: rgba(217, 119, 6, 0.30);
-      --ac-line-strong: #D97706;
-      --ac-hover: rgba(251, 191, 36, 0.11);
-      --ac-press: rgba(251, 191, 36, 0.18);
-      --ac-spotlight: radial-gradient(ellipse at 30% 0%, rgba(251, 191, 36, 0.16), transparent 68%) 0 0 / 100% 96px no-repeat;
-      --ac-quota-bar: rgba(244, 247, 237, 0.15);
-      --ac-card-rim: inset 0 1px 0 rgba(251, 191, 36, 0.18);
-      --ac-shadow-sm: 0 4px 0 rgba(6, 12, 9, 0.58);
-      --ac-shadow-md: 0 5px 0 rgba(6, 12, 9, 0.62);
-      --ac-shadow-lg: 0 7px 0 rgba(6, 12, 9, 0.68);
-      --ac-card-shadow: var(--ac-card-rim), 0 5px 0 rgba(6, 12, 9, 0.62);
-      --r-xl: 26px;
-    }
-
-    /* =========================================================================
-       Skin 6: Avengers Tactical (复仇者战术 · 史塔克全息) — Helicarrier Light & Stark HUD Dark
-       ========================================================================= */
-    :root[data-skin="avengers"] {
-      --ac-bg: #e2ecf8;
-      --ac-canvas-bg: #d5e4f5;
-      --ac-canvas:
-        radial-gradient(ellipse 68% 48% at 16% 8%, rgba(3, 105, 161, 0.15), transparent 62%),
-        radial-gradient(ellipse 58% 48% at 84% 12%, rgba(161, 98, 7, 0.13), transparent 60%),
-        #d5e4f5;
-      --ac-canvas-glass: rgba(232, 241, 252, 0.42);
-      --ac-canvas-blur: blur(7px) saturate(135%);
-      --ac-glass: rgba(241, 246, 253, 0.90);
-      --ac-glass-strong: rgba(247, 250, 255, 0.95);
-      --ac-glass-line: rgba(161, 98, 7, 0.44);
-      --ac-glass-blur: blur(14px) saturate(145%);
-
-      --ac-card: rgba(241, 246, 253, 0.90);
-      --ac-float: #f7faff;
-      --ac-surface-1: rgba(226, 236, 249, 0.86);
-      --ac-surface-2: rgba(212, 226, 244, 0.88);
-      --ac-elevated: rgba(245, 249, 255, 0.97);
-
-      --ov-frame-border: 1px solid rgba(3, 105, 161, 0.36);
-      --ov-frame-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 10px 26px rgba(13, 25, 43, 0.11);
-      --ov-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.88), 0 8px 20px rgba(13, 25, 43, 0.09);
-      --ov-deck-front: rgba(244, 248, 254, 0.94);
-      --ov-deck-middle: rgba(231, 240, 251, 0.88);
-      --ov-deck-bottom: rgba(219, 231, 247, 0.84);
-      --ov-deck-front-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 12px 24px rgba(13, 25, 43, 0.12);
-      --ov-deck-middle-shadow: 0 8px 18px rgba(13, 25, 43, 0.09);
-      --ov-deck-bottom-shadow: 0 8px 18px rgba(13, 25, 43, 0.07);
-      --ov-channel-shadow: 0 8px 20px rgba(13, 25, 43, 0.10);
-
-      --ac-fg: #0D192B;
-      --ac-fg-2: #1E324D;
-      --ac-fg-muted: #425B7A;
-      --ac-fg-faint: #5D7491;
-      --ac-code-fg: #0369A1;
-
-      --ac-lime: #0369A1;
-      --ac-lime-vivid: #0284C7;
-      --ac-lime-ink: #F8FBFF;
-      --ac-lime-text: #0369A1;
-      --ac-lime-tint: rgba(3, 105, 161, 0.13);
-      --ac-lime-border: rgba(3, 105, 161, 0.42);
-      --ac-lime-glow: rgba(3, 105, 161, 0.42);
-      --ov-hub-shadow: 0 0 0 2px rgba(161, 98, 7, 0.55), 0 0 18px rgba(3, 105, 161, 0.34), 0 8px 20px rgba(13, 25, 43, 0.18);
-
-      --ac-cta-bg: #0369A1;
-      --ac-cta-fg: #FFFFFF;
-      --ac-primary: #0369A1;
-      --ac-info: #0369A1;
-      --ac-ok: #0F766E;
-      --ac-warn: #A16207;
-      --ac-error: #BE123C;
-
-      --ac-card-border: rgba(3, 105, 161, 0.36);
-      --ac-line: rgba(13, 25, 43, 0.15);
-      --ac-line-strong: rgba(161, 98, 7, 0.50);
-      --ac-hover: rgba(3, 105, 161, 0.08);
-      --ac-press: rgba(161, 98, 7, 0.13);
-      --ac-spotlight: radial-gradient(ellipse at 32% 0%, rgba(3, 105, 161, 0.14), transparent 68%) 0 0 / 100% 96px no-repeat;
-      --ac-quota-bar: rgba(13, 25, 43, 0.14);
-      --ac-card-rim: inset 0 1px 0 rgba(255, 255, 255, 0.88);
-      --ac-shadow-sm: 0 8px 20px rgba(13, 25, 43, 0.09), 0 0 0 1px rgba(161, 98, 7, 0.12);
-      --ac-card-shadow: var(--ac-card-rim), var(--ac-shadow-sm);
-      --r-sm: 2px;
-      --r-md: 4px;
-      --r-lg: 4px;
-      --r-xl: 4px;
-    }
-
-    :root[data-skin="avengers"][data-theme="dark"]:not([data-theme-mode="light"]),
-    :root[data-skin="avengers"][data-theme-mode="dark"] {
-      --ac-bg: #050a16;
-      --ac-canvas-bg: #040812;
-      --ac-canvas:
-        radial-gradient(ellipse 68% 48% at 18% 8%, rgba(56, 189, 248, 0.14), transparent 62%),
-        radial-gradient(ellipse 58% 48% at 84% 12%, rgba(229, 184, 75, 0.13), transparent 60%),
-        #040812;
-      --ac-canvas-glass: rgba(6, 11, 22, 0.34);
-      --ac-canvas-blur: blur(6px) saturate(145%);
-      --ac-glass: rgba(10, 17, 32, 0.85);
-      --ac-glass-strong: rgba(13, 22, 42, 0.92);
-      --ac-glass-line: rgba(229, 184, 75, 0.44);
-      --ac-glass-blur: blur(16px) saturate(155%);
-
-      --ac-card: rgba(10, 17, 32, 0.85);
-      --ac-float: #14223e;
-      --ac-surface-1: rgba(15, 25, 48, 0.84);
-      --ac-surface-2: rgba(20, 33, 62, 0.86);
-      --ac-elevated: rgba(11, 19, 36, 0.96);
-
-      --ov-frame-border: 1px solid rgba(56, 189, 248, 0.38);
-      --ov-frame-shadow: inset 0 1px 0 rgba(56, 189, 248, 0.16), 0 0 24px rgba(56, 189, 248, 0.10), 0 16px 36px rgba(2, 5, 14, 0.56);
-      --ov-card-shadow: inset 0 1px 0 rgba(56, 189, 248, 0.16), 0 12px 26px rgba(2, 5, 14, 0.50);
-      --ov-deck-front: rgba(14, 24, 46, 0.92);
-      --ov-deck-middle: rgba(10, 18, 36, 0.86);
-      --ov-deck-bottom: rgba(8, 14, 28, 0.82);
-      --ov-deck-front-shadow: inset 0 1px 0 rgba(229, 184, 75, 0.22), 0 16px 32px rgba(2, 5, 14, 0.58);
-      --ov-deck-middle-shadow: 0 10px 22px rgba(2, 5, 14, 0.46);
-      --ov-deck-bottom-shadow: 0 10px 22px rgba(2, 5, 14, 0.38);
-      --ov-channel-shadow: inset 0 1px 0 rgba(56, 189, 248, 0.18), 0 14px 26px rgba(2, 5, 14, 0.48);
-
-      --ac-fg: #EFF6FF;
-      --ac-fg-2: #CBD9EE;
-      --ac-fg-muted: #8FA7C7;
-      --ac-fg-faint: #738CAC;
-      --ac-code-fg: #7DD3FC;
-
-      --ac-lime: #38BDF8;
-      --ac-lime-vivid: #7DD3FC;
-      --ac-lime-ink: #06101F;
-      --ac-lime-text: #38BDF8;
-      --ac-lime-tint: rgba(56, 189, 248, 0.16);
-      --ac-lime-border: rgba(56, 189, 248, 0.46);
-      --ac-lime-glow: rgba(56, 189, 248, 0.58);
-      --ov-hub-shadow: 0 0 0 2px rgba(229, 184, 75, 0.62), 0 0 26px 4px rgba(56, 189, 248, 0.50), 0 8px 20px rgba(2, 5, 14, 0.54);
-
-      --ac-cta-bg: #E5B84B;
-      --ac-cta-fg: #0A1120;
-      --ac-primary: #38BDF8;
-      --ac-info: #38BDF8;
-      --ac-ok: #34D399;
-      --ac-warn: #E5B84B;
-      --ac-error: #F43F5E;
-
-      --ac-card-border: rgba(56, 189, 248, 0.36);
-      --ac-line: rgba(56, 189, 248, 0.16);
-      --ac-line-strong: rgba(229, 184, 75, 0.48);
-      --ac-hover: rgba(56, 189, 248, 0.10);
-      --ac-press: rgba(229, 184, 75, 0.16);
-      --ac-spotlight: radial-gradient(ellipse at 32% 0%, rgba(56, 189, 248, 0.16), transparent 72%) 0 0 / 100% 98px no-repeat;
-      --ac-quota-bar: rgba(56, 189, 248, 0.18);
-      --ac-card-rim: inset 0 1px 0 rgba(56, 189, 248, 0.16);
-      --ac-shadow-sm: inset 0 1px 0 rgba(56, 189, 248, 0.16), 0 0 16px rgba(56, 189, 248, 0.08), 0 12px 26px rgba(2, 5, 14, 0.50);
-      --ac-card-shadow: var(--ac-shadow-sm);
-      --r-sm: 2px;
-      --r-md: 4px;
-      --r-lg: 4px;
-      --r-xl: 4px;
-    }
-
-    /* =========================================================================
        Flagship Skin A: Lumina Atelier (流光艺境 · Silk Aurora Atelier — 唯美 UI)
        ========================================================================= */
     :root[data-skin="lumina"] {
@@ -1472,14 +741,8 @@
       opacity: 0.92;
       pointer-events: none;
     }
-    :root[data-skin="tokusatsu"] .app-glass-sheet::before,
-    :root[data-skin="meadow"] .app-glass-sheet::before,
-    :root[data-skin="avengers"] .app-glass-sheet::before {
-      display: none;
-    }
-
     /* =========================================================================
-       3-Layer 2.5D Parallax Stage (Active for flagship & 2.5D skins)
+       3-Layer 2.5D Parallax Stage (Active for lumina / aegis / mochi)
        ========================================================================= */
     .parallax-stage {
       position: fixed;
@@ -1492,10 +755,7 @@
     }
     :root[data-skin="lumina"] .parallax-stage,
     :root[data-skin="aegis"] .parallax-stage,
-    :root[data-skin="mochi"] .parallax-stage,
-    :root[data-skin="tokusatsu"] .parallax-stage,
-    :root[data-skin="meadow"] .parallax-stage,
-    :root[data-skin="avengers"] .parallax-stage {
+    :root[data-skin="mochi"] .parallax-stage {
       display: block;
     }
     .plx-layer {
@@ -1570,70 +830,6 @@
     }
     :root[data-skin="mochi"] .plx-near-mochi {
       opacity: 0.86;
-    }
-
-    /* Bind WebP assets ONLY inside matching data-skin rules (0 WebP fetches on classic skins) */
-    :root[data-skin="tokusatsu"] .plx-scene {
-      background-image: url('/assets/themes/tokusatsu-scene.webp');
-      filter: brightness(1.06) contrast(1.04) saturate(1.05);
-    }
-    :root[data-skin="tokusatsu"] .plx-near {
-      background-image: url('/assets/themes/tokusatsu-near.webp');
-      filter: brightness(1.04) saturate(1.08);
-    }
-    :root[data-skin="tokusatsu"][data-theme="dark"]:not([data-theme-mode="light"]) .plx-scene,
-    :root[data-skin="tokusatsu"][data-theme-mode="dark"] .plx-scene {
-      filter: brightness(0.76) contrast(1.10) saturate(1.14);
-    }
-    :root[data-skin="tokusatsu"][data-theme="dark"]:not([data-theme-mode="light"]) .plx-near,
-    :root[data-skin="tokusatsu"][data-theme-mode="dark"] .plx-near {
-      filter: brightness(0.84) contrast(1.08) saturate(1.18);
-    }
-    :root[data-skin="tokusatsu"] .plx-mid-tokusatsu {
-      display: block;
-      animation: plx-slow-spin 42s linear infinite;
-    }
-
-    :root[data-skin="meadow"] .plx-scene {
-      background-image: url('/assets/themes/meadow-scene.webp');
-      filter: brightness(1.03) saturate(1.08);
-    }
-    :root[data-skin="meadow"] .plx-near {
-      background-image: url('/assets/themes/meadow-near.webp');
-      filter: brightness(1.02) saturate(1.06);
-    }
-    :root[data-skin="meadow"][data-theme="dark"]:not([data-theme-mode="light"]) .plx-scene,
-    :root[data-skin="meadow"][data-theme-mode="dark"] .plx-scene {
-      filter: brightness(0.46) contrast(1.12) saturate(0.82) hue-rotate(-14deg);
-    }
-    :root[data-skin="meadow"][data-theme="dark"]:not([data-theme-mode="light"]) .plx-near,
-    :root[data-skin="meadow"][data-theme-mode="dark"] .plx-near {
-      filter: brightness(0.56) contrast(1.10) saturate(0.88) hue-rotate(-10deg);
-    }
-    :root[data-skin="meadow"] .plx-mid-meadow {
-      display: block;
-      animation: plx-cloud-drift 18s ease-in-out infinite alternate;
-    }
-
-    :root[data-skin="avengers"] .plx-scene {
-      background-image: url('/assets/themes/avengers-scene.webp');
-      filter: brightness(1.10) contrast(1.02) saturate(0.92);
-    }
-    :root[data-skin="avengers"] .plx-near {
-      background-image: url('/assets/themes/avengers-near.webp');
-      filter: brightness(1.06) saturate(0.95);
-    }
-    :root[data-skin="avengers"][data-theme="dark"]:not([data-theme-mode="light"]) .plx-scene,
-    :root[data-skin="avengers"][data-theme-mode="dark"] .plx-scene {
-      filter: brightness(0.76) contrast(1.12) saturate(1.14);
-    }
-    :root[data-skin="avengers"][data-theme="dark"]:not([data-theme-mode="light"]) .plx-near,
-    :root[data-skin="avengers"][data-theme-mode="dark"] .plx-near {
-      filter: brightness(0.84) contrast(1.10) saturate(1.16);
-    }
-    :root[data-skin="avengers"] .plx-mid-avengers {
-      display: block;
-      animation: plx-slow-spin 56s linear infinite reverse;
     }
 
     @keyframes plx-slow-spin {
@@ -1911,9 +1107,9 @@
       top: calc(var(--header-h, 58px) + 6px);
       right: 12px;
       z-index: 160;
-      width: min(416px, calc(100vw - 24px));
-      max-width: min(416px, calc(100vw - 24px));
-      max-height: min(510px, calc(100vh - 76px));
+      width: min(356px, calc(100vw - 24px));
+      max-width: min(356px, calc(100vw - 24px));
+      max-height: min(460px, calc(100vh - 76px));
       overflow-y: auto;
       overscroll-behavior: contain;
       padding: 12px;
@@ -1960,33 +1156,15 @@
     }
     .skin-gallery-grid {
       display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
-      gap: 8px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 9px;
     }
-    .skin-gallery-sec-hdr {
-      grid-column: 1 / -1;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-      padding: 2px 3px 0;
-      font-size: 10.5px;
-      font-weight: 700;
-      letter-spacing: 0.03em;
-      color: var(--ac-fg-muted);
-    }
-    .skin-gallery-sec-hdr.is-flagship {
-      order: -10;
-      color: var(--ac-lime-text);
-    }
-    .skin-gallery-sec-hdr.is-classic {
-      order: 0;
-      margin-top: 3px;
-      padding-top: 6px;
-      border-top: 1px dashed var(--ac-line);
+    @media (max-width: 310px) {
+      .skin-gallery-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
     }
     .skin-gallery-card {
-      grid-column: span 2;
       position: relative;
       display: flex;
       flex-direction: column;
@@ -1999,19 +1177,6 @@
       overflow: hidden;
       transition: transform 0.16s var(--ac-ease), border-color 0.16s ease, box-shadow 0.16s ease;
     }
-    .skin-gallery-card.sg-card-lumina { order: -9; }
-    .skin-gallery-card.sg-card-aegis { order: -8; }
-    .skin-gallery-card.sg-card-mochi { order: -7; }
-    .skin-gallery-card.sg-card-frosted { order: 1; }
-    .skin-gallery-card.sg-card-tactile { order: 2; }
-    .skin-gallery-card.sg-card-cyber { order: 3; }
-    .skin-gallery-card.sg-card-tokusatsu { order: 4; }
-    .skin-gallery-card.sg-card-meadow { order: 5; }
-    .skin-gallery-card.sg-card-avengers { order: 6; }
-    @media (max-width: 390px) {
-      .skin-gallery-card { grid-column: span 3; }
-      .skin-gallery-card.sg-card-mochi { grid-column: 1 / -1; }
-    }
     .skin-gallery-card:hover {
       transform: translateY(-2px);
       border-color: var(--ac-line-strong);
@@ -2023,7 +1188,7 @@
     }
     .skin-card-thumb {
       position: relative;
-      height: 50px;
+      height: 54px;
       width: 100%;
       background-size: cover;
       background-position: center;
@@ -2055,62 +1220,22 @@
         radial-gradient(circle at 28% 34%, rgba(244, 114, 182, 0.56), transparent 54%),
         linear-gradient(135deg, #FFF9F2 0%, #FDE2EE 54%, #FBCFE8 100%);
     }
-    .skin-card-thumb.th-tactile {
-      background:
-        radial-gradient(circle at 2px 2px, rgba(24, 24, 27, 0.18) 1px, transparent 0) 0 0 / 8px 8px,
-        linear-gradient(135deg, #fffdf8 0%, #efe6d4 60%, #bef264 100%);
-    }
-    .skin-card-thumb.th-cyber {
-      background:
-        radial-gradient(circle at 22% 26%, rgba(245, 158, 11, 0.56), transparent 52%),
-        radial-gradient(circle at 80% 74%, rgba(34, 211, 238, 0.48), transparent 54%),
-        linear-gradient(135deg, #0b1326 0%, #10203d 100%);
-    }
-    .skin-card-thumb.th-tokusatsu {
-      background: linear-gradient(135deg, #0f172a 0%, #dc2626 52%, #0284c7 100%);
-    }
-    .skin-card-thumb.th-meadow {
-      background: linear-gradient(135deg, #38bdf8 0%, #fde047 52%, #15803d 100%);
-    }
-    .skin-card-thumb.th-avengers {
-      background: linear-gradient(135deg, #0a1120 0%, #0369a1 56%, #e5b84b 100%);
-    }
-    .skin-gallery-popover.is-open .skin-card-thumb.th-tokusatsu {
-      background-image:
-        linear-gradient(135deg, rgba(220, 38, 38, 0.36) 0%, rgba(2, 132, 199, 0.28) 100%),
-        url('/assets/themes/tokusatsu-scene.webp');
-    }
-    .skin-gallery-popover.is-open .skin-card-thumb.th-meadow {
-      background-image:
-        linear-gradient(180deg, rgba(2, 132, 199, 0.16) 0%, rgba(21, 128, 61, 0.26) 100%),
-        url('/assets/themes/meadow-scene.webp');
-    }
-    .skin-gallery-popover.is-open .skin-card-thumb.th-avengers {
-      background-image:
-        linear-gradient(135deg, rgba(10, 17, 32, 0.42) 0%, rgba(56, 189, 248, 0.26) 60%, rgba(229, 184, 75, 0.28) 100%),
-        url('/assets/themes/avengers-scene.webp');
-    }
     .skin-card-badge {
       position: absolute;
-      top: 5px;
-      right: 5px;
+      top: 6px;
+      right: 6px;
       display: inline-flex;
       align-items: center;
-      height: 16px;
-      padding: 0 5px;
+      height: 17px;
+      padding: 0 6px;
       border-radius: 999px;
       font-family: var(--ac-mono);
-      font-size: 9px;
+      font-size: 9.5px;
       font-weight: 700;
       letter-spacing: 0.03em;
       background: rgba(15, 23, 42, 0.76);
       color: #f8fafc;
       border: 1px solid rgba(255, 255, 255, 0.24);
-    }
-    .skin-card-badge.is-25d {
-      background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
-      color: #ffffff;
-      border-color: rgba(255, 255, 255, 0.42);
     }
     .skin-card-badge.is-lumina {
       background: linear-gradient(135deg, #A2496B 0%, #7E3A6E 100%);
@@ -2130,8 +1255,8 @@
     .skin-card-meta {
       display: flex;
       flex-direction: column;
-      gap: 2px;
-      padding: 7px 8px 8px;
+      gap: 3px;
+      padding: 8px 9px 9px;
       position: relative;
     }
     .skin-card-head-row {
@@ -2144,13 +1269,13 @@
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      font-size: 11.5px;
+      font-size: 12px;
       font-weight: 700;
       color: var(--ac-fg);
       line-height: 1.2;
     }
     .skin-card-desc {
-      font-size: 10px;
+      font-size: 10.5px;
       color: var(--ac-fg-muted);
       line-height: 1.3;
       white-space: nowrap;
@@ -2215,11 +1340,6 @@
     .skin-swatch.sw-lumina { background: linear-gradient(135deg, #FAF7F2 14%, #F0CFA0 50%, #A2496B 88%); border-color: rgba(162, 73, 107, 0.55); }
     .skin-swatch.sw-aegis { background: linear-gradient(135deg, #050911 16%, #00E5FF 64%, #F59E0B 94%); border-color: #0284C7; }
     .skin-swatch.sw-mochi { background: linear-gradient(135deg, #FFF9F2 18%, #F472B6 82%); border-color: #5C3D2E; }
-    .skin-swatch.sw-tactile { background: linear-gradient(135deg, #f6f1e7 20%, #a3e635 80%); border-color: #18181b; }
-    .skin-swatch.sw-cyber { background: linear-gradient(135deg, #f59e0b 20%, #22d3ee 85%); }
-    .skin-swatch.sw-tokusatsu { background: linear-gradient(135deg, #dc2626 18%, #38bdf8 86%); border-color: #cbd5e1; }
-    .skin-swatch.sw-meadow { background: linear-gradient(135deg, #fde047 16%, #15803d 84%); border-color: #4A321F; }
-    .skin-swatch.sw-avengers { background: linear-gradient(135deg, #e5b84b 18%, #38bdf8 86%); border-color: #0f172a; }
     .skin-btn:hover,
     .theme-btn:hover {
       color: var(--ac-fg);
@@ -3140,10 +2260,6 @@
       backdrop-filter: var(--ac-glass-blur);
       -webkit-backdrop-filter: var(--ac-glass-blur);
       box-shadow: var(--ov-card-shadow);
-    }
-    :root[data-skin="tactile"] .incident-log-card {
-      backdrop-filter: none;
-      -webkit-backdrop-filter: none;
     }
     .inc-head {
       display: flex;
@@ -9466,344 +8582,6 @@
     }
 
     /* =========================================================================
-       Cross-Genre 2.5D Morphological Skin Overrides (tokusatsu / meadow / avengers)
-       ========================================================================= */
-
-    /* --- Skin 4: Tokusatsu Giant (光之巨人 · 特摄机甲) --- */
-    @keyframes toku-timer-cyan {
-      0%, 100% {
-        box-shadow: 0 0 0 2px rgba(203, 213, 225, 0.85), 0 0 10px rgba(56, 189, 248, 0.72), 0 0 20px rgba(2, 132, 199, 0.44);
-        transform: scale(1);
-      }
-      50% {
-        box-shadow: 0 0 0 2px rgba(248, 250, 252, 0.96), 0 0 16px rgba(56, 189, 248, 0.96), 0 0 30px rgba(2, 132, 199, 0.65);
-        transform: scale(1.04);
-      }
-    }
-    @keyframes toku-timer-red {
-      0%, 100% {
-        box-shadow: 0 0 0 2px rgba(254, 202, 202, 0.94), 0 0 12px rgba(239, 68, 68, 0.88), 0 0 26px rgba(220, 38, 38, 0.68);
-        filter: brightness(1.06);
-        transform: scale(1);
-      }
-      50% {
-        box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.98), 0 0 22px rgba(239, 68, 68, 1), 0 0 38px rgba(220, 38, 38, 0.88);
-        filter: brightness(1.26);
-        transform: scale(1.08);
-      }
-    }
-
-    :root[data-skin="tokusatsu"] .header {
-      border-bottom: 2px solid rgba(2, 132, 199, 0.48);
-      background-color: var(--ac-glass);
-      background-image: linear-gradient(90deg, #DC2626 0%, #EF4444 22%, #0284C7 22%, #38BDF8 100%);
-      background-size: 100% 3px;
-      background-repeat: no-repeat;
-      background-position: bottom center;
-    }
-    :root[data-skin="tokusatsu"] .brand-logo {
-      width: 28px;
-      height: 28px;
-      padding: 4px;
-      border-radius: 50%;
-      border: 2px solid #cbd5e1;
-      background: radial-gradient(circle at 36% 32%, #e0f2fe 0%, #38bdf8 46%, #0284c7 84%, #0369a1 100%);
-      color: #06182d;
-      filter: none;
-      animation: toku-timer-cyan 2.4s ease-in-out infinite;
-    }
-    :root[data-skin="tokusatsu"] body.has-alert-state .brand-logo {
-      border-color: #fecaca;
-      background: radial-gradient(circle at 36% 32%, #fee2e2 0%, #f87171 44%, #dc2626 82%, #991b1b 100%);
-      color: #ffffff;
-      animation: toku-timer-red 0.52s ease-in-out infinite;
-    }
-    :root[data-skin="tokusatsu"] body.has-alert-state #autoRefreshBtn .live-dot {
-      background: #ef4444;
-      box-shadow: 0 0 12px rgba(239, 68, 68, 0.95);
-    }
-    :root[data-skin="tokusatsu"] .card,
-    :root[data-skin="tokusatsu"] .standby-hero,
-    :root[data-skin="tokusatsu"] .standby-item,
-    :root[data-skin="tokusatsu"] .ov-wf-card,
-    :root[data-skin="tokusatsu"] .ov-goal-wrap > .goal-card,
-    :root[data-skin="tokusatsu"] #tab-overview > .quota-card,
-    :root[data-skin="tokusatsu"] .q-deck-card > .q-tile,
-    :root[data-skin="tokusatsu"] .nest-shell,
-    :root[data-skin="tokusatsu"] .nest-detail,
-    :root[data-skin="tokusatsu"] .board-toolbar,
-    :root[data-skin="tokusatsu"] .msg-row,
-    :root[data-skin="tokusatsu"] .m-row,
-    :root[data-skin="tokusatsu"] .cfg-table tbody tr,
-    :root[data-skin="tokusatsu"] .cfg-card,
-    :root[data-skin="tokusatsu"] .cfg-advanced,
-    :root[data-skin="tokusatsu"] .incident-log-card,
-    :root[data-skin="tokusatsu"] .skin-gallery-popover {
-      border-radius: 6px 20px 6px 20px;
-      border: 1.5px solid var(--ac-card-border);
-      background-color: var(--ac-card);
-      background-image: linear-gradient(90deg, #DC2626 0%, #EF4444 26%, #0284C7 26%, #38BDF8 100%);
-      background-size: 100% 3px;
-      background-repeat: no-repeat;
-      background-position: top center;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), var(--ac-shadow-sm);
-    }
-    :root[data-skin="tokusatsu"] .q-deck-card > .q-tile,
-    :root[data-skin="tokusatsu"] .q-deck-stage[data-quota-deck="stacked"] .q-deck-card > .q-tile.highlight {
-      background-color: var(--ov-deck-front);
-    }
-    :root[data-skin="tokusatsu"] .tabs {
-      border-radius: 10px 26px 10px 26px;
-      border: 1.5px solid var(--ac-card-border);
-      background-color: var(--ac-glass-strong);
-      background-image: linear-gradient(90deg, #DC2626 0%, #EF4444 28%, #0284C7 28%, #38BDF8 100%);
-      background-size: 100% 3px;
-      background-repeat: no-repeat;
-      background-position: top center;
-    }
-    :root[data-skin="tokusatsu"] .tab.tab-hub {
-      border: 2px solid rgba(203, 213, 225, 0.9);
-      background: linear-gradient(135deg, #DC2626 0%, #B91C1C 52%, #0284C7 100%);
-      color: #ffffff;
-    }
-    :root[data-skin="tokusatsu"] .standby-cmd-btn,
-    :root[data-skin="tokusatsu"] .pill-btn,
-    :root[data-skin="tokusatsu"] .skin-gallery-trigger,
-    :root[data-skin="tokusatsu"] .hdr-chip {
-      border-radius: 4px 12px 4px 12px;
-    }
-    :root[data-skin="tokusatsu"] .standby-cmd-btn {
-      background: linear-gradient(135deg, #DC2626 0%, #B91C1C 62%, #0369A1 100%);
-      color: #ffffff;
-      border: 1px solid rgba(255, 255, 255, 0.35);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), 0 6px 16px rgba(220, 38, 38, 0.30);
-    }
-
-    /* --- Skin 5: Meadow Storybook (青青草原 · 童话绘本) --- */
-    :root[data-skin="meadow"] .header {
-      background: var(--ac-glass);
-      border-bottom: 2.5px solid var(--ac-card-border);
-      box-shadow: 0 4px 0 rgba(74, 50, 31, 0.16);
-    }
-    :root[data-skin="meadow"][data-theme="dark"]:not([data-theme-mode="light"]) .header,
-    :root[data-skin="meadow"][data-theme-mode="dark"] .header {
-      box-shadow: 0 4px 0 rgba(6, 12, 9, 0.48);
-    }
-    :root[data-skin="meadow"] .brand-logo {
-      width: 28px;
-      height: 28px;
-      padding: 4px;
-      border-radius: 12px;
-      background: linear-gradient(135deg, #dcfce7 0%, #fef08a 100%);
-      border: 2px solid #4A321F;
-      color: #15803D;
-      box-shadow: 0 2px 0 rgba(74, 50, 31, 0.25);
-      filter: none;
-    }
-    :root[data-skin="meadow"][data-theme="dark"]:not([data-theme-mode="light"]) .brand-logo,
-    :root[data-skin="meadow"][data-theme-mode="dark"] .brand-logo {
-      background: linear-gradient(135deg, #1b3a29 0%, #422c0c 100%);
-      border-color: #D97706;
-      color: #FBBF24;
-      box-shadow: 0 0 12px rgba(251, 191, 36, 0.34);
-    }
-    :root[data-skin="meadow"] .card,
-    :root[data-skin="meadow"] .standby-hero,
-    :root[data-skin="meadow"] .standby-item,
-    :root[data-skin="meadow"] .ov-wf-card,
-    :root[data-skin="meadow"] .ov-goal-wrap > .goal-card,
-    :root[data-skin="meadow"] #tab-overview > .quota-card,
-    :root[data-skin="meadow"] .q-deck-card > .q-tile,
-    :root[data-skin="meadow"] .nest-shell,
-    :root[data-skin="meadow"] .nest-detail,
-    :root[data-skin="meadow"] .board-toolbar,
-    :root[data-skin="meadow"] .msg-row,
-    :root[data-skin="meadow"] .m-row,
-    :root[data-skin="meadow"] .cfg-table tbody tr,
-    :root[data-skin="meadow"] .cfg-card,
-    :root[data-skin="meadow"] .cfg-advanced,
-    :root[data-skin="meadow"] .incident-log-card,
-    :root[data-skin="meadow"] .skin-gallery-popover {
-      border-radius: 26px;
-      border: 2.5px solid var(--ac-card-border);
-      background: var(--ac-card);
-      box-shadow: var(--ac-card-shadow);
-    }
-    :root[data-skin="meadow"] .q-deck-card > .q-tile,
-    :root[data-skin="meadow"] .q-deck-stage[data-quota-deck="stacked"] .q-deck-card > .q-tile.highlight {
-      background: var(--ov-deck-front);
-    }
-    :root[data-skin="meadow"] .tabs {
-      border-radius: 999px;
-      border: 2.5px solid var(--ac-card-border);
-      background: var(--ac-glass-strong);
-      box-shadow: var(--ac-shadow-lg);
-    }
-    :root[data-skin="meadow"] .badge,
-    :root[data-skin="meadow"] .eng-pill,
-    :root[data-skin="meadow"] .hdr-chip,
-    :root[data-skin="meadow"] .pill-btn,
-    :root[data-skin="meadow"] .skin-gallery-trigger,
-    :root[data-skin="meadow"] .theme-switcher {
-      border-radius: 999px;
-      border: 1.5px solid var(--ac-card-border);
-    }
-    :root[data-skin="meadow"] .standby-cmd-btn {
-      border-radius: 999px;
-      border: 2px solid var(--ac-card-border);
-      box-shadow: 0 3px 0 rgba(74, 50, 31, 0.28);
-    }
-    @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-      :root[data-skin="meadow"] .card,
-      :root[data-skin="meadow"] .standby-item,
-      :root[data-skin="meadow"] .q-deck-card > .q-tile,
-      :root[data-skin="meadow"] .msg-row,
-      :root[data-skin="meadow"] .m-row,
-      :root[data-skin="meadow"] .standby-cmd-btn,
-      :root[data-skin="meadow"] .pill-btn {
-        transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.22s ease, background-color 0.14s ease;
-      }
-      :root[data-skin="meadow"] .card:hover,
-      :root[data-skin="meadow"] .standby-item:hover,
-      :root[data-skin="meadow"] .q-deck-card > .q-tile:hover,
-      :root[data-skin="meadow"] .msg-row:hover,
-      :root[data-skin="meadow"] .m-row:hover,
-      :root[data-skin="meadow"] .standby-cmd-btn:hover {
-        transform: translateY(-2px);
-      }
-    }
-
-    /* --- Skin 6: Avengers Tactical (复仇者战术 · 史塔克全息) --- */
-    :root[data-skin="avengers"] {
-      --avg-corner: #A16207;
-      --avg-corner-alt: #0369A1;
-      --avg-scanline: rgba(3, 105, 161, 0.032);
-    }
-    :root[data-skin="avengers"][data-theme="dark"]:not([data-theme-mode="light"]),
-    :root[data-skin="avengers"][data-theme-mode="dark"] {
-      --avg-corner: #E5B84B;
-      --avg-corner-alt: #38BDF8;
-      --avg-scanline: rgba(56, 189, 248, 0.045);
-    }
-    :root[data-skin="avengers"] .header {
-      border-bottom: 1.5px solid var(--avg-corner);
-      background-color: var(--ac-glass);
-      background-image:
-        linear-gradient(90deg, var(--avg-corner) 0%, var(--avg-corner-alt) 50%, var(--avg-corner) 100%),
-        repeating-linear-gradient(0deg, var(--avg-scanline) 0 1px, transparent 1px 4px);
-      background-size: 100% 2px, 100% 100%;
-      background-position: bottom center, top left;
-      background-repeat: no-repeat, repeat;
-    }
-    :root[data-skin="avengers"] .brand-logo {
-      width: 28px;
-      height: 28px;
-      padding: 4px;
-      border-radius: 50%;
-      border: 1.5px solid var(--avg-corner-alt);
-      background: radial-gradient(circle, rgba(56, 189, 248, 0.28) 0%, rgba(10, 17, 32, 0.16) 72%);
-      color: var(--avg-corner-alt);
-      box-shadow: 0 0 12px rgba(56, 189, 248, 0.42), inset 0 0 6px rgba(56, 189, 248, 0.36);
-      filter: none;
-    }
-    :root[data-skin="avengers"] .brand-title,
-    :root[data-skin="avengers"] .card-title,
-    :root[data-skin="avengers"] .goal-kpi,
-    :root[data-skin="avengers"] .badge,
-    :root[data-skin="avengers"] .hdr-chip,
-    :root[data-skin="avengers"] .tab,
-    :root[data-skin="avengers"] .standby-cmd-btn {
-      font-family: var(--ac-mono);
-      letter-spacing: 0.025em;
-    }
-    :root[data-skin="avengers"] .card,
-    :root[data-skin="avengers"] .standby-hero,
-    :root[data-skin="avengers"] .standby-item,
-    :root[data-skin="avengers"] .ov-wf-card,
-    :root[data-skin="avengers"] .ov-goal-wrap > .goal-card,
-    :root[data-skin="avengers"] #tab-overview > .quota-card,
-    :root[data-skin="avengers"] .q-deck-card > .q-tile,
-    :root[data-skin="avengers"] .nest-shell,
-    :root[data-skin="avengers"] .nest-detail,
-    :root[data-skin="avengers"] .board-toolbar,
-    :root[data-skin="avengers"] .msg-row,
-    :root[data-skin="avengers"] .m-row,
-    :root[data-skin="avengers"] .cfg-table tbody tr,
-    :root[data-skin="avengers"] .cfg-card,
-    :root[data-skin="avengers"] .cfg-advanced,
-    :root[data-skin="avengers"] .incident-log-card,
-    :root[data-skin="avengers"] .skin-gallery-popover {
-      border-radius: 4px;
-      border: 1px solid var(--ac-card-border);
-      background-color: var(--ac-card);
-      /* Pure CSS 4-corner tactical targeting reticle ticks + subtle holographic scanlines */
-      background-image:
-        linear-gradient(var(--avg-corner), var(--avg-corner)),
-        linear-gradient(var(--avg-corner), var(--avg-corner)),
-        linear-gradient(var(--avg-corner-alt), var(--avg-corner-alt)),
-        linear-gradient(var(--avg-corner-alt), var(--avg-corner-alt)),
-        linear-gradient(var(--avg-corner-alt), var(--avg-corner-alt)),
-        linear-gradient(var(--avg-corner-alt), var(--avg-corner-alt)),
-        linear-gradient(var(--avg-corner), var(--avg-corner)),
-        linear-gradient(var(--avg-corner), var(--avg-corner)),
-        repeating-linear-gradient(0deg, var(--avg-scanline) 0 1px, transparent 1px 4px);
-      background-size:
-        12px 2px, 2px 12px,
-        12px 2px, 2px 12px,
-        12px 2px, 2px 12px,
-        12px 2px, 2px 12px,
-        100% 100%;
-      background-position:
-        top left, top left,
-        top right, top right,
-        bottom left, bottom left,
-        bottom right, bottom right,
-        top left;
-      background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, repeat;
-      transition: border-color 0.16s ease, box-shadow 0.18s ease;
-    }
-    :root[data-skin="avengers"] .q-deck-card > .q-tile,
-    :root[data-skin="avengers"] .q-deck-stage[data-quota-deck="stacked"] .q-deck-card > .q-tile.highlight {
-      background-color: var(--ov-deck-front);
-    }
-    @media (hover: hover) {
-      :root[data-skin="avengers"] .card:hover,
-      :root[data-skin="avengers"] .standby-item:hover,
-      :root[data-skin="avengers"] .q-deck-card > .q-tile:hover,
-      :root[data-skin="avengers"] .msg-row:hover,
-      :root[data-skin="avengers"] .m-row:hover,
-      :root[data-skin="avengers"] .incident-log-card:hover {
-        border-color: var(--avg-corner-alt);
-        box-shadow: 0 0 0 1px var(--avg-corner-alt), 0 0 20px rgba(56, 189, 248, 0.24), var(--ac-shadow-sm);
-      }
-    }
-    :root[data-skin="avengers"] .tabs {
-      border-radius: 6px;
-      border: 1.5px solid var(--ac-card-border);
-      background-color: var(--ac-glass-strong);
-      background-image:
-        linear-gradient(var(--avg-corner), var(--avg-corner)),
-        linear-gradient(var(--avg-corner), var(--avg-corner)),
-        linear-gradient(var(--avg-corner), var(--avg-corner)),
-        linear-gradient(var(--avg-corner), var(--avg-corner)),
-        repeating-linear-gradient(0deg, var(--avg-scanline) 0 1px, transparent 1px 4px);
-      background-size: 14px 2px, 14px 2px, 14px 2px, 14px 2px, 100% 100%;
-      background-position: top left, top right, bottom left, bottom right, top left;
-      background-repeat: no-repeat, no-repeat, no-repeat, no-repeat, repeat;
-    }
-    :root[data-skin="avengers"] .tab.tab-hub {
-      border: 2px solid var(--avg-corner);
-    }
-    :root[data-skin="avengers"] .standby-cmd-btn,
-    :root[data-skin="avengers"] .pill-btn,
-    :root[data-skin="avengers"] .skin-gallery-trigger,
-    :root[data-skin="avengers"] .theme-switcher,
-    :root[data-skin="avengers"] .hdr-chip,
-    :root[data-skin="avengers"] .badge {
-      border-radius: 4px;
-    }
-
-    /* =========================================================================
        Responsive Adaptation (Narrow 300px-440px Aux Pane -> Wide Desktop)
        ========================================================================= */
     @media (max-width: 640px) {
@@ -10044,42 +8822,6 @@
           <circle cx="960" cy="360" r="7" fill="#F472B6" fill-opacity="0.38"/>
         </g>
       </svg>
-      <svg class="plx-mid-svg plx-mid-tokusatsu" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" fill="none">
-        <defs>
-          <radialGradient id="plxTokuGlow" cx="50%" cy="46%" r="48%">
-            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.34"/>
-            <stop offset="52%" stop-color="#0284c7" stop-opacity="0.12"/>
-            <stop offset="100%" stop-color="#dc2626" stop-opacity="0"/>
-          </radialGradient>
-        </defs>
-        <circle cx="600" cy="390" r="320" fill="url(#plxTokuGlow)"/>
-        <circle cx="600" cy="390" r="210" stroke="#38bdf8" stroke-opacity="0.36" stroke-width="1.5" stroke-dasharray="18 10"/>
-        <circle cx="600" cy="390" r="286" stroke="#ef4444" stroke-opacity="0.28" stroke-width="1.2" stroke-dasharray="42 18 8 18"/>
-        <path d="M260 390h90M850 390h90M600 90v70M600 620v70" stroke="#7dd3fc" stroke-opacity="0.32" stroke-width="1.4"/>
-      </svg>
-      <svg class="plx-mid-svg plx-mid-meadow" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" fill="none">
-        <g opacity="0.52" fill="#ffffff">
-          <path d="M120 180c0-26 22-46 49-46 16 0 30 7 39 18 7-4 16-7 25-7 25 0 45 19 45 43 0 2-0.2 4-0.5 6H122c-1.3-4-2-9-2-14z"/>
-          <path d="M840 148c0-22 19-40 42-40 13 0 25 6 33 15 6-3 13-5 21-5 21 0 38 16 38 36 0 2-0.2 3-0.4 5H842c-1.3-3-2-7-2-11z"/>
-          <path d="M510 112c0-18 15-32 34-32 11 0 20 5 27 12 5-3 11-4 17-4 17 0 31 13 31 29 0 1.4-0.1 2.7-0.3 4H511c-0.7-2.7-1-5.8-1-9z"/>
-        </g>
-        <g opacity="0.48" fill="#fef08a">
-          <circle cx="290" cy="320" r="4"/>
-          <circle cx="420" cy="240" r="3"/>
-          <circle cx="760" cy="290" r="4.5"/>
-          <circle cx="930" cy="370" r="3.5"/>
-          <circle cx="630" cy="430" r="3"/>
-        </g>
-      </svg>
-      <svg class="plx-mid-svg plx-mid-avengers" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" fill="none">
-        <g stroke="#38bdf8" stroke-opacity="0.34">
-          <circle cx="600" cy="400" r="168" stroke-width="1.5" stroke-dasharray="10 6"/>
-          <circle cx="600" cy="400" r="245" stroke-width="1" stroke-dasharray="36 14 4 14"/>
-          <circle cx="600" cy="400" r="315" stroke="#e5b84b" stroke-opacity="0.30" stroke-width="1.2" stroke-dasharray="64 24"/>
-          <path d="M350 400h70M780 400h70M600 150v70M600 580v70" stroke-width="1.2"/>
-          <path d="M460 260l28 28M740 260l-28 28M460 540l28-28M740 540l-28-28" stroke="#e5b84b" stroke-opacity="0.36" stroke-width="1.2"/>
-        </g>
-      </svg>
     </div>
     <div class="plx-layer plx-near" data-plx-depth="2.2">
       <svg class="plx-near-svg plx-near-lumina" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" fill="none">
@@ -10120,24 +8862,22 @@
       </div>
 
       <div class="header-actions">
-        <div id="skinSwitcher" class="skin-switcher" role="group" aria-label="界面皮肤切换">
-          <button type="button" id="skinGalleryTrigger" class="skin-gallery-trigger" aria-haspopup="true" aria-expanded="false" aria-controls="skinGalleryPopover" title="打开风格画廊切换皮肤">
+        <div id="skinSwitcher" class="skin-switcher" role="group" aria-label="界面主题切换">
+          <button type="button" id="skinGalleryTrigger" class="skin-gallery-trigger" aria-haspopup="true" aria-expanded="false" aria-controls="skinGalleryPopover" title="打开风格画廊切换主题">
             <span id="skinTriggerSwatch" class="skin-swatch sw-frosted" aria-hidden="true"></span>
             <span id="skinTriggerLabel" class="skin-trigger-lbl">毛玻璃</span>
-            <span id="skinTrigger25d" class="skin-25d-chip hidden">2.5D</span>
+            <span id="skinTrigger25d" class="skin-25d-chip">经典</span>
             <svg class="skin-trigger-caret" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M2.5 4.5 6 8l3.5-3.5"/>
             </svg>
           </button>
           <div id="skinGalleryPopover" class="skin-gallery-popover" role="dialog" aria-label="风格画廊">
             <div class="skin-gallery-head">
-              <span class="skin-gallery-title">风格画廊 · 9 套多模态视觉主题</span>
-              <span class="skin-gallery-sub">3 款重构旗舰 UI + 6 款经典/2.5D</span>
+              <span class="skin-gallery-title">风格画廊 · 4 套精选主题</span>
+              <span class="skin-gallery-sub">经典 · 唯美 · 科技 · 可爱（均支持明暗双色）</span>
             </div>
             <div class="skin-gallery-grid">
-              <div class="skin-gallery-sec-hdr is-flagship">✦ 全新重构旗舰 UI · 唯美 / 科技 / 可爱</div>
-              <div class="skin-gallery-sec-hdr is-classic">经典质感与 2.5D 剧场皮肤</div>
-              <button type="button" class="skin-gallery-card sg-card-frosted active" data-skin-set="frosted" aria-pressed="true" title="毛玻璃皮肤 (Frosted)">
+              <button type="button" class="skin-gallery-card sg-card-frosted active" data-skin-set="frosted" aria-pressed="true" title="经典 · 毛玻璃 (Classic Frosted)">
                 <span class="skin-card-thumb th-frosted" aria-hidden="true">
                   <span class="skin-card-badge">经典</span>
                 </span>
@@ -10149,100 +8889,40 @@
                   <span class="skin-card-desc">通透雾面玻璃质感</span>
                 </span>
               </button>
-              <button type="button" class="skin-gallery-card sg-card-lumina" data-skin-set="lumina" aria-pressed="false" title="流光艺境 · Silk Aurora Atelier (唯美旗舰重构 UI)">
+              <button type="button" class="skin-gallery-card sg-card-lumina" data-skin-set="lumina" aria-pressed="false" title="唯美 · 流光艺境 (Lumina Atelier)">
                 <span class="skin-card-thumb th-lumina" aria-hidden="true">
-                  <span class="skin-card-badge is-lumina">唯美 UI</span>
+                  <span class="skin-card-badge is-lumina">唯美</span>
                 </span>
                 <span class="skin-card-meta">
                   <span class="skin-card-head-row">
                     <span class="skin-card-name"><span class="skin-swatch sw-lumina" aria-hidden="true"></span>流光艺境</span>
                     <span class="skin-card-check" aria-hidden="true">✓</span>
                   </span>
-                  <span class="skin-card-desc">丝绸极光与高定水晶画廊</span>
+                  <span class="skin-card-desc">丝绸极光与水晶画廊</span>
                 </span>
               </button>
-              <button type="button" class="skin-gallery-card sg-card-aegis" data-skin-set="aegis" aria-pressed="false" title="星舰战术舱 · Orbital Command Deck (科技旗舰重构 UI)">
+              <button type="button" class="skin-gallery-card sg-card-aegis" data-skin-set="aegis" aria-pressed="false" title="科技 · 星舰战术舱 (Aegis Tactical Deck)">
                 <span class="skin-card-thumb th-aegis" aria-hidden="true">
-                  <span class="skin-card-badge is-aegis">科技 UI</span>
+                  <span class="skin-card-badge is-aegis">科技</span>
                 </span>
                 <span class="skin-card-meta">
                   <span class="skin-card-head-row">
                     <span class="skin-card-name"><span class="skin-swatch sw-aegis" aria-hidden="true"></span>星舰战术舱</span>
                     <span class="skin-card-check" aria-hidden="true">✓</span>
                   </span>
-                  <span class="skin-card-desc">轨道战情室与实时遥测舱</span>
+                  <span class="skin-card-desc">轨道战情室与实时遥测</span>
                 </span>
               </button>
-              <button type="button" class="skin-gallery-card sg-card-mochi" data-skin-set="mochi" aria-pressed="false" title="蜜糖蚁国 · Honey Mochi Diorama (可爱旗舰重构 UI)">
+              <button type="button" class="skin-gallery-card sg-card-mochi" data-skin-set="mochi" aria-pressed="false" title="可爱 · 蜜糖蚁国 (Mochi Ant Kingdom)">
                 <span class="skin-card-thumb th-mochi" aria-hidden="true">
-                  <span class="skin-card-badge is-mochi">可爱 UI</span>
+                  <span class="skin-card-badge is-mochi">可爱</span>
                 </span>
                 <span class="skin-card-meta">
                   <span class="skin-card-head-row">
                     <span class="skin-card-name"><span class="skin-swatch sw-mochi" aria-hidden="true"></span>蜜糖蚁国</span>
                     <span class="skin-card-check" aria-hidden="true">✓</span>
                   </span>
-                  <span class="skin-card-desc">Q版麻薯团子与波霸奶茶屋</span>
-                </span>
-              </button>
-              <button type="button" class="skin-gallery-card sg-card-tactile" data-skin-set="tactile" aria-pressed="false" title="手账硬边皮肤 (Tactile Ink)">
-                <span class="skin-card-thumb th-tactile" aria-hidden="true">
-                  <span class="skin-card-badge">经典</span>
-                </span>
-                <span class="skin-card-meta">
-                  <span class="skin-card-head-row">
-                    <span class="skin-card-name"><span class="skin-swatch sw-tactile" aria-hidden="true"></span>手账硬边</span>
-                    <span class="skin-card-check" aria-hidden="true">✓</span>
-                  </span>
-                  <span class="skin-card-desc">暖纸硬描印刷质感</span>
-                </span>
-              </button>
-              <button type="button" class="skin-gallery-card sg-card-cyber" data-skin-set="cyber" aria-pressed="false" title="生物荧光皮肤 (Cyber Amber)">
-                <span class="skin-card-thumb th-cyber" aria-hidden="true">
-                  <span class="skin-card-badge">经典</span>
-                </span>
-                <span class="skin-card-meta">
-                  <span class="skin-card-head-row">
-                    <span class="skin-card-name"><span class="skin-swatch sw-cyber" aria-hidden="true"></span>生物荧光</span>
-                    <span class="skin-card-check" aria-hidden="true">✓</span>
-                  </span>
-                  <span class="skin-card-desc">琥珀遥测赛博夜光</span>
-                </span>
-              </button>
-              <button type="button" class="skin-gallery-card sg-card-tokusatsu" data-skin-set="tokusatsu" aria-pressed="false" title="光之巨人皮肤 (Tokusatsu)">
-                <span class="skin-card-thumb th-tokusatsu" aria-hidden="true">
-                  <span class="skin-card-badge is-25d">2.5D</span>
-                </span>
-                <span class="skin-card-meta">
-                  <span class="skin-card-head-row">
-                    <span class="skin-card-name"><span class="skin-swatch sw-tokusatsu" aria-hidden="true"></span>光之巨人</span>
-                    <span class="skin-card-check" aria-hidden="true">✓</span>
-                  </span>
-                  <span class="skin-card-desc">机甲装甲与能量计时核</span>
-                </span>
-              </button>
-              <button type="button" class="skin-gallery-card sg-card-meadow" data-skin-set="meadow" aria-pressed="false" title="青青草原皮肤 (Meadow)">
-                <span class="skin-card-thumb th-meadow" aria-hidden="true">
-                  <span class="skin-card-badge is-25d">2.5D</span>
-                </span>
-                <span class="skin-card-meta">
-                  <span class="skin-card-head-row">
-                    <span class="skin-card-name"><span class="skin-swatch sw-meadow" aria-hidden="true"></span>青青草原</span>
-                    <span class="skin-card-check" aria-hidden="true">✓</span>
-                  </span>
-                  <span class="skin-card-desc">童话绘本气泡手绘风</span>
-                </span>
-              </button>
-              <button type="button" class="skin-gallery-card sg-card-avengers" data-skin-set="avengers" aria-pressed="false" title="复仇者战术皮肤 (Avengers)">
-                <span class="skin-card-thumb th-avengers" aria-hidden="true">
-                  <span class="skin-card-badge is-25d">2.5D</span>
-                </span>
-                <span class="skin-card-meta">
-                  <span class="skin-card-head-row">
-                    <span class="skin-card-name"><span class="skin-swatch sw-avengers" aria-hidden="true"></span>复仇者战术</span>
-                    <span class="skin-card-check" aria-hidden="true">✓</span>
-                  </span>
-                  <span class="skin-card-desc">史塔克全息瞄准 HUD</span>
+                  <span class="skin-card-desc">Q版麻薯团子与奶茶屋</span>
                 </span>
               </button>
             </div>
@@ -10285,7 +8965,7 @@
         </button>
       </div>
       <div class="header-right-grp">
-        <span id="pluginVersionTag" class="hdr-chip version-chip header-version-pill" title="当前 Ant Colony 插件版本">v1.5.0</span>
+        <span id="pluginVersionTag" class="hdr-chip version-chip header-version-pill" title="当前 Ant Colony 插件版本">v1.5.1</span>
         <button type="button" class="icon-btn header-menu-toggle" id="headerMenuToggle" popovertarget="headerMenu"
           aria-label="蚁群与版本菜单">⋯</button>
       </div>
@@ -10699,7 +9379,7 @@
         nestReplayTimer: null,
         nestReplaySpeed: 1,
         nestExpandAll: false,
-        pluginVersion: "1.5.0",
+        pluginVersion: "1.5.1",
         autoUpdateEnabled: false,
         autoUpdateToggling: false,
         updateChecking: false,
@@ -10813,23 +9493,18 @@
       const THEME_STORAGE_KEY = "ant-colony-theme-mode";
       const VALID_THEME_MODES = new Set(["auto", "light", "dark"]);
       const SKIN_STORAGE_KEY = "ant-colony-skin";
-      const VALID_SKINS = new Set(["frosted", "lumina", "aegis", "mochi", "tactile", "cyber", "tokusatsu", "meadow", "avengers"]);
-      const PARALLAX_SKINS = new Set(["lumina", "aegis", "mochi", "tokusatsu", "meadow", "avengers"]);
+      const VALID_SKINS = new Set(["frosted", "lumina", "aegis", "mochi"]);
+      const PARALLAX_SKINS = new Set(["lumina", "aegis", "mochi"]);
       const SKIN_UI_ARCH = {
         lumina: "editorial",
         aegis: "tactical",
         mochi: "kawaii"
       };
       const SKIN_META = {
-        frosted: { label: "毛玻璃", is25d: false, chip: "" },
+        frosted: { label: "毛玻璃", is25d: true, chip: "经典" },
         lumina: { label: "流光艺境", is25d: true, chip: "唯美" },
         aegis: { label: "星舰战术舱", is25d: true, chip: "科技" },
-        mochi: { label: "蜜糖蚁国", is25d: true, chip: "可爱" },
-        tactile: { label: "手账硬边", is25d: false, chip: "" },
-        cyber: { label: "生物荧光", is25d: false, chip: "" },
-        tokusatsu: { label: "光之巨人", is25d: true, chip: "2.5D" },
-        meadow: { label: "青青草原", is25d: true, chip: "2.5D" },
-        avengers: { label: "复仇者战术", is25d: true, chip: "2.5D" }
+        mochi: { label: "蜜糖蚁国", is25d: true, chip: "可爱" }
       };
 
       function loadInitialSkin() {
@@ -10853,7 +9528,7 @@
         const vw = window.innerWidth || document.documentElement.clientWidth || 360;
         const margin = 12;
         const rect = trig.getBoundingClientRect();
-        const popW = Math.min(416, Math.max(236, vw - margin * 2));
+        const popW = Math.min(356, Math.max(236, vw - margin * 2));
         pop.style.width = `${popW}px`;
         // Compensate for any ancestor CSS containing block (e.g. .header with backdrop-filter)
         pop.style.left = "0px";
@@ -10906,7 +9581,7 @@
 
       /* -----------------------------------------------------------------------
          Zero-Blocking Single-rAF 3-Layer 2.5D Parallax Engine
-         Active ONLY on tokusatsu / meadow / avengers when motion is allowed
+         Active ONLY on lumina / aegis / mochi when motion is allowed
          ----------------------------------------------------------------------- */
       const plxState = {
         active: false,
@@ -16676,7 +15351,7 @@
         ui.lastVersionUiSig = vSig;
 
         if (el.pluginVersionTag) {
-          const v = String(ui.pluginVersion || "1.5.0").replace(/^v/, "");
+          const v = String(ui.pluginVersion || "1.5.1").replace(/^v/, "");
           el.pluginVersionTag.textContent = `v${v}`;
         }
         if (el.autoUpdateToggleBtn && el.autoUpdateLabel) {

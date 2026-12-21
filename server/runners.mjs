@@ -1,4 +1,4 @@
-// Official CLI Runner Engine for Ant Colony v1.5.0 (Codex CLI + DSH CLI only — NEVER reverse proxy)
+// Official CLI Runner Engine for Ant Colony v1.5.1 (Codex CLI + DSH CLI only — NEVER reverse proxy)
 import { execFile, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";

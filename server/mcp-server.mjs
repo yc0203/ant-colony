@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Ant Colony v1.5.0 MCP Stdio Server (Zero-dependency JSON-RPC 2.0 over newline-delimited stdio)
+// Ant Colony v1.5.1 MCP Stdio Server (Zero-dependency JSON-RPC 2.0 over newline-delimited stdio)
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
@@ -48,7 +48,7 @@ import { getQuotasWithAdvice } from "./quota.mjs";
 
 const SERVER_INFO = {
   name: "ant-colony",
-  version: "1.5.0"
+  version: "1.5.1"
 };
 
 const OPEN_BOARD_LINK = "[Open Ant Colony Board](sidecar://ant-colony/colony-board/)";

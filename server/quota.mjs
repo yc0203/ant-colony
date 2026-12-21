@@ -1,4 +1,4 @@
-// Ant Colony v1.5.0 Silent 3-Engine Quota Collector (Singleflight + 5m TTL + SQLite quota_cache)
+// Ant Colony v1.5.1 Silent 3-Engine Quota Collector (Singleflight + 5m TTL + SQLite quota_cache)
 // STRICT POLICY: NEVER reads auth.json, .credentials.yaml, or any raw credentials/tokens.
 // 1. Antigravity: Official local LS RPC GetCascadeModelConfigData (x-codeium-csrf-token from host env)
 // 2. Codex CLI: Background auto-refresh reads read-only state_5.sqlite rollout JSONL (0 processes, 0 popups);
@@ -913,7 +913,7 @@ export function fetchCodexQuotaLive({
       params: {
         clientInfo: {
           name: "ant-colony",
-          version: "1.5.0"
+          version: "1.5.1"
         }
       }
     });

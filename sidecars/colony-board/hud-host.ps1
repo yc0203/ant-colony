@@ -7,7 +7,7 @@ param(
     [string]$ColonyId = "",
     [ValidateSet("auto", "light", "dark")]
     [string]$Theme = "auto",
-    [ValidateSet("frosted", "lumina", "aegis", "mochi", "tactile", "cyber", "tokusatsu", "meadow", "avengers")]
+    [ValidateSet("frosted", "lumina", "aegis", "mochi")]
     [string]$Skin = "frosted",
     [int]$ParentPid = 0,
     [switch]$SelfTest
@@ -21,7 +21,7 @@ $ApiBase = ($ApiBase + "").Trim().TrimEnd("/")
 if (-not $ApiBase) { $ApiBase = "http://127.0.0.1:39420" }
 $script:ExplicitTheme = $PSBoundParameters.ContainsKey("Theme") -and ($Theme -ne "auto")
 $script:ExplicitSkin = $PSBoundParameters.ContainsKey("Skin")
-$script:HudSkins = @("frosted", "lumina", "aegis", "mochi", "tactile", "cyber", "tokusatsu", "meadow", "avengers")
+$script:HudSkins = @("frosted", "lumina", "aegis", "mochi")
 $script:ExplicitColonyId = ($ColonyId + "").Trim()
 
 if ($ParentPid -le 0 -and $env:ANT_COLONY_HUD_PARENT_PID) {
@@ -1444,7 +1444,7 @@ $script:HudXaml = @'
                                       Stretch="Uniform" Width="11.5" Height="11.5"/>
                             </Button>
                             <!-- Skin Switcher -->
-                            <Button x:Name="BtnSkin" Style="{StaticResource CircleIconBtnStyle}" Margin="0,0,4,0" ToolTip="切换皮肤：毛玻璃 / 手账 / 荧光">
+                            <Button x:Name="BtnSkin" Style="{StaticResource CircleIconBtnStyle}" Margin="0,0,4,0" ToolTip="切换主题：经典 / 唯美 / 科技 / 可爱">
                                 <Path x:Name="IconSkin" Data="M12,3A9,9 0 0,0 3,12A9,9 0 0,0 12,21A1.5,1.5 0 0,0 13.5,19.5C13.5,19.11 13.35,18.76 13.11,18.5C12.88,18.23 12.73,17.88 12.73,17.5A1.5,1.5 0 0,1 14.23,16H16A5,5 0 0,0 21,11C21,6.58 16.97,3 12,3M6.5,12A1.5,1.5 0 0,1 5,10.5A1.5,1.5 0 0,1 6.5,9A1.5,1.5 0 0,1 8,10.5A1.5,1.5 0 0,1 6.5,12M9.5,8A1.5,1.5 0 0,1 8,6.5A1.5,1.5 0 0,1 9.5,5A1.5,1.5 0 0,1 11,6.5A1.5,1.5 0 0,1 9.5,8M14.5,8A1.5,1.5 0 0,1 13,6.5A1.5,1.5 0 0,1 14.5,5A1.5,1.5 0 0,1 16,6.5A1.5,1.5 0 0,1 14.5,8M17.5,12A1.5,1.5 0 0,1 16,10.5A1.5,1.5 0 0,1 17.5,9A1.5,1.5 0 0,1 19,10.5A1.5,1.5 0 0,1 17.5,12Z"
                                       Stretch="Uniform" Width="12" Height="12"/>
                             </Button>
@@ -1694,96 +1694,6 @@ function New-HudSkinPalette {
                 }
             }
         }
-        "tokusatsu" {
-            $geometry = @{
-                BorderThickness = 1.5; GoalBorderThickness = 1.0
-                PillRadius = 9.0; CardRadius = 12.0; InnerRadius = 8.0
-                ControlRadius = 6.0; DanmakuRadius = 8.0
-                ShadowBlur = 12.0; CardShadowBlur = 20.0
-                ShadowDepth = 4.0; CardShadowDepth = 6.0
-                ShadowOpacity = $(if ($IsDark) { 0.52 } else { 0.22 })
-                GoalShadowOpacity = $(if ($IsDark) { 0.18 } else { 0.09 })
-            }
-            $colors = if ($IsDark) {
-                @{
-                    Base = "#0B1224"; Rim = "#16223C"; Inner = "#121E35"; Surface = "#1B2D4A"; Hover = "#253A58"
-                    Line = "#556B89"; Strong = "#7A91AE"; Shadow = "#030817"
-                    Fg = "#F4F7FC"; Secondary = "#CBDAEE"; Muted = "#A7BDD9"; Faint = "#A0B6D2"
-                    Accent = "#38BDF8"; AccentInk = "#0B1224"; Detail = "#EF4444"; Energy = "#38BDF8"
-                    Native = "#CAA8FF"; Done = "#6EE7B7"; Dsh = "#7DD3FC"
-                    Warn = "#FCD34D"; WarnEdge = "#FCD34D"; Error = "#FF9191"; ErrorBg = "#351D2C"
-                }
-            } else {
-                @{
-                    Base = "#F4F7FC"; Rim = "#FFFFFF"; Inner = "#FFFFFF"; Surface = "#E5EDF6"; Hover = "#DCE7F4"
-                    Line = "#94A3B8"; Strong = "#64748B"; Shadow = "#233F60"
-                    Fg = "#17243A"; Secondary = "#324863"; Muted = "#455B73"; Faint = "#4E6178"
-                    Accent = "#B91C1C"; AccentInk = "#FFFFFF"; Detail = "#DC2626"; Energy = "#0284C7"
-                    Native = "#6D28A7"; Done = "#146449"; Dsh = "#075985"
-                    Warn = "#854D0E"; WarnEdge = "#D97706"; Error = "#A61B1B"; ErrorBg = "#FCE8EA"
-                }
-            }
-        }
-        "meadow" {
-            $geometry = @{
-                BorderThickness = 2.0; GoalBorderThickness = 2.0
-                PillRadius = 18.0; CardRadius = 25.0; InnerRadius = 17.0
-                ControlRadius = 12.0; DanmakuRadius = 16.0
-                ShadowBlur = 0.0; CardShadowBlur = 0.0
-                ShadowDepth = 3.0; CardShadowDepth = 4.0
-                ShadowOpacity = 0.95
-                GoalShadowOpacity = 0.0
-            }
-            $colors = if ($IsDark) {
-                @{
-                    Base = "#16221C"; Rim = "#16221C"; Inner = "#1D3025"; Surface = "#26392D"; Hover = "#304537"
-                    Line = "#A96827"; Strong = "#D97706"; Shadow = "#0A110D"
-                    Fg = "#FFF8E2"; Secondary = "#F1DEB9"; Muted = "#D3C3A3"; Faint = "#C9B996"
-                    Accent = "#4ADE80"; AccentInk = "#16221C"; Detail = "#4ADE80"; Energy = "#FBBF24"
-                    Native = "#E0B9F7"; Done = "#86EFAC"; Dsh = "#8DDAFB"
-                    Warn = "#FBBF24"; WarnEdge = "#FBBF24"; Error = "#FFAAA2"; ErrorBg = "#382922"
-                }
-            } else {
-                @{
-                    Base = "#FFFDF2"; Rim = "#FFFDF2"; Inner = "#FFFFFA"; Surface = "#F4ECD6"; Hover = "#EDE1C5"
-                    Line = "#4A321F"; Strong = "#4A321F"; Shadow = "#4A321F"
-                    Fg = "#362515"; Secondary = "#4A321F"; Muted = "#62472F"; Faint = "#684E37"
-                    Accent = "#166534"; AccentInk = "#FFFFFF"; Detail = "#16A34A"; Energy = "#0EA5E9"
-                    Native = "#6D358A"; Done = "#166534"; Dsh = "#0C5682"
-                    Warn = "#814A0C"; WarnEdge = "#EAB308"; Error = "#A62B20"; ErrorBg = "#FDE9E1"
-                }
-            }
-        }
-        "avengers" {
-            $geometry = @{
-                BorderThickness = 1.0; GoalBorderThickness = 1.0
-                PillRadius = 4.0; CardRadius = 6.0; InnerRadius = 5.0
-                ControlRadius = 4.0; DanmakuRadius = 4.0
-                ShadowBlur = 13.0; CardShadowBlur = 22.0
-                ShadowDepth = 4.0; CardShadowDepth = 6.0
-                ShadowOpacity = $(if ($IsDark) { 0.52 } else { 0.22 })
-                GoalShadowOpacity = $(if ($IsDark) { 0.18 } else { 0.09 })
-            }
-            $colors = if ($IsDark) {
-                @{
-                    Base = "#0A1120"; Rim = "#12223B"; Inner = "#101C30"; Surface = "#17283F"; Hover = "#203550"
-                    Line = "#A98941"; Strong = "#E5B84B"; Shadow = "#030713"
-                    Fg = "#EEF6FF"; Secondary = "#C8DBEF"; Muted = "#A7BDD7"; Faint = "#9EBCD5"
-                    Accent = "#38BDF8"; AccentInk = "#0A1120"; Detail = "#F43F5E"; Energy = "#38BDF8"
-                    Native = "#C6AEFF"; Done = "#6EE7B7"; Dsh = "#7DD3FC"
-                    Warn = "#E5B84B"; WarnEdge = "#E5B84B"; Error = "#FF8EAA"; ErrorBg = "#331C33"
-                }
-            } else {
-                @{
-                    Base = "#F1F6FD"; Rim = "#FBFDFF"; Inner = "#FBFDFF"; Surface = "#E4EDF8"; Hover = "#DCE8F5"
-                    Line = "#B48422"; Strong = "#B48422"; Shadow = "#253D5E"
-                    Fg = "#0D192B"; Secondary = "#293E57"; Muted = "#455A73"; Faint = "#4E6178"
-                    Accent = "#075985"; AccentInk = "#FFFFFF"; Detail = "#B48422"; Energy = "#0284C7"
-                    Native = "#63418C"; Done = "#146449"; Dsh = "#075985"
-                    Warn = "#79510D"; WarnEdge = "#B48422"; Error = "#A51D3E"; ErrorBg = "#FBE7EE"
-                }
-            }
-        }
     }
 
     $brush = @{}
@@ -1876,331 +1786,9 @@ function Get-HudCornerRadius {
 function Get-ThemePalette {
     param(
         [bool]$IsDark,
-        [ValidateSet("frosted", "lumina", "aegis", "mochi", "tactile", "cyber", "tokusatsu", "meadow", "avengers")]
+        [ValidateSet("frosted", "lumina", "aegis", "mochi")]
         [string]$Skin = "frosted"
     )
-    if ($Skin -eq "tactile") {
-        if ($IsDark) {
-            return @{
-                IsDark               = $true
-                Skin                 = "tactile"
-                BorderThickness      = 1.6
-                GoalBorderThickness  = 1.5
-                ShadowColor          = "#09090B"
-                ShadowBlur           = 0.0
-                ShadowDepth          = 3.0
-                CardShadowBlur       = 0.0
-                CardShadowDepth      = 4.0
-                ShadowOpacity        = 0.95
-                GoalShadowOpacity    = 0.0
-                PillBg               = ConvertTo-Brush "#FF222227"
-                PillBorder           = ConvertTo-Brush "#FF52525B"
-                CardBg               = ConvertTo-Brush "#FF222227"
-                CardBorder           = ConvertTo-Brush "#FF71717A"
-                GoalBg               = ConvertTo-Brush "#FF292930"
-                GoalBorder           = ConvertTo-Brush "#FF52525B"
-                PickerBg             = ConvertTo-Brush "#FF232329"
-                PickerBorder         = ConvertTo-Brush "#FF71717A"
-                PickerItemHover      = ConvertTo-Brush "#33BEF264"
-                TextPrimary          = ConvertTo-Brush "#FFF4F0E6"
-                TextSecondary        = ConvertTo-Brush "#FFD6D1C4"
-                TextMuted            = ConvertTo-Brush "#FFA1A1AA"
-                Divider              = ConvertTo-Brush "#33F4F0E6"
-                TrackBg              = ConvertTo-Brush "#FF34343D"
-                BarFill              = New-LinearBrush "#FFBEF264" "#FF22D3EE" 0 0 1 0
-                TickFilled           = ConvertTo-Brush "#FFBEF264"
-                TickEmpty            = ConvertTo-Brush "#FF52525B"
-                FollowOnBg           = ConvertTo-Brush "#FFBEF264"
-                FollowOnBorder       = ConvertTo-Brush "#FF09090B"
-                FollowOnFg           = ConvertTo-Brush "#FF18181B"
-                FollowOffBg          = ConvertTo-Brush "#FF2F2F37"
-                FollowOffBorder      = ConvertTo-Brush "#FF52525B"
-                FollowOffFg          = ConvertTo-Brush "#FFD6D1C4"
-                DanmakuBtnBg         = ConvertTo-Brush "#FF2F2F37"
-                DanmakuBtnBorder     = ConvertTo-Brush "#FF52525B"
-                DanmakuBtnFg         = ConvertTo-Brush "#FFF4F0E6"
-                IconBtnBg            = ConvertTo-Brush "#FF2C2C34"
-                IconBtnBorder        = ConvertTo-Brush "#FF52525B"
-                IconBtnFg            = ConvertTo-Brush "#FFF4F0E6"
-                IconBtnActiveBg      = ConvertTo-Brush "#33BEF264"
-                IconBtnActiveBorder  = ConvertTo-Brush "#FFBEF264"
-                IconBtnActiveFg      = ConvertTo-Brush "#FFBEF264"
-                PctPillBg            = ConvertTo-Brush "#FF2F2F37"
-                PctPillFg            = ConvertTo-Brush "#FFF4F0E6"
-                AgColor              = ConvertTo-Brush "#FFA78BFA"
-                CodexColor           = ConvertTo-Brush "#FF34D399"
-                DshColor             = ConvertTo-Brush "#FF22D3EE"
-                ErrorColor           = ConvertTo-Brush "#FFF87171"
-                WarnColor            = ConvertTo-Brush "#FFFACC15"
-                IdleColor            = ConvertTo-Brush "#FFA1A1AA"
-                RowBgNative          = ConvertTo-Brush "#FF2B2838"
-                RowBgCodex           = ConvertTo-Brush "#FF21312B"
-                RowBgDsh             = ConvertTo-Brush "#FF1E2D38"
-                RowBgError           = ConvertTo-Brush "#FF362024"
-                RowBgDone            = ConvertTo-Brush "#FF28282F"
-                RowHighlightBorder   = ConvertTo-Brush "#FFF87171"
-                BadgeNativeBg        = ConvertTo-Brush "#FF8B5CF6"
-                BadgeCodexBg         = ConvertTo-Brush "#FF10B981"
-                BadgeDshBg           = ConvertTo-Brush "#FF0891B2"
-                BadgeErrorBg         = ConvertTo-Brush "#FFEF4444"
-                BadgeDoneBg          = ConvertTo-Brush "#FF3F3F46"
-                BadgeFg              = ConvertTo-Brush "#FFFFFFFF"
-                DanmakuNativeBg      = ConvertTo-Brush "#FF262136"
-                DanmakuNativeBorder  = ConvertTo-Brush "#FFA78BFA"
-                DanmakuCodexBg       = ConvertTo-Brush "#FF1B2E26"
-                DanmakuCodexBorder   = ConvertTo-Brush "#FF34D399"
-                DanmakuDshBg         = ConvertTo-Brush "#FF182A34"
-                DanmakuDshBorder     = ConvertTo-Brush "#FF22D3EE"
-                DanmakuDoneBg        = ConvertTo-Brush "#FF1F2B1D"
-                DanmakuDoneBorder    = ConvertTo-Brush "#FFBEF264"
-                DanmakuErrorBg       = ConvertTo-Brush "#FF31171B"
-                DanmakuErrorBorder   = ConvertTo-Brush "#FFF87171"
-                DanmakuWarnBg        = ConvertTo-Brush "#FF312A16"
-                DanmakuWarnBorder    = ConvertTo-Brush "#FFFACC15"
-                DanmakuFg            = ConvertTo-Brush "#FFF4F0E6"
-            }
-        }
-        return @{
-            IsDark               = $false
-            Skin                 = "tactile"
-            BorderThickness      = 1.6
-            GoalBorderThickness  = 1.5
-            ShadowColor          = "#18181B"
-            ShadowBlur           = 0.0
-            ShadowDepth          = 3.0
-            CardShadowBlur       = 0.0
-            CardShadowDepth      = 4.0
-            ShadowOpacity        = 0.95
-            GoalShadowOpacity    = 0.0
-            PillBg               = ConvertTo-Brush "#FFFFFDF8"
-            PillBorder           = ConvertTo-Brush "#FF18181B"
-            CardBg               = ConvertTo-Brush "#FFFFFDF8"
-            CardBorder           = ConvertTo-Brush "#FF18181B"
-            GoalBg               = ConvertTo-Brush "#FFFFFFFF"
-            GoalBorder           = ConvertTo-Brush "#FF18181B"
-            PickerBg             = ConvertTo-Brush "#FFFFFDF8"
-            PickerBorder         = ConvertTo-Brush "#FF18181B"
-            PickerItemHover      = ConvertTo-Brush "#FFECFCCB"
-            TextPrimary          = ConvertTo-Brush "#FF18181B"
-            TextSecondary        = ConvertTo-Brush "#FF333338"
-            TextMuted            = ConvertTo-Brush "#FF57534E"
-            Divider              = ConvertTo-Brush "#3818181B"
-            TrackBg              = ConvertTo-Brush "#FFE6DCC9"
-            BarFill              = New-LinearBrush "#FFA3E635" "#FFFACC15" 0 0 1 0
-            TickFilled           = ConvertTo-Brush "#FF4D7C0F"
-            TickEmpty            = ConvertTo-Brush "#FFA8A29E"
-            FollowOnBg           = ConvertTo-Brush "#FFA3E635"
-            FollowOnBorder       = ConvertTo-Brush "#FF18181B"
-            FollowOnFg           = ConvertTo-Brush "#FF18181B"
-            FollowOffBg          = ConvertTo-Brush "#FFEFE8DA"
-            FollowOffBorder      = ConvertTo-Brush "#FF18181B"
-            FollowOffFg          = ConvertTo-Brush "#FF333338"
-            DanmakuBtnBg         = ConvertTo-Brush "#FFEFE8DA"
-            DanmakuBtnBorder     = ConvertTo-Brush "#FF18181B"
-            DanmakuBtnFg         = ConvertTo-Brush "#FF18181B"
-            IconBtnBg            = ConvertTo-Brush "#FFFFFFFF"
-            IconBtnBorder        = ConvertTo-Brush "#FF18181B"
-            IconBtnFg            = ConvertTo-Brush "#FF18181B"
-            IconBtnActiveBg      = ConvertTo-Brush "#FFECFCCB"
-            IconBtnActiveBorder  = ConvertTo-Brush "#FF18181B"
-            IconBtnActiveFg      = ConvertTo-Brush "#FF3F6212"
-            PctPillBg            = ConvertTo-Brush "#FFEFE8DA"
-            PctPillFg            = ConvertTo-Brush "#FF18181B"
-            AgColor              = ConvertTo-Brush "#FF7C3AED"
-            CodexColor           = ConvertTo-Brush "#FF059669"
-            DshColor             = ConvertTo-Brush "#FF0E7490"
-            ErrorColor           = ConvertTo-Brush "#FFDC2626"
-            WarnColor            = ConvertTo-Brush "#FFD97706"
-            IdleColor            = ConvertTo-Brush "#FF78716C"
-            RowBgNative          = ConvertTo-Brush "#FFF6F1E7"
-            RowBgCodex           = ConvertTo-Brush "#FFF6F1E7"
-            RowBgDsh             = ConvertTo-Brush "#FFF6F1E7"
-            RowBgError           = ConvertTo-Brush "#FFFEE2E2"
-            RowBgDone            = ConvertTo-Brush "#FFF6F1E7"
-            RowHighlightBorder   = ConvertTo-Brush "#FFDC2626"
-            BadgeNativeBg        = ConvertTo-Brush "#FF7C3AED"
-            BadgeCodexBg         = ConvertTo-Brush "#FF059669"
-            BadgeDshBg           = ConvertTo-Brush "#FF0E7490"
-            BadgeErrorBg         = ConvertTo-Brush "#FFDC2626"
-            BadgeDoneBg          = ConvertTo-Brush "#FF57534E"
-            BadgeFg              = ConvertTo-Brush "#FFFFFFFF"
-            DanmakuNativeBg      = ConvertTo-Brush "#FFF3EEFF"
-            DanmakuNativeBorder  = ConvertTo-Brush "#FF18181B"
-            DanmakuCodexBg       = ConvertTo-Brush "#FFECFCCB"
-            DanmakuCodexBorder   = ConvertTo-Brush "#FF18181B"
-            DanmakuDshBg         = ConvertTo-Brush "#FFE0F7FA"
-            DanmakuDshBorder     = ConvertTo-Brush "#FF18181B"
-            DanmakuDoneBg        = ConvertTo-Brush "#FFECFCCB"
-            DanmakuDoneBorder    = ConvertTo-Brush "#FF18181B"
-            DanmakuErrorBg       = ConvertTo-Brush "#FFFEE2E2"
-            DanmakuErrorBorder   = ConvertTo-Brush "#FFDC2626"
-            DanmakuWarnBg        = ConvertTo-Brush "#FFFEF3C7"
-            DanmakuWarnBorder    = ConvertTo-Brush "#FF18181B"
-            DanmakuFg            = ConvertTo-Brush "#FF18181B"
-        }
-    }
-
-    if ($Skin -eq "cyber") {
-        if ($IsDark) {
-            return @{
-                IsDark               = $true
-                Skin                 = "cyber"
-                BorderThickness      = 1.0
-                GoalBorderThickness  = 1.0
-                ShadowColor          = "#0891B2"
-                ShadowBlur           = 22.0
-                ShadowDepth          = 4.0
-                CardShadowBlur       = 24.0
-                CardShadowDepth      = 5.0
-                ShadowOpacity        = 0.42
-                GoalShadowOpacity    = 0.22
-                PillBg               = New-LinearBrush "#F20C1322" "#F4070B14" 0 0 0 1
-                PillBorder           = ConvertTo-Brush "#7322D3EE"
-                CardBg               = New-LinearBrush "#F40A101E" "#F6060A13" 0 0 0 1
-                CardBorder           = ConvertTo-Brush "#7A22D3EE"
-                GoalBg               = ConvertTo-Brush "#D9101A2E"
-                GoalBorder           = ConvertTo-Brush "#4D22D3EE"
-                PickerBg             = ConvertTo-Brush "#F50B1220"
-                PickerBorder         = ConvertTo-Brush "#6622D3EE"
-                PickerItemHover      = ConvertTo-Brush "#33F59E0B"
-                TextPrimary          = ConvertTo-Brush "#FFEEF6FF"
-                TextSecondary        = ConvertTo-Brush "#FFBFD2E8"
-                TextMuted            = ConvertTo-Brush "#FF7F97B4"
-                Divider              = ConvertTo-Brush "#3822D3EE"
-                TrackBg              = ConvertTo-Brush "#FF17243E"
-                BarFill              = New-LinearBrush "#FFF59E0B" "#FF22D3EE" 0 0 1 0
-                TickFilled           = ConvertTo-Brush "#FFFBBF24"
-                TickEmpty            = ConvertTo-Brush "#FF2A4260"
-                FollowOnBg           = New-LinearBrush "#FFF59E0B" "#FFFBBF24" 0 0 1 0
-                FollowOnBorder       = ConvertTo-Brush "#99FBBF24"
-                FollowOnFg           = ConvertTo-Brush "#FF070B14"
-                FollowOffBg          = ConvertTo-Brush "#FF162238"
-                FollowOffBorder      = ConvertTo-Brush "#4D22D3EE"
-                FollowOffFg          = ConvertTo-Brush "#FFBFD2E8"
-                DanmakuBtnBg         = ConvertTo-Brush "#FF162238"
-                DanmakuBtnBorder     = ConvertTo-Brush "#4D22D3EE"
-                DanmakuBtnFg         = ConvertTo-Brush "#FFEEF6FF"
-                IconBtnBg            = ConvertTo-Brush "#FF101A2E"
-                IconBtnBorder        = ConvertTo-Brush "#4D22D3EE"
-                IconBtnFg            = ConvertTo-Brush "#FFBFD2E8"
-                IconBtnActiveBg      = ConvertTo-Brush "#33F59E0B"
-                IconBtnActiveBorder  = ConvertTo-Brush "#99F59E0B"
-                IconBtnActiveFg      = ConvertTo-Brush "#FFFBBF24"
-                PctPillBg            = ConvertTo-Brush "#FF17243E"
-                PctPillFg            = ConvertTo-Brush "#FFEEF6FF"
-                AgColor              = ConvertTo-Brush "#FFC084FC"
-                CodexColor           = ConvertTo-Brush "#FF22D3EE"
-                DshColor             = ConvertTo-Brush "#FFF59E0B"
-                ErrorColor           = ConvertTo-Brush "#FFFB7185"
-                WarnColor            = ConvertTo-Brush "#FFFBBF24"
-                IdleColor            = ConvertTo-Brush "#FF7F97B4"
-                RowBgNative          = New-LinearBrush "#3D7C3AED" "#1A0F172A" 0 0 1 0
-                RowBgCodex           = New-LinearBrush "#3806B6D4" "#1A0F172A" 0 0 1 0
-                RowBgDsh             = New-LinearBrush "#3DF59E0B" "#1A0F172A" 0 0 1 0
-                RowBgError           = New-LinearBrush "#4AFB7185" "#1A0F172A" 0 0 1 0
-                RowBgDone            = ConvertTo-Brush "#1A22D3EE"
-                RowHighlightBorder   = ConvertTo-Brush "#FFFB7185"
-                BadgeNativeBg        = ConvertTo-Brush "#FF7C3AED"
-                BadgeCodexBg         = ConvertTo-Brush "#FF0891B2"
-                BadgeDshBg           = ConvertTo-Brush "#FFD97706"
-                BadgeErrorBg         = ConvertTo-Brush "#FFE11D48"
-                BadgeDoneBg          = ConvertTo-Brush "#FF1E3252"
-                BadgeFg              = ConvertTo-Brush "#FFFFFFFF"
-                DanmakuNativeBg      = ConvertTo-Brush "#F0181532"
-                DanmakuNativeBorder  = ConvertTo-Brush "#FFC084FC"
-                DanmakuCodexBg       = ConvertTo-Brush "#F00D222B"
-                DanmakuCodexBorder   = ConvertTo-Brush "#FF22D3EE"
-                DanmakuDshBg         = ConvertTo-Brush "#F0251C0E"
-                DanmakuDshBorder     = ConvertTo-Brush "#FFF59E0B"
-                DanmakuDoneBg        = ConvertTo-Brush "#F00D222B"
-                DanmakuDoneBorder    = ConvertTo-Brush "#FF22D3EE"
-                DanmakuErrorBg       = ConvertTo-Brush "#F22A111D"
-                DanmakuErrorBorder   = ConvertTo-Brush "#FFFB7185"
-                DanmakuWarnBg        = ConvertTo-Brush "#F2291E0B"
-                DanmakuWarnBorder    = ConvertTo-Brush "#FFFBBF24"
-                DanmakuFg            = ConvertTo-Brush "#FFEEF6FF"
-            }
-        }
-        return @{
-            IsDark               = $false
-            Skin                 = "cyber"
-            BorderThickness      = 1.0
-            GoalBorderThickness  = 1.0
-            ShadowColor          = "#2D2010"
-            ShadowBlur           = 18.0
-            ShadowDepth          = 4.0
-            CardShadowBlur       = 22.0
-            CardShadowDepth      = 5.0
-            ShadowOpacity        = 0.18
-            GoalShadowOpacity    = 0.10
-            PillBg               = New-LinearBrush "#F4FCF9F3" "#F0F3ECE0" 0 0 0 1
-            PillBorder           = ConvertTo-Brush "#66B45309"
-            CardBg               = New-LinearBrush "#F6FDFAF5" "#F2EFE8DC" 0 0 0 1
-            CardBorder           = ConvertTo-Brush "#66B45309"
-            GoalBg               = ConvertTo-Brush "#FAFFFDF9"
-            GoalBorder           = ConvertTo-Brush "#40B45309"
-            PickerBg             = ConvertTo-Brush "#FAFFFDF9"
-            PickerBorder         = ConvertTo-Brush "#55B45309"
-            PickerItemHover      = ConvertTo-Brush "#26D97706"
-            TextPrimary          = ConvertTo-Brush "#FF1B2228"
-            TextSecondary        = ConvertTo-Brush "#FF3B4650"
-            TextMuted            = ConvertTo-Brush "#FF5D6770"
-            Divider              = ConvertTo-Brush "#33B45309"
-            TrackBg              = ConvertTo-Brush "#FFD9CCB9"
-            BarFill              = New-LinearBrush "#FFD97706" "#FF0F766E" 0 0 1 0
-            TickFilled           = ConvertTo-Brush "#FFB45309"
-            TickEmpty            = ConvertTo-Brush "#FFBFA98E"
-            FollowOnBg           = New-LinearBrush "#FFD97706" "#FFB45309" 0 0 1 0
-            FollowOnBorder       = ConvertTo-Brush "#FF92400E"
-            FollowOnFg           = ConvertTo-Brush "#FFFFFBEB"
-            FollowOffBg          = ConvertTo-Brush "#FFEEE6D8"
-            FollowOffBorder      = ConvertTo-Brush "#40B45309"
-            FollowOffFg          = ConvertTo-Brush "#FF3B4650"
-            DanmakuBtnBg         = ConvertTo-Brush "#FFEEE6D8"
-            DanmakuBtnBorder     = ConvertTo-Brush "#40B45309"
-            DanmakuBtnFg         = ConvertTo-Brush "#FF1B2228"
-            IconBtnBg            = ConvertTo-Brush "#FFFFFDF9"
-            IconBtnBorder        = ConvertTo-Brush "#40B45309"
-            IconBtnFg            = ConvertTo-Brush "#FF1B2228"
-            IconBtnActiveBg      = ConvertTo-Brush "#29D97706"
-            IconBtnActiveBorder  = ConvertTo-Brush "#FFB45309"
-            IconBtnActiveFg      = ConvertTo-Brush "#FF92400E"
-            PctPillBg            = ConvertTo-Brush "#FFEEE6D8"
-            PctPillFg            = ConvertTo-Brush "#FF1B2228"
-            AgColor              = ConvertTo-Brush "#FF7C3AED"
-            CodexColor           = ConvertTo-Brush "#FF0F766E"
-            DshColor             = ConvertTo-Brush "#FFB45309"
-            ErrorColor           = ConvertTo-Brush "#FFBE123C"
-            WarnColor            = ConvertTo-Brush "#FFB45309"
-            IdleColor            = ConvertTo-Brush "#FF7D868E"
-            RowBgNative          = ConvertTo-Brush "#00FFFFFF"
-            RowBgCodex           = ConvertTo-Brush "#00FFFFFF"
-            RowBgDsh             = ConvertTo-Brush "#00FFFFFF"
-            RowBgError           = ConvertTo-Brush "#18BE123C"
-            RowBgDone            = ConvertTo-Brush "#00FFFFFF"
-            RowHighlightBorder   = ConvertTo-Brush "#FFBE123C"
-            BadgeNativeBg        = ConvertTo-Brush "#FF7C3AED"
-            BadgeCodexBg         = ConvertTo-Brush "#FF0F766E"
-            BadgeDshBg           = ConvertTo-Brush "#FFB45309"
-            BadgeErrorBg         = ConvertTo-Brush "#FFBE123C"
-            BadgeDoneBg          = ConvertTo-Brush "#FF5D6770"
-            BadgeFg              = ConvertTo-Brush "#FFFFFFFF"
-            DanmakuNativeBg      = ConvertTo-Brush "#F0F2ECFE"
-            DanmakuNativeBorder  = ConvertTo-Brush "#997C3AED"
-            DanmakuCodexBg       = ConvertTo-Brush "#F0E6F7F5"
-            DanmakuCodexBorder   = ConvertTo-Brush "#FF0F766E"
-            DanmakuDshBg         = ConvertTo-Brush "#F0FDF3E4"
-            DanmakuDshBorder     = ConvertTo-Brush "#FFB45309"
-            DanmakuDoneBg        = ConvertTo-Brush "#F0E6F7F5"
-            DanmakuDoneBorder    = ConvertTo-Brush "#FF0F766E"
-            DanmakuErrorBg       = ConvertTo-Brush "#F2FDE8EC"
-            DanmakuErrorBorder   = ConvertTo-Brush "#FFBE123C"
-            DanmakuWarnBg        = ConvertTo-Brush "#F2FEF3C7"
-            DanmakuWarnBorder    = ConvertTo-Brush "#FFB45309"
-            DanmakuFg            = ConvertTo-Brush "#FF1B2228"
-        }
-    }
-
     if ($Skin -ne "frosted") {
         return (New-HudSkinPalette -IsDark $IsDark -Skin $Skin)
     }
@@ -2428,7 +2016,6 @@ if ($SelfTest) {
     )
     $expectedBorders = @{
         frosted = 1.2; lumina = 1.0; aegis = 1.2; mochi = 2.2
-        tactile = 1.6; cyber = 1.0; tokusatsu = 1.5; meadow = 2.0; avengers = 1.0
     }
     $paletteCombos = 0
     foreach ($sk in $script:HudSkins) {
@@ -2443,8 +2030,8 @@ if ($SelfTest) {
             }
             if ($null -eq [System.Windows.Media.ColorConverter]::ConvertFromString($pal.ShadowColor)) { throw "Missing shadow color in $sk/$dk" }
             if ($pal.BorderThickness -ne $expectedBorders[$sk]) { throw "Border thickness mismatch for $sk/$dk" }
-            if ($sk -in @("tactile", "meadow", "mochi") -and $pal.ShadowBlur -ne 0.0) { throw "Shadow blur mismatch for $sk/$dk" }
-            if ($sk -in @("lumina", "aegis", "mochi", "tokusatsu", "meadow", "avengers")) {
+            if ($sk -eq "mochi" -and $pal.ShadowBlur -ne 0.0) { throw "Shadow blur mismatch for $sk/$dk" }
+            if ($sk -in @("lumina", "aegis", "mochi")) {
                 if ($pal["EnergyColor"] -isnot [System.Windows.Media.SolidColorBrush]) { throw "Missing energy brush in $sk/$dk" }
                 foreach ($key in @("PillRadius", "CardRadius", "InnerRadius", "ControlRadius", "DanmakuRadius")) {
                     if ($pal[$key] -isnot [double] -or $pal[$key] -le 0) { throw "Invalid corner radius $key in $sk/$dk" }
@@ -2455,7 +2042,7 @@ if ($SelfTest) {
             $paletteCombos++
         }
     }
-    if ($paletteCombos -ne 18) { throw "Expected 18 skin x theme palettes" }
+    if ($paletteCombos -ne 8) { throw "Expected 8 skin x theme palettes" }
     $checksPassed++
 
     # 7.3 Verify Top-Center default anchor, 262px pill clamping & top-edge danmaku flip
@@ -2589,7 +2176,7 @@ if ($SelfTest) {
     try {
         $srv.Start()
         Start-Sleep -Milliseconds 60
-        $sent = [AntColonyHud.PipeIpcServer]::Send($testPipe, '{"action":"focus","theme":"dark","skin":"tactile"}', 1200)
+        $sent = [AntColonyHud.PipeIpcServer]::Send($testPipe, '{"action":"focus","theme":"dark","skin":"mochi"}', 1200)
         if (-not $sent) { throw "PipeIpcServer.Send returned false" }
         $got = $null
         for ($i = 0; $i -lt 20; $i++) {
@@ -2597,7 +2184,7 @@ if ($SelfTest) {
             if ($null -ne $got) { break }
             Start-Sleep -Milliseconds 30
         }
-        if ($got -notmatch '"action":"focus"' -or $got -notmatch '"skin":"tactile"') { throw "PipeIpcServer roundtrip failed: $got" }
+        if ($got -notmatch '"action":"focus"' -or $got -notmatch '"skin":"mochi"') { throw "PipeIpcServer roundtrip failed: $got" }
     } finally {
         $srv.Dispose()
     }
@@ -2939,11 +2526,6 @@ function Get-SkinDisplayName {
         "lumina"    { return "流光艺境" }
         "aegis"     { return "星舰战术" }
         "mochi"     { return "蜜糖蚁国" }
-        "tactile"   { return "手账" }
-        "cyber"     { return "荧光" }
-        "tokusatsu" { return "光之巨人" }
-        "meadow"    { return "青青草原" }
-        "avengers"  { return "复仇者战术" }
         default     { return "毛玻璃" }
     }
 }
@@ -2972,7 +2554,7 @@ function Apply-HudTheme {
     $script:PillPctText.Foreground = $p.TextSecondary
     $script:PillBarTrack.Background = $p.TrackBg
     $script:PillBarFill.Background = $p.BarFill
-    $pillTrackRadius = if ($skinName -in @("aegis", "avengers")) { 1.5 } else { 3.0 }
+    $pillTrackRadius = if ($skinName -eq "aegis") { 1.5 } else { 3.0 }
     $script:PillBarTrack.CornerRadius = New-Object System.Windows.CornerRadius($pillTrackRadius)
     $script:PillBarFill.CornerRadius = New-Object System.Windows.CornerRadius($pillTrackRadius)
     $script:PillBarGlow.Color = $progressGlow
@@ -3003,7 +2585,7 @@ function Apply-HudTheme {
     $script:GoalPctText.Foreground = $p.PctPillFg
     $script:GoalBarTrack.Background = $p.TrackBg
     $script:GoalBarFill.Background = $p.BarFill
-    $goalTrackRadius = if ($skinName -in @("aegis", "avengers")) { 2.0 } else { 4.0 }
+    $goalTrackRadius = if ($skinName -eq "aegis") { 2.0 } else { 4.0 }
     $script:GoalBarTrack.CornerRadius = New-Object System.Windows.CornerRadius($goalTrackRadius)
     $script:GoalBarFill.CornerRadius = New-Object System.Windows.CornerRadius($goalTrackRadius)
     $script:GoalBarGlow.Color = $progressGlow

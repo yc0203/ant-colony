@@ -1,4 +1,4 @@
-// Ant Colony Board Sidecar Server v1.5.0 (Zero-dependency ESM: SidecarApp + Standalone 127.0.0.1 HTTP dual mode)
+// Ant Colony Board Sidecar Server v1.5.1 (Zero-dependency ESM: SidecarApp + Standalone 127.0.0.1 HTTP dual mode)
 // Suppress Node 22 SQLite ExperimentalWarning BEFORE importing node:sqlite or store.mjs
 const origEmitWarning = process.emitWarning.bind(process);
 process.emitWarning = (warning, ...args) => {
@@ -136,7 +136,7 @@ const DEFAULT_MAX_CODEX_CONCURRENCY = 3;
 const DEFAULT_STANDALONE_PORT = 39420;
 const QUOTA_MANUAL_TIMEOUT_MS = 7_500;
 const AUTO_UPDATE_SETTING_KEY = "auto_update_enabled";
-const LOCAL_FALLBACK_VERSION = "1.5.0";
+const LOCAL_FALLBACK_VERSION = "1.5.1";
 export const HUD_STREAM_MAX_CLIENTS = 8;
 export const HUD_STREAM_POLL_MS = 2500;
 export const HUD_STREAM_KEEPALIVE_MS = 15_000;

@@ -1,4 +1,4 @@
-// Zero-dependency SQLite store for Ant Colony v1.5.0 (Node 22.16+ / 24+ node:sqlite)
+// Zero-dependency SQLite store for Ant Colony v1.5.1 (Node 22.16+ / 24+ node:sqlite)
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";

@@ -1,8 +1,8 @@
 {
   "name": "ant-colony",
   "displayName": "Ant Colony",
-  "version": "1.5.0",
-  "description": "Multi-model agent colony orchestrator (v1.5.0): 1-conversation = 1-accumulating-colony with strict isolation, SQLite revision snapshot gate & atomic WAL transactions, lightweight compact board/status projections, Codex backpressure slot control & trailing-edge heartbeat flush, expired quota window auto-recovery, two-step base-model + effort selector, Prompt Cache hit-rate tracking, and dual host-managed image-gen channels.",
+  "version": "1.5.1",
+  "description": "Multi-model agent colony orchestrator (v1.5.1): 1-conversation = 1-accumulating-colony with strict isolation, curated 4-theme UI architecture (Classic / Aesthetic / Sci-Fi / Cute), SQLite revision snapshot gate & atomic WAL transactions, lightweight compact board/status projections, Codex backpressure slot control & trailing-edge heartbeat flush, expired quota window auto-recovery, two-step base-model + effort selector, Prompt Cache hit-rate tracking, and dual host-managed image-gen channels.",
   "logo": "assets/logo.svg",
   "author": {
     "name": "yc0203",

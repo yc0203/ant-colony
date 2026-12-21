@@ -45,7 +45,7 @@ export class AppServerPool extends EventEmitter {
   constructor({
     binPath = "", resolveBin = null, getEnv = null, cwd = process.cwd(),
     spawnImpl = spawn, killImpl = defaultKillProc,
-    requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, clientVersion = "1.5.0", args = ["app-server"]
+    requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, clientVersion = "1.5.1", args = ["app-server"]
   } = {}) {
     super();
     this._binPath = binPath;

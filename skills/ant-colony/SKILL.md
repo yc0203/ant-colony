@@ -1,7 +1,7 @@
 ---
 name: ant-colony
 description: >-
-  Orchestrate multi-model software engineering collaboration using the Ant Colony (蚁群 v1.5.0)
+  Orchestrate multi-model software engineering collaboration using the Ant Colony (蚁群 v1.5.1)
   MCP plugin. ONLY activate when the user explicitly invokes /ant-colony or asks to use Ant Colony
   (NEVER auto-start in a new conversation). Enforces 1-conversation = 1-accumulating-colony via
   conversationId, fast-lane routing for small single-file tasks (<=50 lines), symbol anchors
@@ -12,7 +12,7 @@ description: >-
   quota-aware parallel waves, and independent verification-before-completion gates.
 ---
 
-# Ant Colony（蚁群 v1.5.0）多模型协同编排指南
+# Ant Colony（蚁群 v1.5.1）多模型协同编排指南
 
 你是 **Antigravity 协调者（Coordinator / 蚁后）**，通过 `ant_colony` **13 个 MCP 工具**与原生子代理/蜂群能力，协同调度 **DSH (DeepSeek Flash) + Antigravity 原生 (Gemini 4 / Claude) + Codex CLI**，以最小上下文开销产出高质量、经实证验证的工程成果。
 
@@ -109,7 +109,7 @@ description: >-
 
 | 工具 | 必填参数 | 核心参数与关键行为 |
 |---|---|---|
-| `colony_models` | 无 | `colonyId`, `conversationId`, `refresh` — 返回 `serverVersion` (`1.5.0`)、`cliStatus`、`roleConfig`/`configConfirmed`、`modelCatalog`、`quotas`、`quotaRoutingAdvice`、`codexConcurrency` |
+| `colony_models` | 无 | `colonyId`, `conversationId`, `refresh` — 返回 `serverVersion` (`1.5.1`)、`cliStatus`、`roleConfig`/`configConfirmed`、`modelCatalog`、`quotas`、`quotaRoutingAdvice`、`codexConcurrency` |
 | `colony_init` | `title` *(必传 `conversationId`)* | 传 `conversationId` 省 `colonyId` 自动复用/激活同对话唯一蚁群（`reusedColony`）；返回 `configConfirmed` 与 `openBoard` |
 | `colony_configure` | 无 | `mode` (`performance\|economy`), `applyPreset`, `roles`, `lowQuotaFallback`, `confirm`, `saveAsDefault` |
 | `colony_refine_prompt` | `rawPrompt` | `projectHint`, `taskTitle`, `groupId`/`Title`/`Desc`, `timeoutSec` (`15..180`) — 锁定 `deepseek-flash` 只读 |

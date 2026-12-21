@@ -1,4 +1,4 @@
-// Ant Colony v1.5.0 Model Catalog, Role Routing Matrix & Quota-Aware Scheduling
+// Ant Colony v1.5.1 Model Catalog, Role Routing Matrix & Quota-Aware Scheduling
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";

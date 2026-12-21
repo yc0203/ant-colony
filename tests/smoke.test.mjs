@@ -318,7 +318,7 @@ process.exit(0);
 test("1. Static v1.3 manifest, portable binary resolution, routing defaults, security redlines, NTFS junction fix & v1.3 UI checks", () => {
   const pluginJson = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, "plugin.json"), "utf8"));
   assert.equal(pluginJson.name, "ant-colony");
-  assert.equal(pluginJson.version, "1.5.0");
+  assert.equal(pluginJson.version, "1.5.1");
   assert.equal(pluginJson.logo, "assets/logo.svg");
   assert.ok(Array.isArray(pluginJson.suggestedPrompts) && pluginJson.suggestedPrompts.length >= 1);
 
@@ -390,7 +390,7 @@ test("1. Static v1.3 manifest, portable binary resolution, routing defaults, sec
   assert.equal(QUOTA_TTL_MS, 300_000, "QUOTA_TTL_MS must be 300000ms (5 minutes)");
   const quotaSrc = fs.readFileSync(path.join(PLUGIN_ROOT, "server", "quota.mjs"), "utf8");
   const runnersSrc = fs.readFileSync(path.join(PLUGIN_ROOT, "server", "runners.mjs"), "utf8");
-  assert.match(quotaSrc, /version:\s*"1\.5\.0"/, "quota.mjs clientInfo.version must be 1.5.0");
+  assert.match(quotaSrc, /version:\s*"1\.5\.1"/, "quota.mjs clientInfo.version must be 1.5.1");
   const uiHtml = fs.readFileSync(path.join(PLUGIN_ROOT, "sidecars", "colony-board", "index.html"), "utf8");
   assert.match(uiHtml, /<span class="q-name-text">Antigravity<\/span>/, "Antigravity quota card title must be concise");
   assert.doesNotMatch(uiHtml, /class="q-models-row"/, "Antigravity quota card omits redundant model breakdown rows");
@@ -1186,7 +1186,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     const initResp = await client.request("initialize", { protocolVersion: "2024-11-05" });
     assert.equal(initResp.jsonrpc, "2.0");
     assert.equal(initResp.result.serverInfo.name, "ant-colony");
-    assert.equal(initResp.result.serverInfo.version, "1.5.0");
+    assert.equal(initResp.result.serverInfo.version, "1.5.1");
     assert.equal(initResp.result.protocolVersion, "2024-11-05");
     assert.ok(initResp.result.capabilities.tools);
 
@@ -1214,7 +1214,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     // Verify startup P0-1 recovery marked pre-restart orphaned CLI ant & task as error
     const preStatus = await client.callTool("colony_status", { colonyId: "pre-restart", conversationId: "conv-pre" });
     assert.equal(preStatus.isError, false);
-    assert.equal(preStatus.data.serverVersion, "1.5.0");
+    assert.equal(preStatus.data.serverVersion, "1.5.1");
     assert.equal(preStatus.data.ants.find((a) => a.name === "stale-codex").state, "error");
     assert.equal(preStatus.data.tasks.find((t) => t.task_id === "task-stale-codex").status, "error");
 
@@ -1222,7 +1222,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
     const modelsRes = await client.callTool("colony_models", {});
     assert.equal(modelsRes.isError, false);
     assert.equal(modelsRes.data.ok, true);
-    assert.equal(modelsRes.data.serverVersion, "1.5.0");
+    assert.equal(modelsRes.data.serverVersion, "1.5.1");
     assert.ok(modelsRes.data.codexConcurrency && typeof modelsRes.data.codexConcurrency.maxCodexConcurrency === "number");
     assert.equal(modelsRes.data.hardMaxCodexConcurrency, 4);
     assert.equal(modelsRes.data.roleRouting.architect.engine, "native");
@@ -1244,7 +1244,7 @@ test("4. Live MCP v1.3 E2E (1.3.0 schema, 1-conv=1-colony, dormant reuse, sandbo
       maxCodexConcurrency: 99
     });
     assert.equal(initRound1.isError, false);
-    assert.equal(initRound1.data.serverVersion, "1.5.0");
+    assert.equal(initRound1.data.serverVersion, "1.5.1");
     assert.equal(initRound1.data.reusedColony, false);
     assert.equal(initRound1.data.configConfirmed, false, "New colony must start unconfirmed before role config gate");
     assert.equal(initRound1.data.roleConfig?.mode, "economy", "Default roleConfig mode should be economy");
@@ -1804,7 +1804,7 @@ test("5. Sidecar v1.3 (strict missingConversationId refusal, 3-engine engineSlot
     const healthJson = await healthRes.json();
     assert.equal(healthJson.ok, true);
     assert.equal(healthJson.mode, "standalone");
-    assert.equal(healthJson.version, "1.5.0");
+    assert.equal(healthJson.version, "1.5.1");
 
     // HTTP Security checks
     assert.equal((await fetch(`${baseUrl}/api/state`)).status, 405);
@@ -1870,7 +1870,7 @@ test("5. Sidecar v1.3 (strict missingConversationId refusal, 3-engine engineSlot
     assert.equal(standaloneAll.status, 200);
     assert.equal(standaloneAll.json.isolatedByConversation, false);
     assert.equal(standaloneAll.json.colonies.length, 2);
-    assert.equal(standaloneAll.json.pluginVersion, "1.5.0");
+    assert.equal(standaloneAll.json.pluginVersion, "1.5.1");
     assert.equal(standaloneAll.json.autoUpdateEnabled, false);
 
     // /api/auto-update persistence
@@ -2007,8 +2007,8 @@ test("7. Updater SemVer/GitHub check, merged LS GetUserStatus quota & missing-vs
 
   try {
     // 7a. Updater SemVer & release/manifest check
-    assert.equal(readLocalVersion(PLUGIN_ROOT), "1.5.0");
-    assert.equal(compareVersions("1.5.0", "1.4.0"), 1);
+    assert.equal(readLocalVersion(PLUGIN_ROOT), "1.5.1");
+    assert.equal(compareVersions("1.5.1", "1.5.0"), 1);
     assert.equal(compareVersions("v1.3.1", "1.3.1"), 0);
     assert.equal(parseVersion("1.3.1-beta.1")?.pre[0], "beta");
 
@@ -3343,10 +3343,12 @@ test("11. Floating HUD v1.3.7 (hud-launcher, Sidecar HTTP bridge, /hud & /api/hu
   assert.equal(normalizeHudTheme("DARK"), "dark");
   assert.equal(normalizeHudTheme("light"), "light");
   assert.equal(normalizeHudTheme("invalid"), "auto");
-  const hudSkins = ["frosted", "lumina", "aegis", "mochi", "tactile", "cyber", "tokusatsu", "meadow", "avengers"];
-  assert.equal(normalizeHudSkin("TACTILE"), "tactile");
-  assert.equal(normalizeHudSkin("cyber"), "cyber");
+  const hudSkins = ["frosted", "lumina", "aegis", "mochi"];
+  assert.equal(normalizeHudSkin("LUMINA"), "lumina");
+  assert.equal(normalizeHudSkin("aegis"), "aegis");
+  assert.equal(normalizeHudSkin("mochi"), "mochi");
   assert.equal(normalizeHudSkin("frosted"), "frosted");
+  assert.equal(normalizeHudSkin("tactile"), "frosted");
   assert.equal(normalizeHudSkin("unknown"), "frosted");
   assert.equal(sanitizeHudColonyId("col_123:abc-1.0"), "col_123:abc-1.0");
   assert.equal(sanitizeHudColonyId("bad; rm -rf /"), "");
@@ -3357,7 +3359,7 @@ test("11. Floating HUD v1.3.7 (hud-launcher, Sidecar HTTP bridge, /hud & /api/hu
   assert.equal(normalizeLoopbackApiBase("http://evil.example:80"), "");
   assert.equal(buildHudUrl("http://127.0.0.1:39421", { colonyId: "col-1", theme: "dark" }), "http://127.0.0.1:39421/hud?colonyId=col-1&theme=dark");
   assert.equal(buildHudUrl("http://127.0.0.1:39421", { colonyId: "col-1", theme: "dark", skin: "frosted" }), "http://127.0.0.1:39421/hud?colonyId=col-1&theme=dark");
-  assert.equal(buildHudUrl("http://127.0.0.1:39421", { colonyId: "col-1", theme: "dark", skin: "cyber" }), "http://127.0.0.1:39421/hud?colonyId=col-1&theme=dark&skin=cyber");
+  assert.equal(buildHudUrl("http://127.0.0.1:39421", { colonyId: "col-1", theme: "dark", skin: "aegis" }), "http://127.0.0.1:39421/hud?colonyId=col-1&theme=dark&skin=aegis");
   assert.equal(buildHudUrl("http://127.0.0.1:39421", { theme: "auto" }), "http://127.0.0.1:39421/hud");
 
   const winArgs = buildWindowsHudSpawnArgs({
@@ -3374,16 +3376,16 @@ test("11. Floating HUD v1.3.7 (hud-launcher, Sidecar HTTP bridge, /hud & /api/hu
   assert.ok(winArgs.includes("-Theme") && winArgs.includes("dark"));
   assert.ok(!winArgs.includes("-Skin"), "Default frosted skin must omit -Skin flag");
 
-  const winCyberArgs = buildWindowsHudSpawnArgs({
+  const winAegisArgs = buildWindowsHudSpawnArgs({
     scriptPath: "C:\\mock\\hud-host.ps1",
     apiBase: "http://127.0.0.1:39421",
     colonyId: "col-1",
     theme: "dark",
-    skin: "cyber"
+    skin: "aegis"
   });
-  assert.ok(winCyberArgs.includes("-Skin") && winCyberArgs.includes("cyber"), "Non-default skin must pass -Skin flag");
+  assert.ok(winAegisArgs.includes("-Skin") && winAegisArgs.includes("aegis"), "Non-default skin must pass -Skin flag");
 
-  for (const skin of [...hudSkins.slice(3), "unknown"]) {
+  for (const skin of [...hudSkins.slice(1), "unknown"]) {
     const expectedSkin = skin === "unknown" ? "frosted" : skin;
     const apiBase = "http://127.0.0.1:39421";
     assert.equal(normalizeHudSkin(skin), expectedSkin, skin);
@@ -3432,7 +3434,7 @@ test("11. Floating HUD v1.3.7 (hud-launcher, Sidecar HTTP bridge, /hud & /api/hu
     apiBase: "http://127.0.0.1:39421",
     colonyId: "col-win",
     theme: "light",
-    skin: "tactile",
+    skin: "lumina",
     platform: "win32",
     scriptPath: HUD_HOST_PS1_PATH,
     fsImpl: { existsSync: () => true },
@@ -3450,7 +3452,7 @@ test("11. Floating HUD v1.3.7 (hud-launcher, Sidecar HTTP bridge, /hud & /api/hu
   assert.equal(spawnCalls[0].opts.detached, false, "Windows powershell.exe must not use detached:true (DETACHED_PROCESS causes instant exit 0)");
   assert.equal(spawnCalls[0].opts.shell, false);
   assert.equal(spawnCalls[0].opts.env?.ANT_COLONY_HUD_PARENT_PID, String(process.pid));
-  assert.ok(spawnCalls[0].args.includes("-Skin") && spawnCalls[0].args.includes("tactile"));
+  assert.ok(spawnCalls[0].args.includes("-Skin") && spawnCalls[0].args.includes("lumina"));
   assert.equal(unrefCalled, true);
   assert.equal(getActiveHudProcess()?.pid, 4242);
   closeActiveHudProcess();
@@ -3463,7 +3465,7 @@ test("11. Floating HUD v1.3.7 (hud-launcher, Sidecar HTTP bridge, /hud & /api/hu
     apiBase: "http://127.0.0.1:39421",
     colonyId: "col-mac",
     theme: "dark",
-    skin: "cyber",
+    skin: "mochi",
     platform: "darwin",
     macScriptPath: HUD_MAC_HOST_PATH,
     fsImpl: { existsSync: () => true },
@@ -3478,7 +3480,7 @@ test("11. Floating HUD v1.3.7 (hud-launcher, Sidecar HTTP bridge, /hud & /api/hu
   assert.equal(macCalls.length, 1);
   assert.equal(macCalls[0].cmd, "osascript");
   assert.deepEqual(macCalls[0].args, ["-l", "JavaScript", HUD_MAC_HOST_PATH]);
-  assert.equal(macCalls[0].opts.env?.ANT_COLONY_HUD_URL, "http://127.0.0.1:39421/hud?colonyId=col-mac&theme=dark&skin=cyber");
+  assert.equal(macCalls[0].opts.env?.ANT_COLONY_HUD_URL, "http://127.0.0.1:39421/hud?colonyId=col-mac&theme=dark&skin=mochi");
   closeActiveHudProcess();
 
   const mockLinuxFallback = launchFloatingHud({
@@ -3618,11 +3620,11 @@ test("11. Floating HUD v1.3.7 (hud-launcher, Sidecar HTTP bridge, /hud & /api/hu
     const httpLaunch = await (await fetch(`${hudBaseUrl}/api/hud/launch`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Origin: hudBaseUrl },
-      body: JSON.stringify({ colonyId: "hud-active", theme: "light", skin: "cyber", preferBrowser: true })
+      body: JSON.stringify({ colonyId: "hud-active", theme: "light", skin: "lumina", preferBrowser: true })
     })).json();
     assert.equal(httpLaunch.ok, true);
     assert.equal(httpLaunch.mode, "browser_fallback");
-    assert.equal(httpLaunch.hudUrl, `${hudBaseUrl}/hud?colonyId=hud-active&theme=light&skin=cyber`);
+    assert.equal(httpLaunch.hudUrl, `${hudBaseUrl}/hud?colonyId=hud-active&theme=light&skin=lumina`);
 
     // GET /hud-worker.js anti-throttle ticker asset
     const workerRes = await fetch(`${hudBaseUrl}/hud-worker.js`);
@@ -3631,14 +3633,7 @@ test("11. Floating HUD v1.3.7 (hud-launcher, Sidecar HTTP bridge, /hud & /api/hu
     assert.equal(workerRes.headers.get("x-content-type-options"), "nosniff");
     assert.match(await workerRes.text(), /postMessage/);
 
-    // Local theme assets must be served as WebP and stay within the asset root.
-    for (const file of ["tokusatsu-scene.webp", "meadow-near.webp", "avengers-scene.webp"]) {
-      const assetRes = await fetch(hudBaseUrl + "/assets/themes/" + file);
-      assert.equal(assetRes.status, 200, file);
-      assert.equal(assetRes.headers.get("content-type"), "image/webp", file);
-      assert.equal(assetRes.headers.get("x-content-type-options"), "nosniff", file);
-      assert.equal(Buffer.from(await assetRes.arrayBuffer()).toString("ascii", 8, 12), "WEBP", file);
-    }
+    // Static /assets/* traversal protection must reject dot-segment escapes.
     const { hostname, port } = new URL(hudBaseUrl);
     for (const assetPath of ["/assets/../server.mjs", "/assets/%2e%2e/server.mjs"]) {
       // An options path preserves the original request target, including dot segments.
@@ -3852,12 +3847,12 @@ test("11. Floating HUD v1.3.7 (hud-launcher, Sidecar HTTP bridge, /hud & /api/hu
 
     const selfTestRes = spawnSync(
       "powershell.exe",
-      ["-NoProfile", "-ExecutionPolicy", "Bypass", "-STA", "-File", HUD_HOST_PS1_PATH, "-Skin", "cyber", "-Theme", "dark", "-SelfTest"],
+      ["-NoProfile", "-ExecutionPolicy", "Bypass", "-STA", "-File", HUD_HOST_PS1_PATH, "-Skin", "aegis", "-Theme", "dark", "-SelfTest"],
       { encoding: "utf8", windowsHide: true, timeout: 25_000 }
     );
     assert.equal(selfTestRes.status, 0, `hud-host.ps1 -SelfTest failed: ${selfTestRes.stderr}`);
     assert.match(selfTestRes.stdout, /SELFTEST_OK/);
-    assert.match(selfTestRes.stdout, /\bpalettes=18\b/);
+    assert.match(selfTestRes.stdout, /\bpalettes=8\b/);
     assert.match(selfTestRes.stdout, /noactivate=ok/);
   }
 });
@@ -5136,7 +5131,7 @@ process.stdin.on("end", () => {
   );
   assert.match(indexHtml, /--ac-canvas-blur:\s*blur\(/, "--ac-canvas-blur must define blur(...)");
   assert.match(indexHtml, /id="parallaxStage"/, "index.html must preserve #parallaxStage");
-  for (const skin of ["frosted", "lumina", "aegis", "mochi", "tactile", "cyber", "tokusatsu", "meadow", "avengers"]) {
+  for (const skin of ["frosted", "lumina", "aegis", "mochi"]) {
     assert.ok(indexHtml.includes(`"${skin}"`), `index.html must preserve skin '${skin}'`);
   }
 });
@@ -5721,7 +5716,7 @@ process.stdin.on("end", () => {
   });
   try {
     const init = await client.request("initialize", { protocolVersion: "2024-11-05" });
-    assert.equal(init.result.serverInfo.version, "1.5.0");
+    assert.equal(init.result.serverInfo.version, "1.5.1");
     client.notify("notifications/initialized");
     const tools = (await client.request("tools/list")).result.tools;
     assert.equal(tools.length, 13);
@@ -5913,7 +5908,7 @@ process.stdin.on("end", () => {
   assert.match(idxHtml, /cfgAdvancedOpen:\s*Boolean\(ui\.cfgAdvancedOpen\)/);
   assert.match(idxHtml, /⚠ 高耗/);
   assert.match(idxHtml, /宿主自动选版（免 Key）/);
-  assert.match(idxHtml, /:root\[data-skin="tactile"\][^{]*\.cfg-effort-seg/);
+  assert.doesNotMatch(idxHtml, /data-skin-set="(?:tactile|cyber|tokusatsu|meadow|avengers)"/);
   assert.doesNotMatch(idxHtml, /https?:\/\//i);
   assert.doesNotMatch(idxHtml, /@import\b/i);
   assert.doesNotMatch(idxHtml, /url\(\s*["']?\/\//i);

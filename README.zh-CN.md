@@ -11,7 +11,7 @@
 零第三方依赖 · 仅走官方 CLI 与原生 RPC · 内置实时 Sidecar 看板
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](LICENSE)
-[![Version v1.5.0](https://img.shields.io/badge/Version-v1.5.0-f59e0b.svg)](plugin.json)
+[![Version v1.5.1](https://img.shields.io/badge/Version-v1.5.1-f59e0b.svg)](plugin.json)
 [![Node.js 22.16+ or 24+](https://img.shields.io/badge/Node.js-22.16%2B_(22.x)_or_24%2B-38bdf8.svg)](plugin.json)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-3b82f6.svg)](server/mcp-server.mjs)
 [![Official CLIs Only](https://img.shields.io/badge/Channel-Official%20CLI%20Only-22c55e.svg)](SECURITY.md)
@@ -164,7 +164,7 @@ node --test ~/.gemini/config/plugins/ant-colony/tests/smoke.test.mjs
 
 ```text
 ant-colony/
-├── plugin.json                  # 插件清单（v1.5.0）与推荐提示词
+├── plugin.json                  # 插件清单（v1.5.1）与推荐提示词
 ├── mcp_config.json              # 零依赖 stdio MCP 服务配置
 ├── SECURITY.md                  # 安全境界与零凭据红线说明
 ├── assets/                      # Logo、深浅色自适应架构 SVG 与演示视频资源
@@ -181,10 +181,13 @@ ant-colony/
 ## 更新日志
 
 <details>
-<summary><b>查看完整版本更新记录（当前最新 v1.5.0，点击展开）</b></summary>
+<summary><b>查看完整版本更新记录（当前最新 v1.5.1，点击展开）</b></summary>
+
+### v1.5.1
+- **精选四大主题画廊收口（经典 `frosted` / 唯美 `lumina` / 科技 `aegis` / 可爱 `mochi`，4 套风格 × 明暗 = 8 套跨端主题）**：移除早期过渡皮肤（`tactile` / `cyber` / `tokusatsu` / `meadow` / `avengers`）及对应旧版 2.5D WebP 贴图，主看板 HTML 精简约 **60 KB**，升级为对称清爽的 `2 × 2` 风格画廊，并同步打通主看板、Web `/hud` 与 Windows 原生 WPF 悬浮窗（`palettes=8`，历史旧皮肤缓存自动无感回退至 `frosted`）。
 
 ### v1.5.0
-- **三大全新重构级旗舰 UI 模式（告别单纯换皮，扩展至 9 套风格 × 明暗 = 18 套跨端主题）**：引入 `data-ui-arch` 空间形态架构引擎，同步打通主看板、Web `/hud` 与 Windows 原生 WPF 悬浮窗（`palettes=18`）：
+- **三款重构级多模态旗舰架构 UI（`lumina` 唯美 / `aegis` 科技 / `mochi` 可爱）**：引入 `data-ui-arch` 空间形态架构引擎，同步打通主看板、Web `/hud` 与 Windows 原生 WPF 悬浮窗：
   - **流光艺境 (`lumina`，唯美画廊 UI)**：悬浮水晶岛顶栏、`1.24fr : 0.88fr` 黄金比例画廊舞台、罗马数字展签、高定衬线数字与标题栈、2.5D 丝绸贝塞尔极光视差、制表刻度星环仪（随进度公转四芒星珠）、切面水晶香水瓶额度仪与折纸金丝宝石工蚁。
   - **星舰战术舱 (`aegis`，硬核科技 UI)**：新增 `#tacticalTelemetryBar` 实时战术遥测副顶栏（真实 `SYS.UTC` 时钟、SSE/POLL 链路态、消息游标、缓存率与 10 格动态 `ENG.LOAD` 波形柱）、四角光学锁定准星 `┌┐└┘` 与 `SECTOR` 舱区铭牌、八角切角 `clip-path` 舰桥底控台、方位角雷达扫描进度环、10 格离散等离子反应堆燃料匣与发光目镜机甲侦察工蚁。
   - **蜜糖蚁国 (`mochi`，治愈可爱 UI)**：原生内联 SVG **Q 版麻薯蚂蚁吉祥物引擎**（随角色与实时状态切换 6 套表情道具：蚁后爱心金冠+星星眼+魔杖、执行工蚁黄安全帽+火花、审查侦探圆眼镜+放大镜、排队蜂蜜滴、完工月牙笑眼+四叶草嫩芽、休眠鼻涕泡+`Zzz` vs 异常蚊香眼+创可贴）、`32px` 手工缝纫虚线奶油胖卡片、果冻弹簧物理与**波霸奶茶额度杯**（斜插吸管+芝士奶盖+浮动黑糖珍珠）。

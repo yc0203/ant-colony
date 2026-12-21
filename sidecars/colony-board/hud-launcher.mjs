@@ -15,12 +15,7 @@ export const HUD_SKINS = Object.freeze([
   "frosted",
   "lumina",
   "aegis",
-  "mochi",
-  "tactile",
-  "cyber",
-  "tokusatsu",
-  "meadow",
-  "avengers"
+  "mochi"
 ]);
 const VALID_HUD_THEMES = new Set(["auto", "light", "dark"]);
 const VALID_HUD_SKINS = new Set(HUD_SKINS);
